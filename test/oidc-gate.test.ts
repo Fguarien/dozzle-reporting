@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { IncomingMessage } from "node:http";
-import { clientIp, configFromEnv, hashBreakglass, inCidrs, Limiter, parseCidrs, sign, unsign, verifyBreakglass } from "../src/auth/oidc-gate.ts";
+import { accessLine, clientIp, configFromEnv, hashBreakglass, inCidrs, Limiter, parseCidrs, sign, unsign, verifyBreakglass } from "../src/auth/oidc-gate.ts";
 
 const req = (peer: string, xff?: string) => ({ socket: { remoteAddress: peer }, headers: xff ? { "x-forwarded-for": xff } : {} }) as unknown as IncomingMessage;
 
@@ -78,5 +78,15 @@ describe("configFromEnv", () => {
     process.env["OIDC_BREAKGLASS_CIDRS"] = "100.64.0.0/10";
     expect(configFromEnv("https://x", "/r")?.breakglass.cidrs.length).toBe(1);
     for (const k of ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "SESSION_SECRET", "OIDC_BREAKGLASS_CIDRS", "OIDC_BREAKGLASS_FORBIDDEN_IPS"]) delete process.env[k];
+  });
+});
+
+describe("accessLine", () => {
+  it("logs method, path, status and user, never the query string", () => {
+    expect(accessLine("GET", "/reporting/alerts", 200, "fred")).toBe("access: GET /reporting/alerts 200 user=fred");
+    expect(accessLine("GET", "/reporting/auth/callback", 302, undefined)).toBe("access: GET /reporting/auth/callback 302 user=-");
+  });
+  it("neutralises whitespace and newlines (log injection)", () => {
+    expect(accessLine("GET", "/a\nfake line", 404, "x\ry z")).toBe("access: GET /a_fake_line 404 user=x_y_z");
   });
 });

@@ -321,6 +321,7 @@ export class OidcGate {
           groups,
           exp: Math.floor(Date.now() / 1000) + this.cfg.sessionMaxAge,
         };
+        this.log(`oidc: login ok user=${user.name} ip=${clientIp(req, this.cfg.breakglass.trustedProxies)}`);
         this.setCookie(res, FLOW, "", 0);
         this.setCookie(res, COOKIE, sign(this.cfg.sessionSecret, user), this.cfg.sessionMaxAge);
         this.redirect(res, flow.next);
@@ -415,4 +416,10 @@ function breakglassForm(err: string, next: string): string {
 <body><p class="b">Porte de secours — le fournisseur d'identité est injoignable. Chaque tentative est signalée.<br>Break-glass — the identity provider is down. Every attempt is reported.</p>
 ${err ? `<p style="color:#b91c1c">${e(err)}</p>` : ""}<form method="post"><input type="hidden" name="next" value="${e(next)}">
 <input name="username" autocomplete="username" placeholder="user" required><input name="password" type="password" autocomplete="current-password" placeholder="password" required><button>OK</button></form></body></html>`;
+}
+
+/** One access-log line: method, path (no query string: it carries the OIDC code), status, user. Never a token or cookie. */
+export function accessLine(method: string | undefined, path: string, status: number, user: string | undefined): string {
+  const clean = (v: string) => v.replace(/[\r\n\s]+/g, "_").slice(0, 200);
+  return `access: ${method ?? "-"} ${clean(path)} ${status} user=${user ? clean(user) : "-"}`;
 }

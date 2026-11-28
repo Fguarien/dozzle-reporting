@@ -12,7 +12,7 @@ import { registerTools, type ToolContext, type ToolRegistry } from "./mcp/tools.
 import * as ui from "./web/ui.ts";
 import type { PageCtx } from "./web/ui.ts";
 import { pickLang } from "./web/i18n.ts";
-import { configFromEnv, OidcGate } from "./auth/oidc-gate.ts";
+import { accessLine, configFromEnv, OidcGate } from "./auth/oidc-gate.ts";
 import { reviewLogs, summarizeAlert, askAbout } from "./llm/review.ts";
 import { fetchLogs, tailContainer } from "./web/logfetch.ts";
 import { insertLines, queryLogs } from "./store/logindex.ts";
@@ -174,6 +174,8 @@ async function main(): Promise<void> {
   const http = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://x");
     const path = url.pathname;
+    let actor: string | undefined;
+    if (path !== "/healthz") res.on("finish", () => log(accessLine(req.method, path, res.statusCode, actor)));
     try {
       if (path === "/healthz") {
         const up = collectors.every((c) => c.connected);
@@ -186,6 +188,7 @@ async function main(): Promise<void> {
         if (presented && cfg.mcpToken && safeEq(presented, cfg.mcpToken)) who = { id: null, name: "litellm" };
         else if (presented) who = findToken(db, presented);
         const minted = (db.prepare("SELECT count(*) n FROM api_tokens WHERE revoked=0").get() as { n: number }).n;
+        actor = who?.name;
         if ((cfg.mcpToken || minted > 0) && !who) return send(res, 401, "unauthorized");
         if (req.method !== "POST") return send(res, 405, "method not allowed");
         const body = JSON.parse(await readBody(req));
@@ -232,10 +235,12 @@ async function main(): Promise<void> {
             return res.end();
           }
           user = u.name;
+          actor = u.name;
           breakglass = !!u.breakglass;
         } else if (process.env["TRUST_USER_HEADER"]) {
           user = req.headers[process.env["TRUST_USER_HEADER"].toLowerCase()] as string | undefined;
           if (!user) return send(res, 401, "unauthorized");
+          actor = user;
         } else if (process.env["UI_AUTH"] !== "none") {
           return send(res, 403, "UI disabled: set OIDC_ISSUER (recommended), TRUST_USER_HEADER, or UI_AUTH=none.");
         }
