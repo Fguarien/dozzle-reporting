@@ -12,7 +12,7 @@ import { registerTools, type ToolContext, type ToolRegistry } from "./mcp/tools.
 import * as ui from "./web/ui.ts";
 import type { PageCtx } from "./web/ui.ts";
 import { pickLang } from "./web/i18n.ts";
-import { accessLine, configFromEnv, OidcGate } from "./auth/oidc-gate.ts";
+import { accessLine, clientIp, configFromEnv, OidcGate, parseCidrs } from "./auth/oidc-gate.ts";
 import { reviewLogs, summarizeAlert, askAbout } from "./llm/review.ts";
 import { fetchLogs, tailContainer } from "./web/logfetch.ts";
 import { insertLines, queryLogs } from "./store/logindex.ts";
@@ -175,7 +175,12 @@ async function main(): Promise<void> {
     const url = new URL(req.url ?? "/", "http://x");
     const path = url.pathname;
     let actor: string | undefined;
-    if (path !== "/healthz") res.on("finish", () => log(accessLine(req.method, path, res.statusCode, actor)));
+    if (path !== "/healthz") {
+      // IP réelle : X-Forwarded-For cru seulement depuis un proxy de confiance (ticket 3241)
+      const trusted = gate?.cfg.breakglass.trustedProxies ?? parseCidrs(process.env["OIDC_TRUSTED_PROXIES"] ?? "127.0.0.1/32,::1/128");
+      const ip = clientIp(req, trusted);
+      res.on("finish", () => log(accessLine(req.method, path, res.statusCode, actor, ip)));
+    }
     try {
       if (path === "/healthz") {
         const up = collectors.every((c) => c.connected);

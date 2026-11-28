@@ -88,5 +88,7 @@ describe("accessLine", () => {
   });
   it("neutralises whitespace and newlines (log injection)", () => {
     expect(accessLine("GET", "/a\nfake line", 404, "x\ry z")).toBe("access: GET /a_fake_line 404 user=x_y_z");
+    expect(accessLine("GET", "/r", 200, "fred", "10.234.1.134")).toBe("access: GET /r 200 user=fred ip=10.234.1.134");
+    expect(accessLine("GET", "/r", 200, undefined, "")).toBe("access: GET /r 200 user=- ip=-");
   });
 });

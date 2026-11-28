@@ -419,7 +419,8 @@ ${err ? `<p style="color:#b91c1c">${e(err)}</p>` : ""}<form method="post"><input
 }
 
 /** One access-log line: method, path (no query string: it carries the OIDC code), status, user. Never a token or cookie. */
-export function accessLine(method: string | undefined, path: string, status: number, user: string | undefined): string {
+export function accessLine(method: string | undefined, path: string, status: number, user: string | undefined, ip?: string): string {
   const clean = (v: string) => v.replace(/[\r\n\s]+/g, "_").slice(0, 200);
-  return `access: ${method ?? "-"} ${clean(path)} ${status} user=${user ? clean(user) : "-"}`;
+  const tail = ip === undefined ? "" : ` ip=${ip ? clean(ip) : "-"}`;
+  return `access: ${method ?? "-"} ${clean(path)} ${status} user=${user ? clean(user) : "-"}${tail}`;
 }
