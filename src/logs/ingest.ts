@@ -1,5 +1,5 @@
 import type { Db } from "../store/db.ts";
-import { LOG_PAGE, type DozzleClient } from "../dozzle/client.ts";
+import { DozzleError, LOG_PAGE, type DozzleClient } from "../dozzle/client.ts";
 import { insertLines, setCursor } from "../store/logindex.ts";
 import { mapLimit } from "../mcp/tools.ts";
 
@@ -58,6 +58,11 @@ export function startLogIngest(db: Db, clients: Map<string, DozzleClient>, log: 
             if (added) log(`[logs] ${c.name} +${added}`);
           } catch (e) {
             log(`[logs] ${c.name}: ${(e as Error).message}`);
+            // 404 = Dozzle ne connaît plus ce conteneur : le retirer, sinon il reste le plus ancien
+            // curseur et repasse en tête de chaque passe, toutes les 2 s (ticket 3456).
+            if (e instanceof DozzleError && e.status === 404) {
+              db.prepare("UPDATE containers SET state='exited' WHERE instance_id=? AND id=?").run(c.instance_id, c.id);
+            }
           }
         });
       }

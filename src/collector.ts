@@ -216,6 +216,15 @@ export class Collector {
     if (e.name === "oom" && name) {
       this.insertChange(ts, { id: e.actorId, name, host: e.host } as DzContainer, "oom", null, null, null, "killed: out of memory");
     }
+    // Ticket 3456 : l'état suit les événements, pas seulement les snapshots. Un conteneur éphémère
+    // (docker run --rm, sonde) qui meurt entre deux `containers-changed` restait `running` pour
+    // toujours, et l'ingestion des logs le relançait en 404 toutes les 2 s.
+    if (e.name === "die" || e.name === "destroy") {
+      this.db.prepare("UPDATE containers SET state='exited' WHERE instance_id=? AND id=?").run(this.client.id, e.actorId);
+      this.db.prepare("DELETE FROM live_metrics WHERE instance_id=? AND container_id=?").run(this.client.id, e.actorId);
+    } else if (e.name === "start") {
+      this.db.prepare("UPDATE containers SET state='running' WHERE instance_id=? AND id=?").run(this.client.id, e.actorId);
+    }
   }
 
   private insertEvent(ts: number, host: string | undefined | null, id: string, name: string | undefined | null, ev: string, level: string, detail: Record<string, unknown>): void {
