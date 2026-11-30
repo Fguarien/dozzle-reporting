@@ -19,6 +19,7 @@ import { insertLines, queryLogs } from "./store/logindex.ts";
 import { startLogIngest } from "./logs/ingest.ts";
 import { createToken, findToken, listTokens, recordCall, revokeToken, toolOf } from "./mcp/tokens.ts";
 import { clearMute, isMuted, muteDeadline, muteUntil, setMuteUntil } from "./notify/mute.ts";
+import { ensureDispatcher } from "./notify/dispatcher.ts";
 import { digestText } from "./notify/digest.ts";
 import { sendMail } from "./notify/smtp.ts";
 
@@ -60,28 +61,6 @@ async function readBody(req: IncomingMessage, max = 2_000_000): Promise<string> 
 function send(res: ServerResponse, status: number, body: string, type = "text/plain; charset=utf-8"): void {
   res.writeHead(status, { "Content-Type": type });
   res.end(body);
-}
-
-/** Make sure each Dozzle instance has a webhook dispatcher pointing at us; cache its id. */
-async function ensureDispatcher(db: Db, cfg: Config, client: DozzleClient, webhookUrl: string): Promise<number> {
-  const key = `dispatcher:${client.id}`;
-  const cached = kvGet(db, key);
-  const list = await client.listDispatchers();
-  if (cached && list.some((d) => String(d.id) === cached)) return Number(cached);
-  const found = list.find((d) => d.type === "webhook" && d.name === "dozzle-reporting");
-  if (found) {
-    kvSet(db, key, String(found.id));
-    return found.id;
-  }
-  const created = await client.createDispatcher({
-    name: "dozzle-reporting",
-    type: "webhook",
-    url: `${webhookUrl}/hooks/dozzle/${encodeURIComponent(client.id)}`,
-    headers: cfg.webhookSecret ? { Authorization: `Bearer ${cfg.webhookSecret}` } : undefined,
-  });
-  kvSet(db, key, String(created.id));
-  log(`created webhook dispatcher #${created.id} in ${client.id}`);
-  return created.id;
 }
 
 export function buildToolServer(ctx: ToolContext): { server: McpServer; registry: ToolRegistry } {
@@ -140,8 +119,14 @@ async function main(): Promise<void> {
     config: cfg,
     clients,
     alerts,
-    dispatcherId: (id) => ensureDispatcher(db, cfg, clients.get(id)!, webhookUrl),
+    dispatcherId: (id) => ensureDispatcher(db, cfg, clients.get(id)!, webhookUrl, log),
   };
+
+  // Ticket 3460 : aligner au démarrage l'URL du dispatcher de chaque instance (WEBHOOK_BASE_URL a
+  // pu changer). Un échec se journalise et ne bloque pas le service.
+  for (const id of clients.keys()) {
+    ctx.dispatcherId(id).catch((e) => log(`dispatcher ${id}: ${(e as Error).message}`));
+  }
 
   const bootTools = buildToolServer(ctx);
   const toolCount = bootTools.registry.names.length;

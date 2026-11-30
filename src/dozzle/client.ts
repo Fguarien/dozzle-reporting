@@ -482,6 +482,10 @@ export class DozzleClient {
   createDispatcher(d: { name: string; type: "webhook"; url: string; template?: string; headers?: Record<string, string> }): Promise<Dispatcher> {
     return this.json("/api/notifications/dispatchers", { method: "POST", body: JSON.stringify(d), headers: { "Content-Type": "application/json" } });
   }
+
+  updateDispatcher(id: number, d: { name: string; type: "webhook"; url: string; template?: string; headers?: Record<string, string> }): Promise<unknown> {
+    return this.json(`/api/notifications/dispatchers/${id}`, { method: "PUT", body: JSON.stringify(d), headers: { "Content-Type": "application/json" } });
+  }
 }
 
 export interface NotificationRuleInput {

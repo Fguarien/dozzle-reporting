@@ -15,7 +15,7 @@ services:
       # DOZZLE_PROXY_ROLES: all
       PUBLIC_URL: https://dozzle.example.com
       BASE_PATH: /reporting
-      WEBHOOK_BASE_URL: http://dozzle-reporting:8095   # how Dozzle reaches this service
+      WEBHOOK_BASE_URL: http://10.0.0.10:8295   # how the Dozzle AGENTS reach this service: an address every agent host routes, never a compose service name (ticket 3460)
       TZ: Europe/Paris
       # LLM (optional): alert summaries and the daily log review
       # LLM_BASE_URL: https://api.mistral.ai/v1
