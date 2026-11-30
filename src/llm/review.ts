@@ -94,19 +94,24 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
       if (!/not found/i.test((e as Error).message)) log(`review: ${c.name}: ${(e as Error).message}`);
     }
   });
-  const known = db.prepare("SELECT fingerprint, headline FROM findings WHERE status IN ('open','ongoing')").all() as { fingerprint: string; headline: string }[];
+  const known = db.prepare("SELECT fingerprint, headline, containers FROM findings WHERE status IN ('open','ongoing')").all() as { fingerprint: string; headline: string; containers: string | null }[];
   let found: RawFinding[] = [];
   // Chunk the evidence so a large fleet stays within the model's context.
   const chunks: string[] = [];
   let cur = "";
+  // Ticket 3530 : container names per chunk, so a failed chunk only shields its own findings.
+  const chunkNames: string[][] = [];
+  let curNames: string[] = [];
   for (const e of evidence) {
-    if (cur.length + e.length > Number(process.env["LLM_CHUNK_CHARS"] ?? 12_000)) (chunks.push(cur), (cur = ""));
+    if (cur.length + e.length > Number(process.env["LLM_CHUNK_CHARS"] ?? 12_000)) (chunks.push(cur), chunkNames.push(curNames), (cur = ""), (curNames = []));
     cur += e + "\n\n";
+    curNames.push(e.slice(3, e.indexOf("\n")));
   }
-  if (cur) chunks.push(cur);
+  if (cur) (chunks.push(cur), chunkNames.push(curNames));
   let failedChunks = 0;
   let lastError = "";
-  for (const ch of chunks) {
+  const unreviewed = new Set<string>();
+  for (const [ci, ch] of chunks.entries()) {
     let out: string;
     // Ticket 3530 : a failing review model (budget exhausted, 422/429, timeout) used to freeze every
     // status for days. Each chunk now falls back on LLM_SUMMARY_MODEL before being counted as failed.
@@ -134,6 +139,7 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
           log(`review: ${llm.model} failed (${first.slice(0, 120)}), chunk answered by ${llm.summaryModel}`);
         } catch (e2) {
           failedChunks++;
+          for (const n of chunkNames[ci] ?? []) unreviewed.add(n);
           lastError = `${llm.model}: ${first.slice(0, 160)} / ${llm.summaryModel}: ${(e2 as Error).message.slice(0, 160)}`;
           log(`review: chunk failed: ${lastError}`);
           continue;
@@ -141,6 +147,7 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
       } else {
         // One slow or failed chunk must not lose the whole review.
         failedChunks++;
+          for (const n of chunkNames[ci] ?? []) unreviewed.add(n);
         lastError = first.slice(0, 300);
         log(`review: chunk failed: ${first}`);
         continue;
@@ -166,8 +173,12 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
     ).run(now, now, now, instanceId, f.key, f.severity ?? "medium", JSON.stringify(f.containers ?? []), f.headline, f.why ?? null, f.fix ?? null);
   }
   let resolved = 0;
-  // A failed chunk means some containers were not reviewed: their findings are not "gone".
-  for (const k of failedChunks ? [] : known) {
+  // A failed chunk means some containers were not reviewed: THEIR findings are not "gone".
+  // Ticket 3530 : the others still resolve (one failed chunk used to freeze every status). A finding
+  // without a container list cannot be placed, so it waits for a complete review.
+  for (const k of known) {
+    const names = JSON.parse(k.containers ?? "[]") as string[];
+    if (failedChunks && (!names.length || names.some((n) => unreviewed.has(n)))) continue;
     if (!seenKeys.has(k.fingerprint)) {
       db.prepare("UPDATE findings SET status='resolved', resolved_at=?, updated=? WHERE fingerprint=?").run(now, now, k.fingerprint);
       resolved++;

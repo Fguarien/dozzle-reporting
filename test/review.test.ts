@@ -56,4 +56,22 @@ describe("reviewLogs fallback (3530)", () => {
     expect(h.lastRun).toBe(NOW);
     expect(h.lastError).toMatch(/1\/1 chunks failed.*big-paid.*Budget.*small-local/);
   });
+
+  it("a failed chunk only shields the findings of its own containers", async () => {
+    const db = openDb(":memory:");
+    for (const n of ["api", "worker"]) db.prepare("INSERT INTO containers(instance_id,id,host,name,state,first_seen,last_seen) VALUES('main',?,'h1',?,'running',?,?)").run(n, n, NOW, NOW);
+    const ins = db.prepare("INSERT INTO findings(created,updated,last_seen,instance_id,fingerprint,severity,status,containers,headline) VALUES(1,1,1,'main',?,'high','ongoing',?,?)");
+    ins.run("api-gone", '["api"]', "api old");
+    ins.run("worker-unknown", '["worker"]', "worker old");
+    ins.run("no-containers", "[]", "unplaced");
+    const cl = { containerLines: async (o: { id: string }) => [{ message: `${o.id} boom`, level: "error" }] } as unknown as DozzleClient;
+    vi.stubEnv("LLM_CHUNK_CHARS", "10"); // one container per chunk
+    stubLlm(() => ok([]));
+    vi.stubGlobal("fetch", async (_u: string, init: { body: string }) => (init.body.includes("## worker") ? budget() : ok([])));
+    const r = await reviewLogs(db, cfg, new Map([["main", cl]]), () => {}, NOW);
+    expect(r.resolved).toBe(1);
+    const st = Object.fromEntries((db.prepare("SELECT fingerprint, status FROM findings").all() as { fingerprint: string; status: string }[]).map((x) => [x.fingerprint, x.status]));
+    expect(st).toEqual({ "api-gone": "resolved", "worker-unknown": "ongoing", "no-containers": "ongoing" });
+    vi.unstubAllEnvs();
+  });
 });
