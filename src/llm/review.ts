@@ -1,4 +1,4 @@
-import type { Db } from "../store/db.ts";
+import { kvGet, kvSet, type Db } from "../store/db.ts";
 import type { Config } from "../config.ts";
 import type { DozzleClient } from "../dozzle/client.ts";
 import type { AlertRow } from "../alerts.ts";
@@ -105,11 +105,14 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
   }
   if (cur) chunks.push(cur);
   let failedChunks = 0;
+  let lastError = "";
   for (const ch of chunks) {
     let out: string;
-    try {
-      out = await chat(
-      llm,
+    // Ticket 3530 : a failing review model (budget exhausted, 422/429, timeout) used to freeze every
+    // status for days. Each chunk now falls back on LLM_SUMMARY_MODEL before being counted as failed.
+    const ask = (model: string) =>
+      chat(
+      { ...llm, model },
       `You review 24 hours of Docker container warning/error logs and report only problems worth an operator's time. Answer in ${LANG_NAME[llm.language] ?? llm.language}. ` +
         `Return JSON {"findings":[{"key":string,"severity":"low"|"medium"|"high"|"critical","containers":[string],"headline":string,"why":string,"fix":string}]}. ` +
         `key: a stable kebab-case id for the underlying problem (reuse a known key when it is the same problem). ` +
@@ -121,11 +124,27 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
       ch,
       true,
     );
+    try {
+      out = await ask(llm.model);
     } catch (e) {
-      // One slow or failed chunk must not lose the whole review.
-      failedChunks++;
-      log(`review: chunk failed: ${(e as Error).message}`);
-      continue;
+      const first = (e as Error).message;
+      if (llm.summaryModel && llm.summaryModel !== llm.model) {
+        try {
+          out = await ask(llm.summaryModel);
+          log(`review: ${llm.model} failed (${first.slice(0, 120)}), chunk answered by ${llm.summaryModel}`);
+        } catch (e2) {
+          failedChunks++;
+          lastError = `${llm.model}: ${first.slice(0, 160)} / ${llm.summaryModel}: ${(e2 as Error).message.slice(0, 160)}`;
+          log(`review: chunk failed: ${lastError}`);
+          continue;
+        }
+      } else {
+        // One slow or failed chunk must not lose the whole review.
+        failedChunks++;
+        lastError = first.slice(0, 300);
+        log(`review: chunk failed: ${first}`);
+        continue;
+      }
     }
     try {
       found = found.concat((JSON.parse(out) as { findings?: RawFinding[] }).findings ?? []);
@@ -154,6 +173,18 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
       resolved++;
     }
   }
+  // Ticket 3530 : remember whether the review was complete, so readers can tell frozen statuses apart.
+  kvSet(db, "review:last_run", String(now));
+  if (failedChunks) kvSet(db, "review:last_error", `${failedChunks}/${chunks.length} chunks failed — ${lastError}`);
+  else {
+    kvSet(db, "review:last_ok", String(now));
+    kvSet(db, "review:last_error", "");
+  }
   log(`review: ${evidence.length} containers with warnings, ${chunks.length} chunks (${failedChunks} failed), ${found.length} findings, ${resolved} resolved`);
   return { open: found.length, resolved };
+}
+
+/** Ticket 3530 : last complete review, and why the latest one was not complete (empty = it was). */
+export function reviewHealth(db: Db): { lastOk: number; lastRun: number; lastError: string } {
+  return { lastOk: Number(kvGet(db, "review:last_ok") ?? 0), lastRun: Number(kvGet(db, "review:last_run") ?? 0), lastError: kvGet(db, "review:last_error") ?? "" };
 }

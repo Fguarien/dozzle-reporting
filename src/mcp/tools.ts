@@ -4,6 +4,7 @@ import type { Db } from "../store/db.ts";
 import type { DozzleClient } from "../dozzle/client.ts";
 import type { Config } from "../config.ts";
 import type { Alerts } from "../alerts.ts";
+import { reviewHealth } from "../llm/review.ts";
 
 export interface ToolContext {
   db: Db;
@@ -306,11 +307,19 @@ export function registerTools(server: McpServer, ctx: ToolContext): ToolRegistry
         .all(a.limit) as Record<string, string & number>[];
       if (!rows.length) return ok("No findings. The log review has nothing open." + (config.llm ? "" : " (No LLM configured: LLM_BASE_URL is unset, so the review does not run.)"));
       const t = now();
+      // Ticket 3530 : statuses only move when a review completes. Say so when they are frozen.
+      const h = reviewHealth(db);
+      const frozen = h.lastError && t - h.lastOk > 36 * 3_600_000;
+      const head = frozen
+        ? `⚠ The log review is FAILING (last complete review: ${h.lastOk ? fmtTime(h.lastOk, tz) : "never"}; latest error: ${h.lastError.slice(0, 240)}). ` +
+          `Statuses below are frozen since then: "ongoing" means "seen at the last complete review", NOT "still happening". Recount the logs (search_logs) before acting.\n\n`
+        : "";
       return ok(
+        head +
         rows
           .map(
             (r) =>
-              `[finding #${r.id}] ${String(r.severity).toUpperCase()} · ${r.status}${r.ignored ? " · ignored" : ""} · open ${Math.max(0, Math.floor(((r.resolved_at ?? t) - r.created) / 864e5))} day(s)\n  ${r.headline}\n  Containers: ${JSON.parse(String(r.containers)).join(", ")}${r.why ? `\n  Why it matters: ${r.why}` : ""}${r.fix ? `\n  Suggested fix: ${r.fix}` : ""}`,
+              `[finding #${r.id}] ${String(r.severity).toUpperCase()} · ${r.status}${r.ignored ? " · ignored" : ""} · open ${Math.max(0, Math.floor(((r.resolved_at ?? t) - r.created) / 864e5))} day(s) · last seen ${fmtTime(Number(r.last_seen), tz)}\n  ${r.headline}\n  Containers: ${JSON.parse(String(r.containers)).join(", ")}${r.why ? `\n  Why it matters: ${r.why}` : ""}${r.fix ? `\n  Suggested fix: ${r.fix}` : ""}`,
           )
           .join("\n\n"),
       );
