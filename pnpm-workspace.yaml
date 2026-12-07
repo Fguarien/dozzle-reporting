@@ -3,3 +3,7 @@ minimumReleaseAge: 10080        # minutes = 7 jours
 minimumReleaseAgeStrict: true   # sinon un `pnpm add pkg@version` explicite s'auto-exclut
 blockExoticSubdeps: true        # refuse une sous-dépendance servie depuis git ou une tarball
 trustPolicy: no-downgrade
+
+# 2026-12-07 : CVE-2026-137199 (cross-spawn 7.0.6, CRITICAL, tire par @modelcontextprotocol/sdk). 7.1.0 publiee le 2026-11-28.
+overrides:
+  cross-spawn: 7.1.0
