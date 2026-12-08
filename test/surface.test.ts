@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerTools } from "../src/mcp/tools.ts";
 import { Alerts } from "../src/alerts.ts";
-import { metricDetail, hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
+import { spark, metricDetail, hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
 import type { Config } from "../src/config.ts";
 import { kvSet } from "../src/store/db.ts";
 import { createToken, findToken, revokeToken } from "../src/mcp/tokens.ts";
@@ -409,3 +409,98 @@ describe("host page and MCP catalogue", () => {
   });
 });
 
+
+/** Decode every rich-tooltip payload of a rendered page. */
+function tips(html: string): { h: string; v?: string; l?: string[]; e?: { s: string; t?: string; k?: number }[] }[] {
+  return [...html.matchAll(/data-tt="([^"]*)"/g)].map((m) =>
+    JSON.parse(m[1]!.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")),
+  );
+}
+
+describe("rich chart tooltips (ticket 4307)", () => {
+  it("overview: slice tooltip = time, bold error count, alerts of the slice with host, pins carry it too", () => {
+    const db = openDb(":memory:");
+    const q = Math.floor((now - 3_600_000) / 900_000) * 900_000;
+    db.prepare("INSERT INTO log_volume(bucket,container_name,level,n) VALUES(?,?,?,?)").run(q, "app", "error", 501);
+    db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,container_name,host,fingerprint,title,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(q + 120_000, q + 120_000, "main", "rule", "log", "error", "app", "vm-demo", "fp", "Disk <full>", "sent");
+    const html = overview(page(db));
+    const hit = tips(html).find((x) => x.v === "501 error lines");
+    expect(hit).toBeTruthy();
+    expect(hit!.h).toMatch(/\d/);
+    expect(hit!.e?.[0]?.s).toBe("Alert sent: Disk <full>");
+    expect(hit!.e?.[0]?.t).toMatch(/ · vm-demo$/);
+    expect(html).toContain('class="tt-line"');
+    expect(html).toContain('class="hit"');
+    expect(html).toMatch(/<circle class="pin"[^>]*data-tt=/);
+    expect(html).not.toContain("Disk <full>");
+    expect(tips(html).find((x) => x.v === "0 error lines")).toBeTruthy();
+  });
+
+  it("overview: French strings", () => {
+    const db = openDb(":memory:");
+    const q = Math.floor((now - 3_600_000) / 900_000) * 900_000;
+    db.prepare("INSERT INTO log_volume(bucket,container_name,level,n) VALUES(?,?,?,?)").run(q, "app", "error", 3);
+    const html = overview({ ...page(db), lang: "fr" });
+    expect(tips(html).some((x) => x.v === "3 lignes d'erreur")).toBe(true);
+  });
+
+  it("container page: every metric chart has per-point tooltips with value and the alerts of the slice", () => {
+    const db = openDb(":memory:");
+    for (let i = 0; i < 6; i++) db.prepare("INSERT INTO metric_roll(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,net_rx,net_tx,disk_r,disk_w,samples) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)").run(now - i * 3_600_000, "main", "c1", "litellm-db", "h1", 40, 90, 1e9, 1.2e9, 10, 100, 50, 1, 2);
+    db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 2 * 3_600_000, now - 2 * 3_600_000, "main", "rule", "metric", "error", "fp", "cpu high", "sent", "litellm-db", "h1");
+    const html = metricDetail(page(db), "main", "h1", "litellm-db");
+    const all = tips(html);
+    expect(all.some((x) => x.v === "avg: 40%" && x.l?.[0] === "peak: 90%")).toBe(true);
+    expect(all.some((x) => x.v?.startsWith("rx:") && x.l?.[0]?.startsWith("tx:"))).toBe(true);
+    expect(all.some((x) => x.v?.startsWith("read:") && x.l?.[0]?.startsWith("write:"))).toBe(true);
+    expect(all.filter((x) => x.e?.some((e) => e.s === "Alert sent: cpu high" && e.t?.endsWith(" · h1"))).length).toBeGreaterThanOrEqual(4);
+    expect((html.match(/class="tt-line"/g) ?? []).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("sparklines carry a time + value tooltip only when asked", () => {
+    const withTip = spark([1, 2, 3], "red", 60, 20, { c: page(), from: now - 3_600_000, to: now, fmt: (n) => `${n}%`, name: "CPU" });
+    expect(tips(withTip).map((x) => x.v)).toEqual(["CPU: 1%", "CPU: 2%", "CPU: 3%"]);
+    expect(spark([1, 2, 3], "red", 60, 20)).not.toContain("data-tt");
+  });
+
+  it("host page: charts and sparklines are interactive, alerts of the host listed", () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO hosts(instance_id,id,name,json,last_seen) VALUES('main','h1','vm-docker',?,1)").run(JSON.stringify({ nCPU: 4, memTotal: 8e9 }));
+    db.prepare("INSERT INTO containers(instance_id,id,host,name,state,first_seen,last_seen) VALUES('main','c1','h1','authentik-server','running',1,1)").run();
+    db.prepare("INSERT INTO live_metrics(instance_id,container_id,container_name,host,ts,cpu,cpu_max,mem,mem_pct,net_rx,net_tx,disk_r,disk_w) VALUES('main','c1','authentik-server','h1',?,50,80,1e9,10,1,1,1,1)").run(now - 1000);
+    for (let i = 0; i < 6; i++) db.prepare("INSERT INTO metric_roll(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,net_rx,net_tx,disk_r,disk_w,samples) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)").run(now - i * 3_600_000, "main", "c1", "authentik-server", "h1", 40, 90, 1e9, 1.2e9, 10, 100, 50, 1, 2);
+    db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 2 * 3_600_000, now - 2 * 3_600_000, "main", "rule", "metric", "error", "fp", "host alert", "sent", "authentik-server", "h1");
+    const html = hostPage(page(db), "h1");
+    expect(tips(html).some((x) => x.e?.some((e) => e.s === "Alert sent: host alert"))).toBe(true);
+    expect(tips(html).some((x) => x.v?.startsWith("CPU:"))).toBe(true);
+  });
+
+  it("layout ships the tooltip script and style once, no external dependency", () => {
+    const html = overview(page());
+    expect(html.match(/addEventListener\("pointermove"/g)?.length).toBe(1);
+    expect(html).toContain(".tt-line.on");
+    expect(html).not.toMatch(/<script[^>]+src=/);
+  });
+});
+
+describe("rich tooltips on the histograms (ticket 4307)", () => {
+  it("alerts: each hourly bar lists the alerts of its hour; events and log volume bars give counts", () => {
+    const c = page();
+    c.db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host,event_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(now - 30 * 60_000, now - 30 * 60_000, "main", "rule", "log", "error", "fp1", "Alpha broke", "sent", "app", "vm-x", 4);
+    const list = alertsPage(c, "alerts");
+    const bar = tips(list).find((x) => x.v === "4 rule matches");
+    expect(bar?.e?.[0]?.s).toBe("Alert sent: Alpha broke");
+    expect(bar?.e?.[0]?.t).toMatch(/ · vm-x$/);
+    const ev = alertsPage(c, "events");
+    expect(tips(ev).some((x) => /^\d+ events$/.test(x.v ?? "") && x.l?.length === 2)).toBe(true);
+    const logs = logsPage(c, {
+      rows: [{ ts: now - 60_000, level: "error", container: "app", message: "boom" }],
+      ms: 1,
+      from: now - 15 * 60_000,
+      to: now,
+      bars: [[0, 0, 0, 2, 5]],
+    });
+    const vol = tips(logs).find((x) => x.v === "7 lines");
+    expect(vol?.l).toEqual(["warn: 2", "err: 5"]);
+  });
+});

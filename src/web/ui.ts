@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { kvGet, type Db } from "../store/db.ts";
 import type { Config } from "../config.ts";
 import { t, type Lang, type Key } from "./i18n.ts";
@@ -37,6 +38,13 @@ export function windowMs(w: string): number | undefined {
 const H = 3_600_000;
 
 /** DaisyUI light/dark tokens from amir20/dozzle (MIT) — hex stand-ins of the oklch theme. */
+const asset = (name: string) => readFileSync(fileURLToPath(new URL(`./assets/${name}`, import.meta.url)), "utf8");
+const CHARTS_JS = asset("charts.js");
+const CHARTS_CSS = asset("charts.css");
+
+type Tip = { h: string; v?: string; l?: string[]; e?: { s: string; t?: string; k?: number }[] };
+const tipAttr = (x: Tip, cx?: number) => ` data-tt="${esc(JSON.stringify(x))}"${cx === undefined ? "" : ` data-x="${cx.toFixed(1)}"`}`;
+
 const CSS = `
 :root{
   --bg:#fff;--panel:#fafafa;--side:#f7f7f8;--fg:#1c1917;--muted:#6b7280;--line:#ececec;
@@ -341,7 +349,7 @@ export function layout(c: PageCtx, active: string, title: string, body: string):
   const nRes = findingsOpen ? fCount("status='resolved'") : 0;
   const nIgn = findingsOpen ? fCount("ignored=1") : 0;
   return `<!doctype html><html lang="${c.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · ${L("brand")}</title><style>${CSS}</style><script>${THEME_JS}</script>${c.refreshSec ? `<meta http-equiv="refresh" content="${Math.min(60, Math.max(5, Math.round(c.refreshSec)))}">` : ""}${extraHead(c.config)}</head>
+<title>${esc(title)} · ${L("brand")}</title><style>${CSS}${CHARTS_CSS}</style><script>${THEME_JS}</script><script defer>${CHARTS_JS}</script>${c.refreshSec ? `<meta http-equiv="refresh" content="${Math.min(60, Math.max(5, Math.round(c.refreshSec)))}">` : ""}${extraHead(c.config)}</head>
 <body><div class="shell"><aside>
   <div class="brand">${ico("cloud", "logo")} ${L("brand")} <small>${L("selfHosted")}</small></div>
   <div class="inst">${ico("server")}<span class="grow" title="${esc(instLabel)}">${esc(instLabel)}</span>${ico("chevronDown")}</div>
@@ -411,11 +419,23 @@ export function fmtBytes(n: number | null | undefined): string {
 const pctS = (n: number | null | undefined) => (n === null || n === undefined ? "-" : `${n.toFixed(n >= 10 ? 0 : 1)}%`);
 
 /** Inline SVG sparkline, no client JS. */
-export function spark(values: number[], color: string, w = 120, h = 28): string {
+export type SparkTip = { c: PageCtx; from: number; to: number; fmt: (n: number) => string; name?: string };
+export function spark(values: number[], color: string, w = 120, h = 28, tip?: SparkTip): string {
   if (values.length < 2) return `<svg class="spark" width="${w}" height="${h}"></svg>`;
   const max = Math.max(...values, 1e-9);
   const pts = values.map((v, i) => `${Math.round((i / (values.length - 1)) * w)},${Math.round(h - 2 - (v / max) * (h - 4))}`);
-  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polygon points="0,${h} ${pts.join(" ")} ${w},${h}" fill="${color}" opacity=".18"/><polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="1.5"/></svg>`;
+  const sw = w / (values.length - 1);
+  const hits = tip
+    ? `<line class="tt-line" x1="0" x2="0" y1="0" y2="${h}"/>` +
+      values
+        .map((v, i) => {
+          const cx = (i / (values.length - 1)) * w;
+          const ts = tip.from + (i / (values.length - 1)) * (tip.to - tip.from);
+          return `<rect class="hit" x="${Math.max(0, cx - sw / 2).toFixed(1)}" y="0" width="${sw.toFixed(1)}" height="${h}"${tipAttr({ h: fmtTime(ts, tip.c, tip.to - tip.from > 86_400_000), v: `${tip.name ? tip.name + ": " : ""}${tip.fmt(v)}` }, cx)}/>`;
+        })
+        .join("")
+    : "";
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"${tip ? "" : ' aria-hidden="true"'}><polygon points="0,${h} ${pts.join(" ")} ${w},${h}" fill="${color}" opacity=".18"/><polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="1.5"/>${hits}</svg>`;
 }
 
 /** A stat older than this is not "now". Stats do not refresh last_seen, so this window is the freshness test. */
@@ -669,6 +689,33 @@ function lvClass(level: string): string {
   return "log";
 }
 
+/** One transparent slice per point: time, value(s), and the alerts that fired inside the slice. */
+function chartHits(
+  series: { t: number; a: number; p?: number }[],
+  x: (i: number) => number,
+  padT: number,
+  ih: number,
+  iw: number,
+  yFmt: (n: number) => string,
+  tip: { c: PageCtx; aName: string; pName?: string; alerts?: { ts: number; title: string; host: string }[] },
+): string {
+  const sw = iw / (series.length - 1);
+  const out = [`<line class="tt-line" x1="0" x2="0" y1="${padT}" y2="${padT + ih}"/>`];
+  series.forEach((pt, i) => {
+    const lo = i === 0 ? pt.t : (series[i - 1]!.t + pt.t) / 2;
+    const hi = i === series.length - 1 ? pt.t + 1 : (pt.t + series[i + 1]!.t) / 2;
+    const e = (tip.alerts ?? [])
+      .filter((a) => a.ts >= lo && a.ts < hi)
+      .slice(0, 8)
+      .map((a) => ({ s: t(tip.c.lang, "tipAlert", { title: a.title }), t: `${fmtTime(a.ts, tip.c)}${a.host ? ` · ${a.host}` : ""}`, k: 0 }));
+    const l = pt.p != null && tip.pName ? [`${tip.pName}: ${yFmt(pt.p)}`] : [];
+    const x0 = Math.max(x(i) - sw / 2, x(0));
+    const x1 = Math.min(x(i) + sw / 2, x(series.length - 1) + 1);
+    out.push(`<rect class="hit" x="${x0.toFixed(1)}" y="${padT}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${ih}"${tipAttr({ h: fmtTime(pt.t, tip.c, true), v: `${tip.aName}: ${yFmt(pt.a)}`, l, e }, x(i))}/>`);
+  });
+  return out.join("");
+}
+
 function chart(
   series: { t: number; a: number; p?: number }[],
   color: string,
@@ -677,6 +724,7 @@ function chart(
   yFmt: (n: number) => string = (n) => String(Math.round(n)),
   tz = "Europe/Brussels",
   marks: number[] = [],
+  tip?: { c: PageCtx; aName: string; pName?: string; alerts?: { ts: number; title: string; host: string }[] },
 ): string {
   if (series.length < 2) return `<svg class="chart" width="${w}" height="${h}"></svg>`;
   const padL = 48, padR = 8, padT = 8, padB = 22;
@@ -711,6 +759,7 @@ function chart(
         return `<line x1="${x(k).toFixed(1)}" x2="${x(k).toFixed(1)}" y1="${padT}" y2="${padT + ih}" stroke="#dc2626" stroke-width="1.2"/>`;
       })
       .join("")}
+    ${tip ? chartHits(series, x, padT, ih, iw, yFmt, tip) : ""}
     ${labs.join("")}
   </svg>`;
 }
@@ -804,7 +853,11 @@ function dayChart(c: PageCtx): string {
 
   // Pins: one lane per kind; same-kind events in one bucket fold into a single pin carrying the count.
   const pins = new Map<string, Pin>();
-  const addPin = (lane: number, ts: number, label: string, href: string) => {
+  const evs = new Map<number, { ts: number; k: number; s: string; t: string }[]>();
+  const addPin = (lane: number, ts: number, label: string, href: string, what: string, host = "") => {
+    const list = evs.get(idx(ts)) ?? [];
+    list.push({ ts, k: lane, s: what, t: `${fmtTime(ts, c)}${host ? ` · ${host}` : ""}` });
+    evs.set(idx(ts), list);
     const k = `${lane}:${idx(ts)}`;
     const p = pins.get(k);
     if (p) {
@@ -813,14 +866,14 @@ function dayChart(c: PageCtx): string {
     } else pins.set(k, { lane, i: idx(ts), n: 1, label, href });
   };
   const clock = (ts: number) => `${part(ts, c, "hour").padStart(2, "0")}:${part(ts, c, "minute")}`;
-  for (const a of db.prepare("SELECT id, ts, title FROM alerts WHERE ts>=? AND status='sent' ORDER BY ts LIMIT 400").all(from) as { id: number; ts: number; title: string }[])
-    addPin(0, a.ts, `${clock(a.ts)} ${a.title}`, `${b}/alerts/${a.id}`);
-  for (const e of db.prepare("SELECT ts, container_name, name, detail FROM events WHERE ts>=? AND (name='oom' OR (name='die' AND level='error')) ORDER BY ts LIMIT 600").all(from) as { ts: number; container_name: string; name: string; detail: string | null }[])
-    addPin(1, e.ts, `${clock(e.ts)} ${e.container_name} · ${e.name}`, `${b}/alerts/events?lv=error`);
-  for (const u of db.prepare("SELECT ts, container_name, kind FROM changes WHERE ts>=? AND kind IN ('image','config','update-request') ORDER BY ts LIMIT 400").all(from) as { ts: number; container_name: string; kind: string }[])
-    addPin(2, u.ts, `${clock(u.ts)} ${u.container_name} · ${u.kind}`, `${b}/updates`);
+  for (const a of db.prepare("SELECT id, ts, title, coalesce(host,'') host FROM alerts WHERE ts>=? AND status='sent' ORDER BY ts LIMIT 400").all(from) as { id: number; ts: number; title: string; host: string }[])
+    addPin(0, a.ts, `${clock(a.ts)} ${a.title}`, `${b}/alerts/${a.id}`, t(c.lang, "tipAlert", { title: a.title }), a.host);
+  for (const e of db.prepare("SELECT ts, container_name, name, detail, coalesce(host,'') host FROM events WHERE ts>=? AND (name='oom' OR (name='die' AND level='error')) ORDER BY ts LIMIT 600").all(from) as { ts: number; container_name: string; name: string; detail: string | null; host: string }[])
+    addPin(1, e.ts, `${clock(e.ts)} ${e.container_name} · ${e.name}`, `${b}/alerts/events?lv=error`, t(c.lang, "tipExit", { name: e.container_name }), e.host);
+  for (const u of db.prepare("SELECT ts, container_name, kind, coalesce(host,'') host FROM changes WHERE ts>=? AND kind IN ('image','config','update-request') ORDER BY ts LIMIT 400").all(from) as { ts: number; container_name: string; kind: string; host: string }[])
+    addPin(2, u.ts, `${clock(u.ts)} ${u.container_name} · ${u.kind}`, `${b}/updates`, t(c.lang, "tipUpdate", { name: `${u.container_name} (${u.kind})` }), u.host);
   for (const f of db.prepare("SELECT id, resolved_at ts, headline FROM findings WHERE resolved_at>=? ORDER BY resolved_at LIMIT 100").all(from) as { id: number; ts: number; headline: string }[])
-    addPin(3, f.ts, `${clock(f.ts)} ${f.headline}`, `${b}/findings/${f.id}`);
+    addPin(3, f.ts, `${clock(f.ts)} ${f.headline}`, `${b}/findings/${f.id}`, t(c.lang, "tipResolved", { name: f.headline }));
 
   const W = 960, left = 38, right = 6, laneH = 13, lanes = 4, top = 4, barsTop = top + lanes * laneH + 8, barsH = 84, H2 = barsTop + barsH + 18;
   const cw = W - left - right;
@@ -839,11 +892,19 @@ function dayChart(c: PageCtx): string {
       return `<rect class="bar" x="${(left + i * bw + 0.5).toFixed(1)}" y="${barsTop + barsH - h}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${h}"><title>${esc(clock(ts))} · ${v} ${t(c.lang, "errLines")}</title></rect>`;
     })
     .join("");
+  const tipOf = (i: number): string => {
+    const v = bars[i] ?? 0;
+    const e = [...(evs.get(i) ?? [])].sort((a, z) => a.ts - z.ts).slice(0, 12).map((x) => ({ s: x.s, t: x.t, k: x.k }));
+    return tipAttr({ h: fmtTime(from + i * bs, c), v: t(c.lang, v === 1 ? "tipErr1" : "tipErrN", { n: v.toLocaleString(c.lang === "fr" ? "fr-BE" : "en-US") }), e }, left + (i + 0.5) * bw);
+  };
+  const hits = bars
+    .map((_, i) => `<rect class="hit" x="${(left + i * bw).toFixed(1)}" y="${top}" width="${bw.toFixed(2)}" height="${barsTop + barsH - top}"${tipOf(i)}/>`)
+    .join("");
   const pinSvg = [...pins.values()]
     .map((p) => {
       const cx = left + (p.i + 0.5) * bw;
       const cy = top + p.lane * laneH + laneH / 2;
-      return `<a href="${esc(p.href)}"><circle class="pin" cx="${cx.toFixed(1)}" cy="${cy}" r="${p.n > 1 ? 5.5 : 4.5}" fill="${colors[p.lane]}"><title>${esc(p.label.split("\n").slice(0, 8).join("\n"))}${p.n > 8 ? `\n+${p.n - 8}` : ""}</title></circle></a>`;
+      return `<a href="${esc(p.href)}"><circle class="pin" cx="${cx.toFixed(1)}" cy="${cy}" r="${p.n > 1 ? 5.5 : 4.5}" fill="${colors[p.lane]}"${tipOf(p.i)}><title>${esc(p.label.split("\n").slice(0, 8).join("\n"))}${p.n > 8 ? `\n+${p.n - 8}` : ""}</title></circle></a>`;
     })
     .join("");
   const counts = [0, 1, 2, 3].map((l) => [...pins.values()].filter((p) => p.lane === l).reduce((a, p) => a + p.n, 0));
@@ -855,7 +916,7 @@ function dayChart(c: PageCtx): string {
 <div class="legend">${names.map((k, l) => `<span><i style="background:${colors[l]}"></i>${L(k)} ${counts[l]}</span>`).join("")}</div>
 <svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="${L("errChart")}"><line class="grid" x1="${left}" x2="${W - right}" y1="${barsTop + barsH}" y2="${barsTop + barsH}"/><line class="grid" x1="${left}" x2="${W - right}" y1="${barsTop}" y2="${barsTop}" stroke-dasharray="3 4"/>
 <text class="axis" x="${left - 4}" y="${barsTop + 8}" text-anchor="end">${max.toLocaleString("en-US")}</text><text class="axis" x="${left - 4}" y="${barsTop + barsH}" text-anchor="end">0</text>
-${rects}${pinSvg}${ticks}</svg></div>`;
+${rects}<line class="tt-line" x1="0" x2="0" y1="${top}" y2="${barsTop + barsH}"/>${hits}${pinSvg}${ticks}</svg></div>`;
 }
 
 export function overview(c: PageCtx): string {
@@ -884,7 +945,7 @@ export function overview(c: PageCtx): string {
       .all(now - FRESH_MS) as { instance_id: string; host: string; name: string; v: number }[]);
   const topListLive = (col: "cpu" | "mem", color: string) =>
     topRunning(col)
-      .map((r) => `<div class="kv"><span>${appIcons(c, [r.name])}${esc(r.name)}</span><span style="display:flex;gap:8px;align-items:center">${spark(seriesFor(db, r.instance_id, r.host, r.name, now - 24 * H, col === "cpu" ? "cpu_avg" : "mem_avg"), color, 88, 22)}<span class="mono">${col === "cpu" ? pctS(r.v) : fmtBytes(r.v)}</span></span></div>`)
+      .map((r) => `<div class="kv"><span>${appIcons(c, [r.name])}${esc(r.name)}</span><span style="display:flex;gap:8px;align-items:center">${spark(seriesFor(db, r.instance_id, r.host, r.name, now - 24 * H, col === "cpu" ? "cpu_avg" : "mem_avg"), color, 88, 22, { c, from: now - 24 * H, to: now, fmt: col === "cpu" ? pctS : fmtBytes, name: t(c.lang, col === "cpu" ? "cpu" : "memory") })}<span class="mono">${col === "cpu" ? pctS(r.v) : fmtBytes(r.v)}</span></span></div>`)
       .join("");
   return layout(
     c,
@@ -1004,7 +1065,12 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
     const matchChart = `<div class="pagehead"><span>${L("rulesMatched")} <span class="muted mono">${L("matchesN", { n: matchTotal })}</span></span><span class="muted"><a class="link" href="${b}/alerts">24h</a> · <a class="link" href="${b}/alerts?w=7d">7d</a></span></div>
 <div class="hist">${Array.from({ length: nb }, (_, i) => {
       const n = mb.find((x) => x.b === i)?.n ?? 0;
-      return `<i style="height:${n ? Math.max(4, Math.round((n / matchMax) * 64)) : 2}px"></i>`;
+      const t0 = wFrom + i * H;
+      const e = rows
+        .filter((a) => a.ts >= t0 && a.ts < t0 + H)
+        .slice(0, 8)
+        .map((a) => ({ s: t(c.lang, "tipAlert", { title: String(a.title ?? "") }), t: `${fmtTime(a.ts, c)}${a.host ? ` · ${a.host}` : ""}`, k: 0 }));
+      return `<i style="height:${n ? Math.max(4, Math.round((n / matchMax) * 64)) : 2}px"${tipAttr({ h: fmtTime(t0, c, wide), v: t(c.lang, "tipMatches", { n }), e })}></i>`;
     }).join("")}</div>`;
     body = matchChart + (rows.length
       ? rows
@@ -1050,7 +1116,7 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
       const bk = buckets.find((x) => x.b === i);
       const n = bk?.n ?? 0;
       const cls = (bk?.e ?? 0) > 0 ? "err" : (bk?.w ?? 0) > 0 ? "warn" : "";
-      return `<i class="${cls}" style="height:${Math.max(4, Math.round((n / maxN) * 64))}px"></i>`;
+      return `<i class="${cls}" style="height:${Math.max(4, Math.round((n / maxN) * 64))}px"${tipAttr({ h: fmtTime(from + i * H, c), v: t(c.lang, "tipEvN", { n }), l: [t(c.lang, "tipErrs", { n: bk?.e ?? 0 }), t(c.lang, "tipWarns", { n: bk?.w ?? 0 })] })}></i>`;
     }).join("")}</div>`;
     const counts = {
       all: (c.db.prepare(`SELECT count(*) n FROM events WHERE ts>=?${noise}`).get(from) as { n: number }).n,
@@ -1260,8 +1326,8 @@ function metricCard(c: PageCtx, r: LiveRow, hours: number, cpuPk: number, spk: {
   const L = (k: Key) => esc(t(c.lang, k));
   const b = c.config.basePath;
   return `<a class="card mc" href="${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}"><h3>${appIcons(c, [r.name])}${esc(r.name)}${stopped ? ` <span class="chip q">${L("stoppedChip")}</span>` : ""} ${ico("expand")}</h3>
-    <div class="kv"><div><div class="l">${ico("cpu")} ${L("cpu")}</div><b>${pctS(r.cpu)}</b> <div class="l">${L("peak")} ${pctS(cpuPk)}</div></div>${spark(spk.cpu, "var(--cpu)", 220, 36)}</div>
-    <div class="kv"><div><div class="l">${ico("memory")} ${L("memory")}</div><b>${fmtBytes(r.mem)}</b> <div class="l">${pctS(r.pct)} ${L("ofLimit")}</div></div>${spark(spk.mem, "var(--mem)", 220, 36)}</div></a>`;
+    <div class="kv"><div><div class="l">${ico("cpu")} ${L("cpu")}</div><b>${pctS(r.cpu)}</b> <div class="l">${L("peak")} ${pctS(cpuPk)}</div></div>${spark(spk.cpu, "var(--cpu)", 220, 36, { c, from: c.now - hours * H, to: c.now, fmt: pctS, name: t(c.lang, "cpu") })}</div>
+    <div class="kv"><div><div class="l">${ico("memory")} ${L("memory")}</div><b>${fmtBytes(r.mem)}</b> <div class="l">${pctS(r.pct)} ${L("ofLimit")}</div></div>${spark(spk.mem, "var(--mem)", 220, 36, { c, from: c.now - hours * H, to: c.now, fmt: fmtBytes, name: t(c.lang, "memory") })}</div></a>`;
 }
 
 export function metricsPage(c: PageCtx): string {
@@ -1312,8 +1378,8 @@ export function metricsPage(c: PageCtx): string {
         return s.map((v, i) => (acc[i] ?? 0) + v);
       }, []);
       return `<div class="hostbar">${ico("server")} <a class="link" href="${b}/metrics/host/${encodeURIComponent(h)}?h=${hours}">${esc(hi.name || hn.get(h) || h)}</a> <span class="muted">${rs.length} ${L("containers")}
-        <span>${ico("cpu")} ${pctS(utilHere)}</span> ${spark(hostCpu, "var(--cpu)", 72, 18)}
-        <span>${ico("memory")} ${fmtBytes(mem)}${hi.mem ? " / " + fmtBytes(hi.mem) : ""}</span> ${spark(hostMem, "var(--mem)", 72, 18)}</span></div>
+        <span>${ico("cpu")} ${pctS(utilHere)}</span> ${spark(hostCpu, "var(--cpu)", 72, 18, { c, from: c.now - hours * H, to: c.now, fmt: pctS, name: t(c.lang, "cpu") })}
+        <span>${ico("memory")} ${fmtBytes(mem)}${hi.mem ? " / " + fmtBytes(hi.mem) : ""}</span> ${spark(hostMem, "var(--mem)", 72, 18, { c, from: c.now - hours * H, to: c.now, fmt: fmtBytes, name: t(c.lang, "memory") })}</span></div>
         <div class="grid2m">${rs
           .map((r) => metricCard(c, r, hours, Math.max(r.cpu_pk, peaks.get(`${r.instance_id}|${r.host}|${r.name}`)?.cpu ?? 0), sp(r), !runningNames.has(`${r.instance_id}|${r.host}|${r.name}`)))
           .join("")}</div>`;
@@ -1389,6 +1455,7 @@ export function hostPage(c: PageCtx, hostId: string): string {
   const dUsed = dTot > 0 ? dTot - dFree : 0;
   const series = seriesAll(db, from);
   const sp = (r: LiveRow) => series.get(`${r.instance_id}|${r.host}|${r.name}`) ?? { cpu: [], mem: [] };
+  const hostAlerts = (db.prepare("SELECT ts, title FROM alerts WHERE instance_id=? AND host=? AND ts>=? AND status='sent' ORDER BY ts LIMIT 400").all(inst, hostId, from) as { ts: number; title: string }[]).map((x) => ({ ...x, host: hi.name || hostId }));
   const sorted = [...all].sort((a, z) => z.cpu - a.cpu);
   return layout(
     c,
@@ -1405,10 +1472,10 @@ export function hostPage(c: PageCtx, hostId: string): string {
 </div>
 <p class="muted">${L("hostTotalsHint")}</p>
 <div class="grid2m">
-  <div class="card"><div class="legend"><span>${L("cpu")} %</span><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.cpu / ncpu, p: x.cpuPk / ncpu })), "var(--cpu)", 520, 150, (n) => `${Math.round(n)}%`, tz)}</div>
-  <div class="card"><div class="legend"><span>${L("memory")}</span><span><b style="background:var(--mem)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 520, 150, fmtBytes, tz)}</div>
-  <div class="card"><div class="legend"><span>${L("network")} B/s</span><span><b style="background:var(--cpu)"></b>rx</span><span><b style="background:#d97706"></b>tx</span></div>${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 520, 150, (n) => fmtBytes(n) + "/s", tz)}</div>
-  <div class="card"><div class="legend"><span>${L("disk")} B/s</span><span><b style="background:var(--mem)"></b>read</span><span><b style="background:#d97706"></b>write</span></div>${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 520, 150, (n) => fmtBytes(n) + "/s", tz)}</div>
+  <div class="card"><div class="legend"><span>${L("cpu")} %</span><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.cpu / ncpu, p: x.cpuPk / ncpu })), "var(--cpu)", 520, 150, (n) => `${Math.round(n)}%`, tz, [], { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: hostAlerts })}</div>
+  <div class="card"><div class="legend"><span>${L("memory")}</span><span><b style="background:var(--mem)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 520, 150, fmtBytes, tz, [], { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: hostAlerts })}</div>
+  <div class="card"><div class="legend"><span>${L("network")} B/s</span><span><b style="background:var(--cpu)"></b>rx</span><span><b style="background:#d97706"></b>tx</span></div>${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 520, 150, (n) => fmtBytes(n) + "/s", tz, [], { c, aName: "rx", pName: "tx", alerts: hostAlerts })}</div>
+  <div class="card"><div class="legend"><span>${L("disk")} B/s</span><span><b style="background:var(--mem)"></b>read</span><span><b style="background:#d97706"></b>write</span></div>${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 520, 150, (n) => fmtBytes(n) + "/s", tz, [], { c, aName: "read", pName: "write", alerts: hostAlerts })}</div>
 </div>
 <h2>${L("containersOnHost")} <span class="muted">${all.length}</span></h2>
 <div class="grid2m">${sorted.map((r) => metricCard(c, r, hours, r.cpu_pk, sp(r), r.state !== "running")).join("")}</div>`,
@@ -1458,10 +1525,10 @@ ${firedLine}
 </div>
 ${evStrip}
 <div class="legend"><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>
-<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu, p: x.cpuPk })), "var(--cpu)", 720, 180, (n) => `${Math.round(n)}%`, tz, marks)}</div>
-<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 180, fmtBytes, tz, marks)}</div>
-<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks)}</div>
-<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks)}</div>
+<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu, p: x.cpuPk })), "var(--cpu)", 720, 180, (n) => `${Math.round(n)}%`, tz, marks, { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 180, fmtBytes, tz, marks, { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks, { c, aName: "rx", pName: "tx", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks, { c, aName: "read", pName: "write", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
 <h2>${L("events")}</h2>${ev.map((e) => `<div class="row"><div class="t">${fmtTime(e.ts, c, true)}</div><div class="b"><span class="chip ${e.level === "error" ? "err" : "q"}">${esc(e.name)}</span></div></div>`).join("") || `<p class="muted">—</p>`}`,
   );
 }
@@ -1544,13 +1611,19 @@ export function logsPage(c: PageCtx, result?: LogSearch): string {
   const hist = result
     ? `<div class="volcard"><div class="volhead"><span class="voltitle"><b>${L("volume")}</b> ${esc(grouped)} ${L("eventsWord")}</span><span class="zoomhint">${L("dragToZoom")}</span><span class="legend"><span><b style="background:#94a3b8"></b>debug</span><span><b style="background:#16a34a"></b>info</span><span><b style="background:#86efac"></b>log</span><span><b style="background:#d97706"></b>warn</span><span><b style="background:#dc2626"></b>error</span></span></div>
 <div class="vol" data-from="${result.from}" data-to="${result.to}">${bars
-        .map((counts) => {
+        .map((counts, bi) => {
           const n = counts.reduce((s, x) => s + x, 0);
+          const lv = ["debug", "info", "log", "warn", "err"];
+          const tt = tipAttr({
+            h: fmtTime(result.from + (bi * (result.to - result.from)) / bars.length, c),
+            v: t(c.lang, "tipLines", { n: n.toLocaleString(c.lang === "fr" ? "fr-BE" : "en-US") }),
+            l: counts.map((x, i) => (x ? `${lv[i]}: ${x.toLocaleString(c.lang === "fr" ? "fr-BE" : "en-US")}` : "")).filter(Boolean),
+          });
           const h = Math.max(2, Math.round((n / maxN) * 72));
           const parts = counts
             .map((x, i) => (x ? `<b class="${["debug", "info", "log", "warn", "err"][i]}" style="flex:${x}"></b>` : ""))
             .join("");
-          return `<i style="height:${h}px">${parts}</i>`;
+          return `<i style="height:${h}px"${tt}>${parts}</i>`;
         })
         .join("")}</div>
 <div class="volaxis"><span>${esc(axisClock(result.from, c))}</span><span>${endLabel}</span></div></div>`
