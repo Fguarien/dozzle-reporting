@@ -1,0 +1,17 @@
+.tt{position:fixed;z-index:60;pointer-events:none;min-width:150px;max-width:340px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:9px 12px;font-size:12.5px;line-height:1.35}
+.tt[hidden]{display:none}
+.tt-h{color:var(--muted);margin-bottom:2px}
+.tt-v b{font-size:13.5px;font-weight:650}
+.tt-l{color:var(--muted)}
+.tt-e{display:flex;gap:8px;align-items:flex-start;margin-top:7px}
+.tt-dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:4px;background:var(--err)}
+.tt-dot.k1{background:var(--warn)}.tt-dot.k2{background:var(--info)}.tt-dot.k3{background:var(--ok)}
+.tt-s{overflow-wrap:anywhere}
+.tt-t{color:var(--muted);font-size:12px}
+.tt-line{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;pointer-events:none;visibility:hidden;vector-effect:non-scaling-stroke}
+.tt-line.on{visibility:visible}
+svg .hit{fill:transparent}svg .hit:hover{fill:var(--fg);fill-opacity:.05}
+[data-tt]{cursor:default}
+.hist i[data-tt]:hover,.vol i[data-tt]:hover{outline:1px solid var(--muted);outline-offset:0}
+.tt-r{display:flex;align-items:center;gap:8px;margin-top:5px;min-width:190px}.tt-r .tt-dot{margin-top:0}.tt-n{flex:1}.tt-val b{font-weight:650;font-variant-numeric:tabular-nums}
+.tt-pt{stroke-width:7;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none;visibility:hidden}.tt-pt.on{visibility:visible}

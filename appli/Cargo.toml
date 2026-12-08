@@ -1,0 +1,14 @@
+[package]
+name = "dozzle-reporting"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Port Rust de dozzle-reporting (ticket 4216) : squelette de la phase 1"
+
+# Phase 1 : uniquement des crates déjà au Cargo.lock de parc-tools, versions exactes.
+# serde_json : corps JSON. HTTP (serveur ET client), HMAC, base64url, scrypt : à la main.
+# SQLite : DÉCISION EN ATTENTE (docs/plan-de-port.md § Dépendances) — aucune crate posée ici.
+[dependencies]
+serde_json = "=1.0.154"

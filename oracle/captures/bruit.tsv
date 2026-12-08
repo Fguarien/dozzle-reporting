@@ -1,0 +1,32 @@
+# cas	statut	bruit entre les deux passes (après masques)	masques utilisés
+healthz	HTTP 200	Propre	
+overview	HTTP 200	Propre	URL_FAUX_SERVEURx6,HORLOGEx139
+overview-slash	HTTP 200	Propre	URL_FAUX_SERVEURx6,HORLOGEx139
+overview-fr	HTTP 200	Propre	URL_FAUX_SERVEURx6,HORLOGEx139
+overview-accept-fr	HTTP 200	Propre	URL_FAUX_SERVEURx6,HORLOGEx139
+findings	HTTP 200	Propre	URL_FAUX_SERVEURx2,HORLOGEx1
+findings-24h	HTTP 200	Propre	URL_FAUX_SERVEURx2,HORLOGEx1
+updates	HTTP 200	Propre	URL_FAUX_SERVEURx2,HORLOGEx1
+alerts	HTTP 200	Propre	URL_FAUX_SERVEURx2,HORLOGEx28
+alerts-events	HTTP 200	Propre	URL_FAUX_SERVEURx2,HORLOGEx24
+alerts-muted	HTTP 200	Propre	URL_FAUX_SERVEURx2
+alert-1	HTTP 200	Propre	URL_FAUX_SERVEURx2,HORLOGEx5
+alert-absente	HTTP 200	Propre	URL_FAUX_SERVEURx2
+metrics	HTTP 200	Propre	URL_FAUX_SERVEURx2
+metrics-hote	HTTP 200	Propre	URL_FAUX_SERVEURx2
+metrics-conteneur	HTTP 200	Propre	URL_FAUX_SERVEURx2
+logs	HTTP 200	Ordre	EPOCH_MSx2,URL_FAUX_SERVEURx2,HORLOGEx58,DUREE_MSx1
+logs-conteneur	HTTP 200	Propre	EPOCH_MSx2,URL_FAUX_SERVEURx2,HORLOGEx52,DUREE_MSx1
+instances	HTTP 200	Propre	URL_FAUX_SERVEURx4
+integrations	HTTP 200	Propre	URL_FAUX_SERVEURx2
+ask	HTTP 200	Propre	URL_FAUX_SERVEURx2
+redirection-settings	HTTP 303	Propre	
+redirection-chat	HTTP 303	Propre	
+logo-inconnu	HTTP 404	Propre	
+inconnu	HTTP 404	Propre	
+methode-refusee	HTTP 405	Propre	
+mcp-liste	HTTP 200	Propre	
+mcp-alertes	HTTP 200	Propre	HORLOGEx4
+mcp-evenements	HTTP 200	Propre	HORLOGEx2
+mcp-outil-inconnu	HTTP 200	Propre	
+mcp-get-refuse	HTTP 405	Propre	

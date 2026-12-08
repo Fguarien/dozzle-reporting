@@ -1,0 +1,5 @@
+HTTP 200
+content-type: application/json
+transfert: content-length
+
+{"result":{"content":[{"type":"text","text":"[alert #4] 2026-12-08 <HORLOGE> · warning · log · [reporting] errors\n  web-1 refused connection - db down\n  Status: sent · events: 1\n  Container: web-2\n  Quoted error: connection refused. Check the database.\n\n[alert #3] 2026-12-08 <HORLOGE> · warning · metric · [reporting] cpu\n  web-1 refused connection - db down\n  Status: sent · events: 1\n  Container: web-2\n  Quoted error: connection refused. Check the database.\n\n[alert #2] 2026-12-08 <HORLOGE> · error · event · [reporting] die\n  web-1 refused connection - db down\n  Status: sent · events: 1\n  Container: db-1\n  Quoted error: connection refused. Check the database.\n\n[alert #1] 2026-12-08 <HORLOGE> · error · log · [reporting] errors\n  web-1 refused connection - db down\n  Status: sent · events: 2\n  Container: web-1\n  Quoted error: connection refused. Check the database."}]},"jsonrpc":"2.0","id":2}

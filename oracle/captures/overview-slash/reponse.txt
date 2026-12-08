@@ -1,0 +1,392 @@
+HTTP 200
+content-type: text/html; charset=utf-8
+cache-control: no-store
+x-frame-options: DENY
+referrer-policy: same-origin
+transfert: chunked
+
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overview · Dozzle Cloud</title><style>
+.lgd{font-size:12px;font-weight:400;margin-left:8px}.lgd b{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 6px;vertical-align:0}
+.fixblock{border-left:3px solid var(--accent-fg);padding:2px 0 2px 14px;margin:14px 0}.fixblock p{margin:4px 0;color:var(--muted);font-size:14.5px}
+.fg{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:0 0 12px;overflow:hidden}.fgh{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 12px;font-size:13px}
+.fgn{padding:7px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12.5px}
+.fl{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:8px 12px;border-top:1px solid var(--line);font-size:12.5px}.fl .msg{white-space:pre-wrap;overflow-wrap:anywhere}
+.lvname.err{color:var(--err)}.lvname.warn{color:var(--warn)}.lvname.info{color:var(--info)}
+.actions.bottom{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:14px;margin-top:18px}.actions.bottom form{display:inline}.actions.bottom .rate{margin-left:auto;display:flex;align-items:center;gap:4px}
+.actions.bottom .btn{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);text-decoration:none;font-size:13px}
+@media(max-width:640px){.fl{grid-template-columns:1fr}}
+:root{
+  --bg:#fff;--panel:#fafafa;--side:#f7f7f8;--fg:#1c1917;--muted:#6b7280;--line:#ececec;
+  --accent:#14b8a6;--accent-fg:#0f766e;--warn:#d97706;--err:#dc2626;--ok:#16a34a;--info:#2563eb;
+  --chip:#ecfdf5;--cpu:#14b8a6;--mem:#ca8a04;--hover:#f3f4f6;--sel:#ececec;--soft:#f5f5f5;
+  color-scheme:light
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#1c1c1c;--panel:#242424;--side:#171717;--fg:#e7e5e4;--muted:#a8a29e;--line:#2a2a2a;
+  --chip:#134e4a;--hover:#262626;--sel:#2e2e2e;--soft:#222;color-scheme:dark
+}}
+:root[data-theme=dark]{
+  --bg:#1c1c1c;--panel:#242424;--side:#171717;--fg:#e7e5e4;--muted:#a8a29e;--line:#2a2a2a;
+  --chip:#134e4a;--hover:#262626;--sel:#2e2e2e;--soft:#222;color-scheme:dark
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,sans-serif}
+a{color:inherit}a.link{color:var(--accent-fg);text-decoration:none}a.link:hover{text-decoration:underline}
+.ico{display:inline-block;vertical-align:-3px;flex:none}
+.shell{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+aside{background:var(--side);border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:10px;overflow:auto}
+aside .brand{display:flex;align-items:center;gap:8px;padding:4px 8px 6px;font-weight:650;font-size:15.5px;letter-spacing:-.01em}
+aside .brand .logo{width:22px;height:22px;color:var(--accent)}
+aside .brand small{font:600 9px/1.1 ui-sans-serif,system-ui,sans-serif;color:var(--accent-fg);border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:4px;padding:2px 5px;letter-spacing:.04em}
+aside .inst{display:flex;align-items:center;gap:8px;margin:0 4px 6px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px;color:var(--fg)}
+aside .inst .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+aside .inst .ico{opacity:.45}
+aside nav{display:flex;flex-direction:column;gap:1px}
+aside nav a.n,aside nav .n{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;text-decoration:none;color:var(--fg);margin:0}
+aside nav a.n .ico,aside nav .n .ico{opacity:.5;width:16px;height:16px}
+aside nav a.n:hover,aside nav .n:hover{background:var(--hover)}
+aside nav a.n.on,aside nav .n.on{background:var(--sel);font-weight:550}
+aside nav a.n.on .ico,aside nav .n.on .ico{opacity:.85}
+aside nav a.n .ch,aside nav .n .ch{margin-left:auto;opacity:.35}
+aside nav .sub{padding:2px 0 6px}
+aside nav .sub a{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 36px;border-radius:8px;text-decoration:none;color:var(--muted);font-size:13.5px}
+aside nav .sub a:hover{background:var(--hover);color:var(--fg)}
+aside nav .sub a.on{background:var(--sel);color:var(--fg);font-weight:550}
+aside nav hr{border:0;border-top:1px solid var(--line);margin:8px 6px}
+header.top{display:flex;gap:8px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:2}
+header.top form.search{flex:1;max-width:640px;position:relative}
+header.top form.search .ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);opacity:.4}
+header.top form.search input{width:100%;padding:8px 44px 8px 36px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
+header.top form.search kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:11px/1 ui-sans-serif,system-ui,sans-serif;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:3px 6px;background:var(--bg)}
+header.top .iconbtn{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);text-decoration:none}
+header.top .iconbtn:hover{background:var(--hover);color:var(--fg)}
+header.top .avatar{width:28px;height:28px;border-radius:50%;background:#dc2626;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:650 12px/1 ui-sans-serif,system-ui,sans-serif;text-decoration:none}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button.ghost{background:transparent}
+main{padding:28px 36px 48px;max-width:1120px}
+h1{font-size:28px;margin:4px 0 8px;letter-spacing:-.03em;font-weight:650;display:flex;align-items:center;gap:10px}
+h1 .ico{opacity:.55;width:22px;height:22px}
+h2{font-size:16px;margin:28px 0 8px;font-weight:600;letter-spacing:-.01em}
+.muted{color:var(--muted)}.date{color:var(--muted);font-size:13.5px}
+.row{display:flex;gap:14px;align-items:flex-start;padding:12px 2px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+a.row:hover{background:var(--hover)}a.row .ch{margin-left:auto;opacity:.3;flex:none}
+.row:last-child{border-bottom:0}
+.row .t{width:72px;color:var(--muted);font-size:12.5px;flex:none;padding-top:2px}
+.row .b{flex:1;min-width:0}
+.row .s{font-size:12.5px;color:var(--muted)}
+.row .bell{opacity:.45;margin-right:6px}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px 18px;margin:10px 0}
+.sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}.grid2m{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:900px){.grid2m{grid-template-columns:1fr}}
+.mc .kv{align-items:center;gap:14px}.mc .kv>div:first-child{min-width:110px}
+.pager{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.pager a{display:inline-block;min-width:26px;text-align:center;padding:3px 6px;border:1px solid var(--line);border-radius:6px;margin-left:4px;text-decoration:none;color:inherit}.pager a.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.empty{text-align:center;padding:28px 16px}.empty p{margin:6px auto 0;max-width:460px}
+.evlines{font:12.5px/1.7 ui-monospace,Menlo,monospace;overflow-x:auto;white-space:nowrap}.evlines .lv.error{color:var(--err)}.evlines .lv.warn,.evlines .lv.warning{color:var(--warn)}.evlines .lv.info{color:var(--ok)}
+.evdiv{border-top:1px solid var(--line);margin:10px 0 4px;padding-top:6px;font-size:12.5px}
+.evstrip{position:relative;height:26px;border-top:1px dashed var(--line);margin:4px 0}.evstrip .ev{position:absolute;top:4px;font-size:13px;color:#dc2626;transform:translateX(-50%)}
+.alertline{border-left:3px solid #dc2626;padding-left:8px;margin:8px 0;font-size:13.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px}.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.big{font-size:36px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;font-size:13.5px}
+.chip{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--chip);color:var(--accent-fg)}
+.chip.err{background:#fde8e8;color:var(--err)}.chip.warn{background:#fdf2e1;color:var(--warn)}.chip.ok{background:#e5f6ec;color:var(--ok)}.chip.q{background:var(--line);color:var(--muted)}.chip.info{background:#e8f0fe;color:var(--info)}
+.tabs{display:flex;gap:0;margin:16px 0 8px;border-bottom:1px solid var(--line)}
+.tabs a{padding:8px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-size:13.5px}
+.tabs a.on{color:var(--fg);border-bottom-color:var(--fg);font-weight:550}
+.tabs.pills{border:0;gap:6px;margin:14px 0}
+.tabs.pills a{border:1px solid var(--line);border-radius:8px;margin:0;padding:6px 12px}
+.tabs.pills a.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}td,th{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500}
+pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}svg.spark{display:block}
+.mc{display:block;text-decoration:none;margin:0;padding:14px 16px}
+.mc h3{font-size:14px;margin:0 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.mc .l{font-size:12px;color:var(--muted)}
+.find{display:grid;grid-template-columns:14px 1fr auto;gap:10px 12px;padding:16px 4px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.find:hover{background:var(--hover)}
+.find .dot{width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--warn)}
+.find .dot.high,.find .dot.critical{background:var(--err)}
+.find .dot.low,.find .dot.info{background:var(--info)}
+.find .dot.ok{background:var(--ok)}
+.find h3{margin:0 0 4px;font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.find .why{color:var(--fg);font-size:13.5px;margin:0 0 6px}
+.find .fix{color:var(--accent-fg);font-size:13.5px;margin:0 0 6px}
+.find .meta{color:var(--muted);font-size:12.5px;display:flex;flex-wrap:wrap;gap:8px}
+.find .ch{opacity:.3;margin-top:6px}
+.badge-new{font-size:10.5px;color:var(--err);border:1px solid color-mix(in srgb,var(--err) 40%,transparent);border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:middle}
+.stat{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin-bottom:4px}
+.stat .ico{opacity:.5}
+.hostbar{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:14px 0 8px;font-weight:550}
+.hostbar .muted{font-weight:400;margin-left:auto;display:flex;gap:16px;align-items:center}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0 20px}
+.sum .card{margin:0}
+.sum .k{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.sum .v{font-size:22px;font-weight:650;letter-spacing:-.02em;margin-top:4px}
+.pagehead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.pagehead .right{color:var(--muted);font-size:13px;text-align:right}
+.logbar{display:flex;align-items:center;gap:8px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:12px 0}
+.logbar input{flex:1;border:0;background:transparent;padding:4px 0}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px;align-items:center}
+.filters input,.filters select{border-radius:999px;background:var(--soft);padding:7px 12px}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pills a,.pills span,.pills button{border:1px solid var(--line);border-radius:999px;padding:6px 12px;text-decoration:none;font-size:13px;background:var(--bg);color:var(--fg);display:inline-block;cursor:pointer;font:inherit}
+.pills a:hover,.pills button:hover{background:var(--hover)}.pills a.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.mutebox{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;margin:8px 0 18px}
+.mutebox h2{margin:0 0 6px;font-size:15px}
+.secret{font-family:ui-monospace,Menlo,monospace;background:var(--soft);border-radius:8px;padding:10px 12px;word-break:break-all}
+.hist{display:flex;align-items:flex-end;gap:3px;height:72px;padding:8px 4px 0;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:10px 0 16px}
+.hist i{flex:1;display:block;border-radius:2px 2px 0 0;min-height:2px;background:var(--ok)}
+.hist i.warn{background:var(--warn)}.hist i.err{background:var(--err)}.hist i.mix{background:linear-gradient(to top,var(--ok) 40%,var(--warn) 70%,var(--err) 100%)}
+.logtbl{width:100%;font-size:13px}.logtbl td:first-child{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+.logtools{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:8px}
+.logtools select,.logbar select{border-radius:999px;background:var(--bg);border:1px solid var(--line);padding:6px 10px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg);color:var(--fg);text-decoration:none;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.pill.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.pill.tail{border-color:var(--ok);color:var(--ok);background:transparent}
+.tailmark{margin-left:auto;color:var(--ok);font-size:12px}
+.tailmark:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+.vol{display:flex;align-items:flex-end;gap:2px;height:84px;padding:8px 4px 0;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:4px 0 8px}
+.vol i{flex:1;display:flex;flex-direction:column-reverse;min-height:2px;border-radius:2px 2px 0 0;overflow:hidden;background:color-mix(in srgb,var(--line) 65%,transparent)}
+.vol i b{display:block;width:100%}
+.vol i b.debug{background:#94a3b8}.vol i b.info{background:#16a34a}.vol i b.log{background:#86efac}.vol i b.warn{background:#d97706}.vol i b.err{background:#dc2626}
+.volhead{display:flex;justify-content:space-between;gap:12px;align-items:center;color:var(--muted);font-size:12.5px}
+.volcard{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px 8px;margin:12px 0}
+.vol{cursor:crosshair;user-select:none}
+.volaxis{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:2px 2px 8px;font-variant-numeric:tabular-nums}
+.loaded{display:flex;gap:16px;align-items:baseline;margin:10px 0 6px;font-size:14px}
+.loaded b{font-weight:650}
+.zoomhint{margin-left:10px}
+.voltitle b{color:var(--fg);font-weight:650}
+.logsql{color:var(--muted);font-size:13px;white-space:nowrap}
+.logtbl .lvdot{display:inline-flex;align-items:center;gap:6px}
+.logtbl .lvdot::before{content:"";width:8px;height:8px;border-radius:50%;background:#86efac;flex:none}
+.logtbl .lvdot.info::before{background:#16a34a}
+.logtbl .lvdot.warn::before{background:#d97706}
+.logtbl .lvdot.err::before{background:#dc2626}
+.logtbl .lvdot.debug::before{background:#94a3b8}
+.logtbl .ch{opacity:.35}
+.volhead .legend b{border-radius:2px}
+.evtrow{display:grid;grid-template-columns:9.5rem 11rem 1fr;gap:10px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px;align-items:baseline}
+.cause{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0;background:var(--panel)}
+.cause h2{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:center}
+.cause p{margin:0 0 10px;white-space:pre-wrap}
+.logtbl .lv{font-size:11px}.hostrow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13.5px}
+.hostrow:last-child{border-bottom:0}.hostrow .nm{flex:1;font-weight:500}.hostrow .tag{font-size:10.5px;border:1px solid var(--line);border-radius:99px;padding:1px 7px;color:var(--muted);text-transform:lowercase}
+.chart{width:100%;height:180px}.chart .axis{font:10px ui-sans-serif,system-ui,sans-serif;fill:var(--muted)}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--muted);text-decoration:none;font-size:13px;margin-bottom:8px}
+.back:hover{color:var(--fg)}.back .ico{transform:rotate(180deg)}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);justify-content:flex-end;margin-bottom:4px}
+.legend b{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+details.evt{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:8px 0;padding:10px 14px}
+details.evt summary{cursor:pointer;list-style:none;display:flex;gap:10px;align-items:baseline}
+details.evt summary::-webkit-details-marker{display:none}
+details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--soft);border-radius:8px;padding:10px 12px;margin:10px 0 6px;display:flex;flex-wrap:wrap;gap:8px 16px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 16px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actions form{display:inline}
+.actions a,.actions button{border:1px solid var(--line);border-radius:999px;padding:6px 12px;text-decoration:none;font-size:13px;background:var(--bg);color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.actions button.ask{background:#0d9488;border-color:#0d9488;color:#fff}
+.actions button.on{border-color:#0d9488;box-shadow:inset 0 0 0 1px #0d9488}
+.apps{display:inline-flex;vertical-align:middle;margin-right:10px}
+.apps .app+.app{margin-left:-6px}
+.app{width:28px;height:28px;border-radius:7px;object-fit:contain;background:var(--soft);box-shadow:0 0 0 1.5px var(--bg);flex:none}
+.app.ini{display:inline-grid;place-items:center;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line)}
+.daychart{border:1px solid var(--line);border-radius:12px;padding:12px 14px 8px;margin:0 0 8px;background:var(--panel)}
+.daychart .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.daychart .head b{font-size:13.5px}.daychart .tot{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-right:6px}
+.daychart svg{width:100%;height:auto;display:block;overflow:visible}
+.daychart .bar{fill:var(--err);opacity:.8}.daychart .bar:hover{opacity:1}
+.daychart .axis{fill:var(--muted);font-size:10px}.daychart .grid{stroke:var(--line);stroke-width:1}
+.daychart .pin{stroke:var(--bg);stroke-width:1.5}.daychart a:hover .pin{stroke:var(--fg)}
+.daychart .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 4px}
+.daychart .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.daychart .win a{margin-left:10px;font-size:12.5px;color:var(--muted);text-decoration:none}.daychart .win a.on{color:var(--fg);font-weight:600}
+.toolfam summary{cursor:pointer;list-style:none}.toolfam summary::-webkit-details-marker{display:none}.toolfam summary h2{margin:0}
+.tooltbl{width:100%;border-collapse:collapse;margin-top:8px}.tooltbl>tbody>tr>td{border-top:1px solid var(--line);padding:10px 12px;vertical-align:top}
+.tooltbl .toolhead td{background:var(--panel);color:var(--muted);font-size:12.5px}.tooltbl .tn{width:26%;font-size:13px;word-break:break-all}.tooltbl p{margin:0 0 8px;font-size:13px}
+.params{width:100%;font-size:12.5px;border-collapse:collapse}.params th{text-align:left;color:var(--muted);font-weight:500;padding:3px 8px 3px 0}.params td{padding:3px 8px 3px 0;vertical-align:top}
+.askbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}
+.askbox textarea{width:100%;min-height:72px;margin:8px 0}
+.notice{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--chip)}
+@media (max-width:900px){.shell{grid-template-columns:1fr}aside{position:static;height:auto}.grid2,.sum{grid-template-columns:1fr}main{padding:18px 16px}header.top form.search kbd{display:none}}
+.tt{position:fixed;z-index:60;pointer-events:none;min-width:150px;max-width:340px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:9px 12px;font-size:12.5px;line-height:1.35}
+.tt[hidden]{display:none}
+.tt-h{color:var(--muted);margin-bottom:2px}
+.tt-v b{font-size:13.5px;font-weight:650}
+.tt-l{color:var(--muted)}
+.tt-e{display:flex;gap:8px;align-items:flex-start;margin-top:7px}
+.tt-dot{flex:none;width:9px;height:9px;border-radius:50%;margin-top:4px;background:var(--err)}
+.tt-dot.k1{background:var(--warn)}.tt-dot.k2{background:var(--info)}.tt-dot.k3{background:var(--ok)}
+.tt-s{overflow-wrap:anywhere}
+.tt-t{color:var(--muted);font-size:12px}
+.tt-line{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3;pointer-events:none;visibility:hidden;vector-effect:non-scaling-stroke}
+.tt-line.on{visibility:visible}
+svg .hit{fill:transparent}svg .hit:hover{fill:var(--fg);fill-opacity:.05}
+[data-tt]{cursor:default}
+.hist i[data-tt]:hover,.vol i[data-tt]:hover{outline:1px solid var(--muted);outline-offset:0}
+.tt-r{display:flex;align-items:center;gap:8px;margin-top:5px;min-width:190px}.tt-r .tt-dot{margin-top:0}.tt-n{flex:1}.tt-val b{font-weight:650;font-variant-numeric:tabular-nums}
+.tt-pt{stroke-width:7;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none;visibility:hidden}.tt-pt.on{visibility:visible}
+</style><script>(function(){var k="dozzle-reporting-theme";var v=null;try{v=localStorage.getItem(k)}catch(e){}if(v==="light"||v==="dark")document.documentElement.setAttribute("data-theme",v);
+window.cycleTheme=function(){var cur=document.documentElement.getAttribute("data-theme");var nxt=cur===null?"light":cur==="light"?"dark":null;
+if(nxt)document.documentElement.setAttribute("data-theme",nxt);else document.documentElement.removeAttribute("data-theme");try{nxt?localStorage.setItem(k,nxt):localStorage.removeItem(k)}catch(e){}};
+window.cycleLang=function(){var l=document.documentElement.lang==="fr"?"en":"fr";document.cookie="lang="+l+";path=/;max-age=31536000;samesite=lax";location.reload()};})();</script><script defer>/* Infobulle riche des graphiques : delegation sur [data-tt] (JSON), ligne verticale pointillee, aucune dependance. */
+(function () {
+  var tip = null;
+  var cur = null;
+  function mk() {
+    tip = document.createElement("div");
+    tip.className = "tt";
+    tip.setAttribute("role", "tooltip");
+    tip.hidden = true;
+    document.body.appendChild(tip);
+  }
+  function div(cls, text) {
+    var d = document.createElement("div");
+    d.className = cls;
+    if (text !== undefined) d.textContent = text;
+    return d;
+  }
+  function build(d) {
+    tip.textContent = "";
+    if (d.h) tip.appendChild(div("tt-h", d.h));
+    if (d.v) {
+      var v = div("tt-v");
+      var b = document.createElement("b");
+      b.textContent = d.v;
+      v.appendChild(b);
+      tip.appendChild(v);
+    }
+    (d.s || []).forEach(function (r) {
+      var row = div("tt-r");
+      var dot = document.createElement("span");
+      dot.className = "tt-dot";
+      dot.style.background = r.c;
+      row.appendChild(dot);
+      if (r.n) row.appendChild(div("tt-n", r.n));
+      var val = div("tt-val");
+      var b2 = document.createElement("b");
+      b2.textContent = r.v;
+      val.appendChild(b2);
+      row.appendChild(val);
+      tip.appendChild(row);
+    });
+    (d.l || []).forEach(function (s) { tip.appendChild(div("tt-l", s)); });
+    (d.e || []).forEach(function (e) {
+      var row = div("tt-e");
+      var dot = document.createElement("span");
+      dot.className = "tt-dot k" + (e.k || 0);
+      row.appendChild(dot);
+      var box = document.createElement("div");
+      box.appendChild(div("tt-s", e.s));
+      if (e.t) box.appendChild(div("tt-t", e.t));
+      row.appendChild(box);
+      tip.appendChild(row);
+    });
+  }
+  function line(el, on) {
+    var svg = el.closest("svg");
+    var ln = svg && svg.querySelector(".tt-line");
+    var pt = svg && svg.querySelector(".tt-pt");
+    if (pt) {
+      var y = el.getAttribute("data-y");
+      if (on && y !== null) {
+        var px = el.getAttribute("data-x");
+        pt.setAttribute("x1", px); pt.setAttribute("x2", px); pt.setAttribute("y1", y); pt.setAttribute("y2", y);
+        pt.classList.add("on");
+      } else pt.classList.remove("on");
+    }
+    if (!ln) return;
+    if (on) {
+      var x = el.getAttribute("data-x");
+      if (x === null) return;
+      ln.setAttribute("x1", x);
+      ln.setAttribute("x2", x);
+      ln.classList.add("on");
+    } else ln.classList.remove("on");
+  }
+  function place(ev) {
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var x = ev.clientX + 14, y = ev.clientY + 14;
+    if (x + w > window.innerWidth - 6) x = Math.max(6, ev.clientX - w - 14);
+    if (y + h > window.innerHeight - 6) y = Math.max(6, ev.clientY - h - 14);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+  function hide() {
+    if (cur) line(cur, false);
+    cur = null;
+    if (tip) tip.hidden = true;
+  }
+  document.addEventListener("pointermove", function (ev) {
+    var el = ev.target.closest ? ev.target.closest("[data-tt]") : null;
+    if (!el) return hide();
+    if (!tip) mk();
+    if (el !== cur) {
+      if (cur) line(cur, false);
+      var d;
+      try { d = JSON.parse(el.getAttribute("data-tt")); } catch (e) { return hide(); }
+      build(d);
+      cur = el;
+      line(el, true);
+      tip.hidden = false;
+    }
+    place(ev);
+  });
+  document.addEventListener("DOMContentLoaded", function () {
+    /* le <title> natif sert de repli sans script : on le retire pour ne pas doubler l'infobulle */
+    document.querySelectorAll("[data-tt] > title").forEach(function (t) { t.remove(); });
+  });
+  document.addEventListener("pointerleave", hide);
+  document.addEventListener("scroll", hide, true);
+})();
+</script></head>
+<body><div class="shell"><aside>
+  <div class="brand"><svg class="ico logo" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg> Dozzle Cloud <small>SELF-HOSTED</small></div>
+  <div class="inst"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg><span class="grow" title="<FAUX_SERVEUR>"><FAUX_SERVEUR></span><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
+  <nav>
+    <a class="n" href="/"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"/><path d="m7 16.5-4.74-2.85"/><path d="m7 16.5 5-3"/><path d="M22.03 12.92A2 2 0 0 1 22 14.63v3.24a2 2 0 0 1-.97 1.71l-3 1.8a2 2 0 0 1-2.06 0L12 19v-5.5l5-3 4.03 2.42Z"/><path d="m17 16.5 4.74-2.85"/><path d="m17 16.5-5-3"/><path d="M12 13.5V8.5"/><path d="M7 8.5 12 5.5 17 8.5"/></svg> Containers</a>
+    <a class="n on" href="/reporting"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Overview</a>
+    <a class="n " href="/reporting/findings"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg> Findings<svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    
+    <a class="n " href="/reporting/updates"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg> Updates</a>
+    <a class="n " href="/reporting/alerts"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg> Alerts<svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    
+    <hr>
+    <a class="n " href="/reporting/logs"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg> Logs</a>
+    <a class="n " href="/reporting/metrics"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg> Metrics</a>
+    <hr>
+    <a class="n " href="/reporting/instances"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg> Instances<svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    <a class="n " href="/reporting/integrations"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.39 15.39H11v-4.27a2.73 2.73 0 1 1 4.39-2.12"/><path d="M8.61 8.61V13H4.34a2.73 2.73 0 1 1 2.12-4.39"/><path d="M12 22v-4.27a2.73 2.73 0 1 0-4.39-2.12"/><path d="M22 12h-4.27a2.73 2.73 0 1 0-2.12 4.39"/></svg> Integrations<svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+    
+  </nav>
+</aside>
+<div><header class="top">
+  <form class="search" action="/reporting/logs"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input name="q" placeholder="Search logs or ask…" value="" autocomplete="off"><kbd><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.001"/><path d="M10 8h.001"/><path d="M14 8h.001"/><path d="M18 8h.001"/><path d="M8 12h.001"/><path d="M12 12h.001"/><path d="M16 12h.001"/><path d="M7 16h10"/></svg></kbd></form>
+  <a class="iconbtn" href="/notifications" title="Notifications"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg></a>
+  <a class="iconbtn" href="/reporting" title="Dozzle Cloud"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg></a>
+  <a class="iconbtn" href="/settings" title="Settings"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
+  <a class="iconbtn" href="/reporting/ask" title="Ask about this"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg></a>
+  <button class="iconbtn" type="button" onclick="cycleLang()" title="Français">EN</button>
+  <button class="iconbtn" type="button" id="themebtn" onclick="cycleTheme()" title="Theme"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+  
+</header>
+<main><p class="muted"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg> Alerts this week: 4 sent, 0 kept quiet (0%) · <a class="link" href="/reporting/alerts">View alerts</a></p>
+<div class="daychart"><div class="head"><div><span class="tot">3</span><span class="muted">error lines · Errors over time</span></div><div class="win muted">Window<a class="" href="/reporting/?w=6h">6h</a><a class="on" href="/reporting/?w=24h">24h</a><a class="" href="/reporting/?w=7d">7d</a></div></div>
+<div class="legend"><span><i style="background:var(--err)"></i>Alert sent 4</span><span><i style="background:var(--warn)"></i>Exits &amp; OOM 1</span><span><i style="background:var(--info)"></i>Updates 1</span><span><i style="background:var(--ok)"></i>Resolved 0</span></div>
+<svg viewBox="0 0 960 166" role="img" aria-label="Errors over time"><line class="grid" x1="38" x2="954" y1="148" y2="148"/><line class="grid" x1="38" x2="954" y1="64" y2="64" stroke-dasharray="3 4"/>
+<text class="axis" x="34" y="72" text-anchor="end">3</text><text class="axis" x="34" y="148" text-anchor="end">0</text>
+<rect class="bar" x="945.0" y="64" width="8.5" height="84"><title><HORLOGE> · 3 error lines</title></rect><line class="tt-line" x1="0" x2="0" y1="4" y2="148"/><rect class="hit" x="38.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="42.8"/><rect class="hit" x="47.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="52.3"/><rect class="hit" x="57.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="61.9"/><rect class="hit" x="66.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="71.4"/><rect class="hit" x="76.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="80.9"/><rect class="hit" x="85.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="90.5"/><rect class="hit" x="95.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="100.0"/><rect class="hit" x="104.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="109.6"/><rect class="hit" x="114.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="119.1"/><rect class="hit" x="123.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="128.6"/><rect class="hit" x="133.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="138.2"/><rect class="hit" x="143.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="147.7"/><rect class="hit" x="152.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="157.3"/><rect class="hit" x="162.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="166.8"/><rect class="hit" x="171.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="176.4"/><rect class="hit" x="181.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="185.9"/><rect class="hit" x="190.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="195.4"/><rect class="hit" x="200.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="205.0"/><rect class="hit" x="209.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="214.5"/><rect class="hit" x="219.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="224.1"/><rect class="hit" x="228.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="233.6"/><rect class="hit" x="238.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="243.1"/><rect class="hit" x="247.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="252.7"/><rect class="hit" x="257.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="262.2"/><rect class="hit" x="267.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="271.8"/><rect class="hit" x="276.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="281.3"/><rect class="hit" x="286.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="290.9"/><rect class="hit" x="295.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="300.4"/><rect class="hit" x="305.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="309.9"/><rect class="hit" x="314.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="319.5"/><rect class="hit" x="324.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="329.0"/><rect class="hit" x="333.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="338.6"/><rect class="hit" x="343.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="348.1"/><rect class="hit" x="352.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="357.6"/><rect class="hit" x="362.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="367.2"/><rect class="hit" x="372.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="376.7"/><rect class="hit" x="381.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="386.3"/><rect class="hit" x="391.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="395.8"/><rect class="hit" x="400.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="405.4"/><rect class="hit" x="410.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="414.9"/><rect class="hit" x="419.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="424.4"/><rect class="hit" x="429.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="434.0"/><rect class="hit" x="438.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="443.5"/><rect class="hit" x="448.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="453.1"/><rect class="hit" x="457.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="462.6"/><rect class="hit" x="467.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="472.1"/><rect class="hit" x="476.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="481.7"/><rect class="hit" x="486.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="491.2"/><rect class="hit" x="496.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="500.8"/><rect class="hit" x="505.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="510.3"/><rect class="hit" x="515.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="519.9"/><rect class="hit" x="524.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="529.4"/><rect class="hit" x="534.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="538.9"/><rect class="hit" x="543.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="548.5"/><rect class="hit" x="553.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="558.0"/><rect class="hit" x="562.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="567.6"/><rect class="hit" x="572.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="577.1"/><rect class="hit" x="581.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="586.6"/><rect class="hit" x="591.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="596.2"/><rect class="hit" x="601.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="605.7"/><rect class="hit" x="610.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="615.3"/><rect class="hit" x="620.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="624.8"/><rect class="hit" x="629.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="634.4"/><rect class="hit" x="639.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="643.9"/><rect class="hit" x="648.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="653.4"/><rect class="hit" x="658.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="663.0"/><rect class="hit" x="667.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="672.5"/><rect class="hit" x="677.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="682.1"/><rect class="hit" x="686.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="691.6"/><rect class="hit" x="696.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="701.1"/><rect class="hit" x="705.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="710.7"/><rect class="hit" x="715.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="720.2"/><rect class="hit" x="725.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="729.8"/><rect class="hit" x="734.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="739.3"/><rect class="hit" x="744.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="748.9"/><rect class="hit" x="753.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="758.4"/><rect class="hit" x="763.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="767.9"/><rect class="hit" x="772.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="777.5"/><rect class="hit" x="782.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="787.0"/><rect class="hit" x="791.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="796.6"/><rect class="hit" x="801.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="806.1"/><rect class="hit" x="810.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="815.6"/><rect class="hit" x="820.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="825.2"/><rect class="hit" x="830.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="834.7"/><rect class="hit" x="839.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="844.3"/><rect class="hit" x="849.0" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="853.8"/><rect class="hit" x="858.6" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="863.4"/><rect class="hit" x="868.1" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="872.9"/><rect class="hit" x="877.7" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="882.4"/><rect class="hit" x="887.2" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="892.0"/><rect class="hit" x="896.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="901.5"/><rect class="hit" x="906.3" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="911.1"/><rect class="hit" x="915.8" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="920.6"/><rect class="hit" x="925.4" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="930.1"/><rect class="hit" x="934.9" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;0 error lines&quot;,&quot;e&quot;:[]}" data-x="939.7"/><rect class="hit" x="944.5" y="4" width="9.54" height="144" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;3 error lines&quot;,&quot;e&quot;:[{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Exit / OOM: db-1&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:1},{&quot;s&quot;:&quot;Update: web-1 (image)&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:2}]}" data-x="949.2"/><a href="/reporting/alerts/1"><circle class="pin" cx="949.2" cy="10.5" r="5.5" fill="var(--err)" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;3 error lines&quot;,&quot;e&quot;:[{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Exit / OOM: db-1&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:1},{&quot;s&quot;:&quot;Update: web-1 (image)&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:2}]}" data-x="949.2"><title><HORLOGE> web-1 refused connection - db down
+<HORLOGE> web-1 refused connection - db down
+<HORLOGE> web-1 refused connection - db down
+<HORLOGE> web-1 refused connection - db down</title></circle></a><a href="/reporting/alerts/events?lv=error"><circle class="pin" cx="949.2" cy="23.5" r="4.5" fill="var(--warn)" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;3 error lines&quot;,&quot;e&quot;:[{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Exit / OOM: db-1&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:1},{&quot;s&quot;:&quot;Update: web-1 (image)&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:2}]}" data-x="949.2"><title><HORLOGE> db-1 · die</title></circle></a><a href="/reporting/updates"><circle class="pin" cx="949.2" cy="36.5" r="4.5" fill="var(--info)" data-tt="{&quot;h&quot;:&quot;<HORLOGE>&quot;,&quot;v&quot;:&quot;3 error lines&quot;,&quot;e&quot;:[{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-a&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Alert sent: web-1 refused connection - db down&quot;,&quot;t&quot;:&quot;<HORLOGE> · vm-b&quot;,&quot;k&quot;:0},{&quot;s&quot;:&quot;Exit / OOM: db-1&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:1},{&quot;s&quot;:&quot;Update: web-1 (image)&quot;,&quot;t&quot;:&quot;<HORLOGE> · h1&quot;,&quot;k&quot;:2}]}" data-x="949.2"><title><HORLOGE> web-1 · image</title></circle></a><text class="axis" x="38.0" y="163" text-anchor="start"><HORLOGE></text><text class="axis" x="267.0" y="163" text-anchor="middle"><HORLOGE></text><text class="axis" x="496.0" y="163" text-anchor="middle"><HORLOGE></text><text class="axis" x="725.0" y="163" text-anchor="middle"><HORLOGE></text><text class="axis" x="954.0" y="163" text-anchor="end"><HORLOGE></text></svg></div>
+<div class="pagehead"><h2 style="margin-top:8px">What happened</h2><span class="muted">Last 24 hours</span></div>
+<a class="row" href="/reporting/alerts/4"><div class="t"><HORLOGE></div><div class="b"><span class="apps"><span class="app ini" title="web-2">W2</span></span> <b>Alert sent:</b> web-1 refused connection - db down<div class="s">web-2 · <FAUX_SERVEUR></div></div><svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a><a class="row" href="/reporting/alerts/3"><div class="t"><HORLOGE></div><div class="b"><span class="apps"><span class="app ini" title="web-2">W2</span></span> <b>Alert sent:</b> web-1 refused connection - db down<div class="s">web-2 · <FAUX_SERVEUR></div></div><svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a><a class="row" href="/reporting/alerts/2"><div class="t"><HORLOGE></div><div class="b"><span class="apps"><span class="app ini" title="db-1">D1</span></span> <b>Alert sent:</b> web-1 refused connection - db down<div class="s">db-1 · <FAUX_SERVEUR></div></div><svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a><a class="row" href="/reporting/alerts/1"><div class="t"><HORLOGE></div><div class="b"><span class="apps"><span class="app ini" title="web-1">W1</span></span> <b>Alert sent:</b> web-1 refused connection - db down<div class="s">web-1 · <FAUX_SERVEUR></div></div><svg class="ico ch" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
+<p class="muted"><a class="link" href="/reporting/alerts">Show all 4</a></p>
+<h2>What&#39;s worth fixing</h2>
+<div class="card">✓ Nothing needs fixing as of the last log review.</div>
+<h2>Resources · 24h <a class="link" style="float:right;font-size:13px;font-weight:400" href="/reporting/metrics">All metrics</a></h2>
+<div class="grid2">
+  <div><div class="stat"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></svg> CPU</div><div class="big">57%</div><div class="muted">across 3 containers</div><div class="kv"><span><span class="apps"><span class="app ini" title="db-1">D1</span></span>db-1</span><span style="display:flex;gap:8px;align-items:center"><svg class="spark" width="88" height="22"></svg><span class="mono">41%</span></span></div><div class="kv"><span><span class="apps"><span class="app ini" title="web-1">W1</span></span>web-1</span><span style="display:flex;gap:8px;align-items:center"><svg class="spark" width="88" height="22"></svg><span class="mono">13%</span></span></div><div class="kv"><span><span class="apps"><span class="app ini" title="web-2">W2</span></span>web-2</span><span style="display:flex;gap:8px;align-items:center"><svg class="spark" width="88" height="22"></svg><span class="mono">3.8%</span></span></div></div>
+  <div><div class="stat"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><rect width="20" height="16" x="2" y="3" rx="2"/><path d="M6 11h12"/></svg> Memory</div><div class="big">792 MiB</div><div class="muted">across 3 containers</div><div class="kv"><span><span class="apps"><span class="app ini" title="db-1">D1</span></span>db-1</span><span style="display:flex;gap:8px;align-items:center"><svg class="spark" width="88" height="22"></svg><span class="mono">572 MiB</span></span></div><div class="kv"><span><span class="apps"><span class="app ini" title="web-1">W1</span></span>web-1</span><span style="display:flex;gap:8px;align-items:center"><svg class="spark" width="88" height="22"></svg><span class="mono">143 MiB</span></span></div><div class="kv"><span><span class="apps"><span class="app ini" title="web-2">W2</span></span>web-2</span><span style="display:flex;gap:8px;align-items:center"><svg class="spark" width="88" height="22"></svg><span class="mono">76.3 MiB</span></span></div></div>
+</div></main></div></div></body></html>

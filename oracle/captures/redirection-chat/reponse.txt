@@ -1,0 +1,5 @@
+HTTP 303
+cache-control: no-store
+location: /reporting/integrations?tab=chat
+transfert: chunked
+

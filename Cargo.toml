@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["appli", "banc-capture"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.99"
+license = "UNLICENSED"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,13 @@
+[package]
+name = "banc-capture"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Harnais d'enregistrement de l'oracle : lance l'appli TS dozzle-reporting en conteneur jetable sur vm-compute-01 et capture des cas HTTP à l'octet"
+
+# serde_json : corps JSON des faux serveurs. regex : masques nommés de l'aléatoire.
+[dependencies]
+serde_json = "=1.0.154"
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode", "perf"] }

@@ -1,0 +1,5 @@
+HTTP 405
+content-type: text/plain; charset=utf-8
+transfert: chunked
+
+method not allowed

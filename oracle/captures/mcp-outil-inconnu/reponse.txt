@@ -1,0 +1,5 @@
+HTTP 200
+content-type: application/json
+transfert: content-length
+
+{"result":{"content":[{"type":"text","text":"MCP error -32602: Tool nope not found"}],"isError":true},"jsonrpc":"2.0","id":4}

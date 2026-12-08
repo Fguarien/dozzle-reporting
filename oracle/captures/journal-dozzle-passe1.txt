@@ -1,0 +1,9 @@
+GET /api/notifications/dispatchers ct= accept=application/json auth=- body=
+GET / ct= accept=*/* auth=- body=
+POST /api/notifications/dispatchers ct=application/json accept=application/json auth=- body={"name":"dozzle-reporting","type":"webhook","url":"http://10.234.1.134:8295/hooks/dozzle/main"}
+GET /api/events/stream ct= accept=text/event-stream auth=- body=
+POST /api/containers/logs ct=application/x-www-form-urlencoded accept=*/* auth=- body=container=h1%2Fc1aaaaaaaaaa&stdout=1&stderr=1&format=jsonl&from=2026-11-08T17%3A47%3A13.126Z&to=2026-12-08T17%3A47%3A13.126Z&maxStart=500&levels=error&levels=warn&levels=info&levels=debug&levels=trace&levels=fatal&levels=unknown&levels=log
+POST /api/containers/logs ct=application/x-www-form-urlencoded accept=*/* auth=- body=container=h1%2Fc2bbbbbbbbbb&stdout=1&stderr=1&format=jsonl&from=2026-11-08T17%3A47%3A13.126Z&to=2026-12-08T17%3A47%3A13.126Z&maxStart=500&levels=error&levels=warn&levels=info&levels=debug&levels=trace&levels=fatal&levels=unknown&levels=log
+POST /api/containers/logs ct=application/x-www-form-urlencoded accept=*/* auth=- body=container=h2%2Fc3cccccccccc&stdout=1&stderr=1&format=jsonl&from=2026-11-08T17%3A47%3A13.126Z&to=2026-12-08T17%3A47%3A13.126Z&maxStart=500&levels=error&levels=warn&levels=info&levels=debug&levels=trace&levels=fatal&levels=unknown&levels=log
+POST /api/containers/logs ct=application/x-www-form-urlencoded accept=*/* auth=- body=container=h1%2Fc1aaaaaaaaaa&stdout=1&stderr=1&format=jsonl&from=2026-12-08T17%3A42%3A26.751Z&to=2026-12-08T17%3A47%3A26.751Z&min=200&levels=error&levels=warn&levels=info&levels=debug&levels=trace&levels=fatal&levels=unknown&levels=log
+GET /api/version ct= accept=*/* auth=- body=

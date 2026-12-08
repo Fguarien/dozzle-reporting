@@ -1,0 +1,33 @@
+# id<TAB>méthode<TAB>chemin<TAB>en-têtes (k=v;k=v)<TAB>corps
+# Lectures seules : phase 1. Hôtes du faux Dozzle : h1 (agent, vm-a), h2 (local, vm-b). Instance : main.
+healthz	GET	/healthz		
+overview	GET	/reporting		
+overview-slash	GET	/reporting/		
+overview-fr	GET	/reporting	Cookie=lang=fr	
+overview-accept-fr	GET	/reporting	Accept-Language=fr-BE,fr;q=0.9	
+findings	GET	/reporting/findings		
+findings-24h	GET	/reporting/findings?w=24h		
+updates	GET	/reporting/updates		
+alerts	GET	/reporting/alerts		
+alerts-events	GET	/reporting/alerts/events		
+alerts-muted	GET	/reporting/alerts/muted		
+alert-1	GET	/reporting/alerts/1		
+alert-absente	GET	/reporting/alerts/999		
+metrics	GET	/reporting/metrics		
+metrics-hote	GET	/reporting/metrics/host/h1		
+metrics-conteneur	GET	/reporting/metrics/main/h1/web-1		
+logs	GET	/reporting/logs		
+logs-conteneur	GET	/reporting/logs?container=web-1&live=0		
+instances	GET	/reporting/instances		
+integrations	GET	/reporting/integrations		
+ask	GET	/reporting/ask		
+redirection-settings	GET	/reporting/settings		
+redirection-chat	GET	/reporting/integrations/chat		
+logo-inconnu	GET	/reporting/logo/zzz		
+inconnu	GET	/reporting/nope		
+methode-refusee	PUT	/reporting/alerts		
+mcp-liste	POST	/mcp	Content-Type=application/json;Accept=application/json, text/event-stream	{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+mcp-alertes	POST	/reporting/mcp	Content-Type=application/json;Accept=application/json, text/event-stream	{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"history_get_alerts","arguments":{}}}
+mcp-evenements	POST	/mcp	Content-Type=application/json;Accept=application/json, text/event-stream	{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"history_get_events","arguments":{"container_name":"db-1"}}}
+mcp-outil-inconnu	POST	/mcp	Content-Type=application/json;Accept=application/json, text/event-stream	{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope","arguments":{}}}
+mcp-get-refuse	GET	/mcp		

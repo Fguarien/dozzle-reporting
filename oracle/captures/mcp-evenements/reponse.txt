@@ -1,0 +1,5 @@
+HTTP 200
+content-type: application/json
+transfert: content-length
+
+{"result":{"content":[{"type":"text","text":"2 event(s), newest first:\n2026-12-08 <HORLOGE>  info    start         db-1 @ vm-a\n2026-12-08 <HORLOGE>  error   die           db-1 @ vm-a  {\"exitCode\":\"1\"}"}]},"jsonrpc":"2.0","id":3}
