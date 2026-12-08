@@ -14,7 +14,8 @@ import * as ui from "./web/ui.ts";
 import type { PageCtx } from "./web/ui.ts";
 import { pickLang } from "./web/i18n.ts";
 import { accessLine, clientIp, configFromEnv, OidcGate, parseCidrs } from "./auth/oidc-gate.ts";
-import { reviewLogs, summarizeAlert, askAbout, askResult } from "./llm/review.ts";
+import { reviewLogs, summarizeAlert, askAbout, askResult, investigate, ensureFix } from "./llm/review.ts";
+import { findingContext } from "./store/logindex.ts";
 import { fetchLogs, tailContainer } from "./web/logfetch.ts";
 import { insertLines, queryLogs } from "./store/logindex.ts";
 import { startLogIngest } from "./logs/ingest.ts";
@@ -311,6 +312,11 @@ async function main(): Promise<void> {
             if (!cfg.llm) return { notice: pc.lang === "fr" ? "Demander exige LLM_BASE_URL." : "Ask needs LLM_BASE_URL." };
             return askResult(cfg.llm, topic, evidence, question, log);
           };
+          // « Ask about this » (ticket 4310): the rich path, with a dedicated prompt. No typed question needed; a typed one is a follow-up on the same evidence.
+          const richAsk = async (topic: string, evidence: string): Promise<{ ask?: string; notice?: string }> => {
+            if (!cfg.llm) return { notice: pc.lang === "fr" ? "Demander exige LLM_BASE_URL." : "Ask needs LLM_BASE_URL." };
+            return investigate(cfg.llm, topic, evidence, question, log);
+          };
           const aid = sub.match(/^\/alerts\/(\d+)$/);
           if (aid) {
             const id = Number(aid[1]);
@@ -330,10 +336,24 @@ async function main(): Promise<void> {
             }
             if (action === "ask") {
               const a = alerts.get(id);
+              let logs = "";
+              if (a?.container_name) {
+                try {
+                  const hit = await fetchLogs(db, ctx.clients, { container: a.container_name, after: "2h", levels: ["error", "warn", "fatal"], limit: 80, now: Date.now() });
+                  logs = hit.rows.map((r) => `${new Date(r.ts).toISOString()} ${r.level} ${r.message}`).join("\n").slice(0, 8000);
+                } catch (e) {
+                  logs = (e as Error).message.slice(0, 200);
+                }
+              }
+              const evs = a
+                ? (db.prepare("SELECT ts,name,detail FROM events WHERE container_name=? AND ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT 15").all(a.container_name ?? "", a.ts - 15 * 60_000, (a.last_ts || a.ts) + 10 * 60_000) as { ts: number; name: string; detail: string | null }[])
+                    .map((e) => `${new Date(e.ts).toISOString()} ${e.name} ${(e.detail ?? "").slice(0, 180)}`)
+                    .join("\n")
+                : "";
               const extra = a
-                ? await runAsk(
+                ? await richAsk(
                     `Alert #${id} ${a.title}\nContainer: ${a.container_name}\nKind: ${a.kind} · ${a.source} · ${a.status}`,
-                    `${a.summary ?? ""}\n${a.sample ?? ""}`,
+                    `Sample:\n${a.sample ?? ""}\n\nSummary:\n${a.summary ?? ""}\n\nLogs (2h):\n${logs || "(none)"}\n\nEvents:\n${evs || "(none)"}`,
                   )
                 : {};
               return htmlOk(ui.alertDetail(pc, id, extra));
@@ -384,10 +404,22 @@ async function main(): Promise<void> {
               db.prepare("UPDATE findings SET ignored=1 WHERE id=?").run(id);
               return seeOther(`${cfg.basePath}/findings/${id}`);
             }
+            if (action === "rate_up" || action === "rate_down") {
+              const want = action === "rate_up" ? 1 : -1;
+              const cur = (db.prepare("SELECT rating FROM findings WHERE id=?").get(id) as { rating: number } | undefined)?.rating ?? 0;
+              db.prepare("UPDATE findings SET rating=? WHERE id=?").run(cur === want ? 0 : want, id);
+              return seeOther(`${cfg.basePath}/findings/${id}`);
+            }
             if (action === "ask") {
               const f = db.prepare("SELECT * FROM findings WHERE id=?").get(id) as Record<string, string> | undefined;
+              let fnames: string[] = [];
+              try {
+                fnames = f ? (JSON.parse(String(f.containers)) as string[]) : [];
+              } catch {
+                fnames = [];
+              }
               const extra = f
-                ? await runAsk(`Finding #${id} ${f.headline}\nSeverity: ${f.severity}\n${f.why ?? ""}\nFix: ${f.fix ?? ""}`, String(f.containers))
+                ? await richAsk(`Finding #${id} ${f.headline}\nSeverity: ${f.severity}\nContainers: ${fnames.join(", ")}`, findingContext(db, f, fnames, Date.now()))
                 : {};
               return htmlOk(ui.findingDetail(pc, id, undefined, extra));
             }
@@ -453,6 +485,17 @@ async function main(): Promise<void> {
               }
             }
             logs = chunks.join("\n");
+          }
+          // Ticket 4309: a finding never shows without a suggested fix; generate it once with the local model.
+          const fr = db.prepare("SELECT id, headline, why, fix, containers FROM findings WHERE id=?").get(id) as { id: number; headline: string; why: string | null; fix: string | null; containers: string } | undefined;
+          if (fr && cfg.llm && !(fr.fix && fr.fix.trim())) {
+            let fn: string[] = [];
+            try {
+              fn = JSON.parse(fr.containers) as string[];
+            } catch {
+              fn = [];
+            }
+            await Promise.race([ensureFix(db, cfg.llm, fr, findingContext(db, fr, fn, Date.now()), log), new Promise((res) => setTimeout(res, 45_000))]);
           }
           html = ui.findingDetail(pc, id, logs);
         }

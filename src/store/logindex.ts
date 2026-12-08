@@ -171,3 +171,68 @@ function latest(db: Db, where: string[], args: (string | number)[], limit: numbe
   ).all(...args, limit) as unknown as LogQueryResult["rows"];
   return rows;
 }
+
+// ---- Finding page data (ticket 4309) ----
+const FH = 3_600_000;
+
+export interface FindingLine {
+  ts: number;
+  level: string;
+  container: string;
+  host: string;
+  message: string;
+}
+export interface FindingGroup {
+  level: "error" | "warn";
+  container: string;
+  host: string;
+  count: number;
+  rows: FindingLine[];
+  /** Other hosts that logged the same level for the same container name over 30 days. */
+  otherHosts: number;
+}
+
+const FCOLS = "ts, level, container_name AS container, coalesce(host,'') AS host, message";
+
+/** « What the logs show »: per level and container, count over 24 h, five latest lines, prevalence over 30 days. */
+export function findingGroups(db: Db, names: string[], now: number): FindingGroup[] {
+  const out: FindingGroup[] = [];
+  for (const container of names.slice(0, 6)) {
+    for (const level of ["error", "warn"] as const) {
+      const count = (db.prepare("SELECT count(*) n FROM log_lines WHERE container_name=? AND level=? AND ts>=?").get(container, level, now - 24 * FH) as { n: number }).n;
+      if (!count) continue;
+      const rows = db.prepare(`SELECT ${FCOLS} FROM log_lines WHERE container_name=? AND level=? AND ts>=? ORDER BY ts DESC LIMIT 5`).all(container, level, now - 24 * FH) as unknown as FindingLine[];
+      const host = rows[0]?.host ?? "";
+      const otherHosts = (db.prepare("SELECT count(DISTINCT host) n FROM log_lines WHERE container_name=? AND level=? AND ts>=? AND host<>? AND host<>''").get(container, level, now - 30 * 24 * FH, host) as { n: number }).n;
+      out.push({ level, container, host, count, rows, otherHosts });
+    }
+  }
+  return out;
+}
+
+/** « What the review rests on »: the oldest warn/error lines around the first sighting. */
+export function findingEvidence(db: Db, names: string[], created: number): FindingLine[] {
+  if (!names.length) return [];
+  const n = names.slice(0, 6);
+  return db
+    .prepare(`SELECT ${FCOLS} FROM log_lines WHERE container_name IN (${n.map(() => "?").join(",")}) AND level IN ('error','warn') AND ts>=? ORDER BY ts ASC LIMIT 10`)
+    .all(...n, created - 24 * FH) as unknown as FindingLine[];
+}
+
+/** Text evidence for the LLM: latest lines, related alerts of the last 24 h and recent container events. */
+export function findingContext(db: Db, f: Record<string, unknown>, names: string[], now: number): string {
+  const lines = findingGroups(db, names, now).flatMap((g) => g.rows.map((r) => `${new Date(r.ts).toISOString()} ${g.level} ${r.container}@${r.host}: ${r.message.slice(0, 400)}`));
+  const q = names.map(() => "?").join(",");
+  const alerts = names.length
+    ? (db.prepare(`SELECT ts, title, container_name, coalesce(host,'') host FROM alerts WHERE container_name IN (${q}) AND ts>=? AND status='sent' ORDER BY ts DESC LIMIT 8`).all(...names, now - 24 * FH) as { ts: number; title: string; container_name: string; host: string }[])
+    : [];
+  const ev = names.length
+    ? (db.prepare(`SELECT ts, name, container_name, detail FROM events WHERE container_name IN (${q}) AND ts>=? AND name<>'start' ORDER BY ts DESC LIMIT 10`).all(...names, now - 24 * FH) as { ts: number; name: string; container_name: string; detail: string | null }[])
+    : [];
+  return [
+    `Why: ${f["why"] ?? ""}\nSuggested fix: ${f["fix"] ?? ""}`,
+    `Log lines:\n${lines.join("\n") || "(none)"}`,
+    `Related alerts (24h):\n${alerts.map((a) => `${new Date(a.ts).toISOString()} ${a.container_name}@${a.host} ${a.title}`).join("\n") || "(none)"}`,
+    `Events (24h):\n${ev.map((e) => `${new Date(e.ts).toISOString()} ${e.container_name} ${e.name} ${(e.detail ?? "").slice(0, 120)}`).join("\n") || "(none)"}`,
+  ].join("\n\n");
+}

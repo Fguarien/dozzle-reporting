@@ -5,6 +5,7 @@ import type { Config } from "../config.ts";
 import { t, type Lang, type Key } from "./i18n.ts";
 import { ico, type IconName } from "./icons.ts";
 import type { LogHit, LogNote } from "./logfetch.ts";
+import { findingGroups, findingEvidence } from "../store/logindex.ts";
 
 /** HTML escaping for every interpolated value. */
 export function esc(v: unknown): string {
@@ -46,6 +47,14 @@ type Tip = { h: string; v?: string; l?: string[]; e?: { s: string; t?: string; k
 const tipAttr = (x: Tip, cx?: number) => ` data-tt="${esc(JSON.stringify(x))}"${cx === undefined ? "" : ` data-x="${cx.toFixed(1)}"`}`;
 
 const CSS = `
+.fixblock{border-left:3px solid var(--accent-fg);padding:2px 0 2px 14px;margin:14px 0}.fixblock p{margin:4px 0;color:var(--muted);font-size:14.5px}
+.fg{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:0 0 12px;overflow:hidden}.fgh{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 12px;font-size:13px}
+.fgn{padding:7px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12.5px}
+.fl{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:8px 12px;border-top:1px solid var(--line);font-size:12.5px}.fl .msg{white-space:pre-wrap;overflow-wrap:anywhere}
+.lvname.err{color:var(--err)}.lvname.warn{color:var(--warn)}.lvname.info{color:var(--info)}
+.actions.bottom{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:14px;margin-top:18px}.actions.bottom form{display:inline}.actions.bottom .rate{margin-left:auto;display:flex;align-items:center;gap:4px}
+.actions.bottom .btn{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);text-decoration:none;font-size:13px}
+@media(max-width:640px){.fl{grid-template-columns:1fr}}
 :root{
   --bg:#fff;--panel:#fafafa;--side:#f7f7f8;--fg:#1c1917;--muted:#6b7280;--line:#ececec;
   --accent:#14b8a6;--accent-fg:#0f766e;--warn:#d97706;--err:#dc2626;--ok:#16a34a;--info:#2563eb;
@@ -1010,29 +1019,54 @@ export function findingDetail(c: PageCtx, id: number, logs?: string, extra: { as
   if (!f) return layout(c, "/findings", t(c.lang, "findings"), `<p class="muted">#${id}</p>`);
   const names = parseNames(f.containers);
   const sev = String(f.severity ?? "medium");
-  const rows = logs ? parseLogText(logs) : [];
   const b = c.config.basePath;
+  const groups = findingGroups(c.db, names, c.now);
+  const evidence = findingEvidence(c.db, names, Number(f.created));
+  const rows = logs && !groups.length ? parseLogText(logs) : [];
+  const ago = (ts: number) => (c.now - ts < 60_000 ? t(c.lang, "agoNow") : relTime(ts, c));
+  const nm = names.join(", ");
+  const fixText = f.fix && String(f.fix).trim() ? String(f.fix) : t(c.lang, "fixFallback", { names: nm || "-" });
+  const logsHref = `${b}/logs${names[0] ? `?container=${encodeURIComponent(names[0])}` : ""}`;
+  const host = (c.db.prepare("SELECT host FROM containers WHERE instance_id=? AND name=? LIMIT 1").get(String(f.instance_id), names[0] ?? "") as { host: string } | undefined)?.host;
+  const metricsHref = names[0] && host ? `${b}/metrics/${encodeURIComponent(String(f.instance_id))}/${encodeURIComponent(host)}/${encodeURIComponent(names[0])}` : `${b}/metrics`;
+  const line = (r: { ts: number; message: string }) =>
+    `<div class="fl"><span class="mono">${esc(fmtTime(r.ts, c, true))}<br><span class="muted">${esc(ago(r.ts))}</span></span><span class="mono msg">${esc(r.message.slice(0, 700))}</span></div>`;
+  const groupHtml = groups
+    .map(
+      (g) => `<div class="fg"><div class="fgh"><span><span class="lvname ${g.level === "error" ? "err" : "warn"}">&#9679; ${g.level.toUpperCase()}</span> <span class="mono">${esc(g.container)}</span> <b>${g.count.toLocaleString(c.lang === "fr" ? "fr-BE" : "en-US")}</b> <span class="muted">${L("linesN", { n: "" }).replace(/\s*$/, "")}</span></span><a class="link" href="${b}/logs?container=${encodeURIComponent(g.container)}&amp;level=${g.level}">${L("viewLogs")} &rarr;</a></div>
+<div class="fgn muted">${g.otherHosts === 0 ? L("prevNone") : L("prevSome", { n: g.otherHosts })}</div>${g.rows.map(line).join("")}</div>`,
+    )
+    .join("");
+  const evHtml = evidence.length
+    ? `<div class="fg"><div class="fgh"><span class="mono">${esc(evidence[0]!.container)}${evidence[0]!.host ? ` <span class="muted">${esc(evidence[0]!.host)}</span>` : ""}</span><a class="link" href="${logsHref}">${L("viewLogs")} &rarr;</a></div>${evidence
+        .map((r) => `<div class="fl"><span class="mono">${esc(fmtTime(r.ts, c, true))}</span><span class="mono msg"><span class="lvname ${r.level === "error" ? "err" : "warn"}">&#9679; ${esc(r.level)}</span> ${esc(r.message.slice(0, 500))}</span></div>`)
+        .join("")}</div>`
+    : "";
+  const totalLines = groups.reduce((n, g) => n + g.count, 0);
+  const alertsN = names.length
+    ? (c.db.prepare(`SELECT count(*) n FROM alerts WHERE container_name IN (${names.map(() => "?").join(",")}) AND ts>=? AND status='sent'`).get(...names, c.now - 24 * H) as { n: number }).n
+    : 0;
+  const checks = [L("chkLogs", { names: esc(nm), n: totalLines }), L("chkPrev"), L("chkAlerts", { n: alertsN }), L("chkFix")];
+  const actUrl = `${b}/findings/${id}`;
+  const post = (action: string, label: Key, icon: IconName, cls = "") =>
+    `<form method="post" action="${actUrl}"><input type="hidden" name="action" value="${action}"><button class="${cls}" type="submit">${ico(icon)} ${L(label)}</button></form>`;
+  const rating = Number(f.rating ?? 0);
   return layout(
     c,
     "/findings",
     String(f.headline),
     `<a class="back" href="${b}/findings">${ico("chevronRight")} ${L("findings")}</a>
 <div class="pagehead"><h1>${ico("bell")} ${esc(f.headline)}</h1>
-<span class="chip ${sev === "high" || sev === "critical" ? "err" : sev === "low" ? "info" : "warn"}">${esc(sev)}</span>
-${actionBar(c, `${b}/findings/${id}`, { fix: f.status !== "resolved", ignore: !f.ignored, ask: true })}</div>
-<p class="muted">${esc(firstSeenLabel(c, Number(f.created)))} · ${esc(names.join(", "))} · ${esc(instanceName(c, String(f.instance_id)))}</p>
-${askBox(c, `${b}/findings/${id}`, extra.ask, extra.notice)}
+<span class="chip ${sev === "high" || sev === "critical" ? "err" : sev === "low" ? "info" : "warn"}">${esc(sev)}</span></div>
+<p class="muted">${esc(firstSeenLabel(c, Number(f.created)))} · ${esc(nm)} · ${esc(instanceName(c, String(f.instance_id)))}</p>
 ${f.why ? `<p>${esc(f.why)}</p>` : ""}
-${f.fix ? `<p class="fix">${L("fix")}<br>${esc(f.fix)}</p>` : ""}
+<div class="fixblock"><b>${ico("wrench")} ${L("fixTitle")}</b><p>${esc(fixText)}</p></div>
+${askBox(c, actUrl, extra.ask, extra.notice)}
 <h2>${L("whatLogsShow")}</h2>
-${
-  rows.length
-    ? `<table class="logtbl"><tr><th>${L("when")}</th><th>${L("level")}</th><th>${L("container")}</th><th>${L("message")}</th></tr>${rows
-        .slice(-80)
-        .map((r) => `<tr><td class="mono">${esc(r.ts)}</td><td><span class="chip ${lvClass(r.level)}">${esc(r.level)}</span></td><td class="mono">${esc(r.container)}</td><td>${esc(r.message.slice(0, 500))}</td></tr>`)
-        .join("")}</table>`
-    : `<p class="muted">—</p>`
-}`,
+${groupHtml || (rows.length ? `<div class="fg">${rows.slice(-40).map((r) => `<div class="fl"><span class="mono">${esc(r.ts)}</span><span class="mono msg"><span class="lvname ${lvClass(r.level)}">&#9679; ${esc(r.level)}</span> ${esc(r.message.slice(0, 500))}</span></div>`).join("")}</div>` : `<p class="muted">${L("noLines")}</p>`)}
+${evHtml ? `<h2>${L("reviewRests")}</h2>${evHtml}` : ""}
+<details class="evt"><summary>${L("whatChecked", { n: checks.length })}</summary><ul>${checks.map((x) => `<li>${x}</li>`).join("")}</ul></details>
+<div class="actions bottom">${post("ask", "askAbout", "sparkles", "ask")}<a class="btn" href="${logsHref}">${ico("search")} ${L("viewLogs")}</a><a class="btn" href="${metricsHref}">${ico("chart")} ${L("viewMetrics")} &rarr;</a>${f.status !== "resolved" ? post("fix", "markFixed", "check") : ""}${!f.ignored ? post("ignore", "ignore", "filter") : ""}<span class="rate muted">${L("wasUseful")} ${post("rate_up", "rateUp", "thumbsUp", rating === 1 ? "on" : "")}${post("rate_down", "rateDown", "thumbsDown", rating === -1 ? "on" : "")}</span></div>`,
   );
 }
 

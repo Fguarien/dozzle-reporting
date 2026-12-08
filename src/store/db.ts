@@ -232,6 +232,7 @@ export function openDb(path: string): Db {
   db.exec(SCHEMA);
   addColumn(db, "findings", "reopened", "INTEGER NOT NULL DEFAULT 0");
   addColumn(db, "alerts", "rating", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(db, "findings", "rating", "INTEGER NOT NULL DEFAULT 0");
   return db;
 }
 

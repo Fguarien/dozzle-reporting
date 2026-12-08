@@ -2,7 +2,9 @@ import { createServer } from "node:net";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { insertLines, findingContext } from "../src/store/logindex.ts";
+import { investigate, ensureFix } from "../src/llm/review.ts";
 import { openDb } from "../src/store/db.ts";
 import { DICT } from "../src/web/i18n.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -10,7 +12,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerTools } from "../src/mcp/tools.ts";
 import { Alerts } from "../src/alerts.ts";
-import { spark, metricDetail, hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
+import { findingDetail, spark, metricDetail, hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
 import type { Config } from "../src/config.ts";
 import { kvSet } from "../src/store/db.ts";
 import { createToken, findToken, revokeToken } from "../src/mcp/tokens.ts";
@@ -504,3 +506,96 @@ describe("rich tooltips on the histograms (ticket 4307)", () => {
     expect(vol?.l).toEqual(["warn: 2", "err: 5"]);
   });
 });
+
+// Tickets 4309 / 4310 : page constat à parité, « Ask about this » riche, jamais de réponse vide.
+describe("finding page (4309)", () => {
+  function seed() {
+    const db = openDb(":memory:");
+    const lines = [];
+    for (let i = 0; i < 7; i++) lines.push({ instance_id: "main", host: "nas", container_id: "c1", container_name: "immich_server", ts: now - 3_600_000 - i * 1000, level: "error", message: `ML request failed #${i}` });
+    lines.push({ instance_id: "main", host: "nas", container_id: "c1", container_name: "immich_server", ts: now - 3_000_000, level: "warn", message: "status 500" });
+    lines.push({ instance_id: "main", host: "other-host", container_id: "c9", container_name: "immich_server", ts: now - 3_000_000, level: "warn", message: "status 500" });
+    insertLines(db, lines);
+    db.prepare("INSERT INTO findings(created,updated,last_seen,instance_id,fingerprint,severity,status,containers,headline,why) VALUES(?,?,?,?,?,?,?,?,?,?)").run(now - 7_200_000, now, now, "main", "fp", "high", "open", '["immich_server"]', "SmartSearch loops", "ML down");
+    return db;
+  }
+
+  it("always shows a suggested fix, groups by level and container with prevalence, evidence, checks and the action bar", () => {
+    const html = findingDetail(page(seed()), 1);
+    expect(html).toContain("Suggested fix");
+    expect(html).toContain("Open the logs of immich_server"); // empty fix -> never a page without a suggestion
+    expect(html).toContain("ERROR");
+    expect(html).toContain("WARN");
+    expect(html).toContain("No other host logged this in the last 30 days.");
+    expect(html).toContain("Logged by 1 other host(s) in the last 30 days");
+    expect((html.match(/ML request failed #/g) ?? []).length).toBeGreaterThanOrEqual(5);
+    expect(html).toContain("What the review rests on");
+    expect(html).toContain("What was checked (4)");
+    for (const a of ["ask", "fix", "ignore", "rate_up", "rate_down"]) expect(html).toContain(`name="action" value="${a}"`);
+    expect(html).toContain("View metrics");
+    expect(html).toContain("Was this useful?");
+  });
+
+  it("French strings", () => {
+    const html = findingDetail({ ...page(seed()), lang: "fr" }, 1);
+    expect(html).toContain("Suggestion de correction");
+    expect(html).toContain("Aucun autre hôte n&#39;a journalisé ceci");
+    expect(html).toContain("Sur quoi repose la revue");
+  });
+
+  it("ensureFix generates the missing fix with the local model and stores it", async () => {
+    const db = seed();
+    vi.stubGlobal("fetch", async (_u: string, init: { body: string }) => {
+      expect((JSON.parse(init.body) as { model: string }).model).toBe("small-local");
+      return new Response(JSON.stringify({ choices: [{ message: { content: "Restart the ML service." } }] }), { status: 200 });
+    });
+    const llm = { baseUrl: "http://llm", apiKey: "k", model: "big", summaryModel: "small-local", language: "en" } as never;
+    const out = await ensureFix(db, llm, { id: 1, headline: "h", why: "w", fix: null, containers: "[]" }, "x", () => {});
+    expect(out).toBe("Restart the ML service.");
+    expect((db.prepare("SELECT fix FROM findings WHERE id=1").get() as { fix: string }).fix).toBe("Restart the ML service.");
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("rich Ask about this (4310)", () => {
+  const llm = { baseUrl: "http://llm", apiKey: "k", model: "big", summaryModel: "small-local", language: "en" } as never;
+  const reply = (c: string) => new Response(JSON.stringify({ choices: [{ message: { content: c } }] }), { status: 200 });
+
+  it("falls back to the summary model when the main one answers nothing, with the dedicated prompt", async () => {
+    const seen: { model: string; system: string }[] = [];
+    vi.stubGlobal("fetch", async (_u: string, init: { body: string }) => {
+      const b = JSON.parse(init.body) as { model: string; messages: { content: string }[] };
+      seen.push({ model: b.model, system: b.messages[0]!.content });
+      return reply(b.model === "big" ? "" : "Cause: ML down.");
+    });
+    const r = await investigate(llm, "topic", "evidence", "", () => {});
+    expect(r.ask).toBe("Cause: ML down.");
+    expect(seen.map((x) => x.model)).toEqual(["big", "small-local"]);
+    expect(seen[0]!.system).toContain("do not ask for it");
+    vi.unstubAllGlobals();
+  });
+
+  it("never returns an empty answer: both models empty or failing gives an explicit notice", async () => {
+    vi.stubGlobal("fetch", async () => reply(""));
+    const r = await investigate(llm, "t", "e", "", () => {});
+    expect(r.ask).toBeUndefined();
+    expect(r.notice).toContain("No model answered");
+    vi.stubGlobal("fetch", async () => new Response("boom", { status: 500 }));
+    expect((await investigate(llm, "t", "e", "", () => {})).notice).toContain("500");
+    vi.unstubAllGlobals();
+  });
+
+  it("finding context carries logs, related alerts and events for the model", () => {
+    const db = openDbSeed();
+    const ctx = findingContext(db, { why: "ML down", fix: "" }, ["immich_server"], now);
+    expect(ctx).toContain("ML request failed #0");
+    expect(ctx).toContain("Alert X");
+  });
+});
+
+function openDbSeed() {
+  const db = openDb(":memory:");
+  insertLines(db, [{ instance_id: "main", host: "nas", container_id: "c1", container_name: "immich_server", ts: now - 60_000, level: "error", message: "ML request failed #0" }]);
+  db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,container_name,host,fingerprint,title,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 30_000, now - 30_000, "main", "rule", "log", "error", "immich_server", "nas", "fp", "Alert X", "sent");
+  return db;
+}
