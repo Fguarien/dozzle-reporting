@@ -102,6 +102,8 @@ a.row:hover{background:var(--hover)}a.row .ch{margin-left:auto;opacity:.3;flex:n
 .card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px 18px;margin:10px 0}
 .sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}.grid2m{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:900px){.grid2m{grid-template-columns:1fr}}
 .mc .kv{align-items:center;gap:14px}.mc .kv>div:first-child{min-width:110px}
+.pager{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.pager a{display:inline-block;min-width:26px;text-align:center;padding:3px 6px;border:1px solid var(--line);border-radius:6px;margin-left:4px;text-decoration:none;color:inherit}.pager a.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.empty{text-align:center;padding:28px 16px}.empty p{margin:6px auto 0;max-width:460px}
 .evstrip{position:relative;height:26px;border-top:1px dashed var(--line);margin:4px 0}.evstrip .ev{position:absolute;top:4px;font-size:13px;color:#dc2626;transform:translateX(-50%)}
 .alertline{border-left:3px solid #dc2626;padding-left:8px;margin:8px 0;font-size:13.5px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px}.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
@@ -935,7 +937,7 @@ export function findings(c: PageCtx): string {
 <div class="right">${c.config.llm ? L("nextReview", { when }) : L("noLlm")}</div></div>
 <div class="pills">${wins.map((w) => `<a class="${win === w ? "on" : ""}" href="${href(tab, w)}">${w === "all" ? L("windowAll") : w}</a>`).join("")}</div>
 <div class="tabs">${tabs.map(([k, l, n]) => `<a class="${tab === k ? "on" : ""}" href="${href(k, win)}">${ico(tabIco[k] ?? "bell")} ${L(l)} ${n}</a>`).join("")}</div>
-${rows.length ? rows.map((f) => findingRow(c, f)).join("") : `<div class="card">✓ ${L("nothingToFix")}</div>`}`,
+${rows.length ? rows.map((f) => findingRow(c, f)).join("") : tab === "ignored" ? `<div class="card empty"><b>${L("nothingIgnoredT")}</b><p class="muted">${L("nothingIgnoredD")}</p></div>` : `<div class="card">✓ ${L("nothingToFix")}</div>`}`,
   );
 }
 
@@ -991,7 +993,18 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
   let body = "";
   if (tab === "alerts") {
     const rows = c.db.prepare("SELECT * FROM alerts WHERE ts>=? AND status!='resolved' ORDER BY ts DESC LIMIT 200").all(c.now - 14 * 24 * H) as Record<string, string & number>[];
-    body = rows.length
+    const wide = c.query.get("w") === "7d";
+    const nb = wide ? 168 : 24;
+    const wFrom = c.now - nb * H;
+    const mb = c.db.prepare("SELECT CAST((ts - ?) / 3600000 AS INTEGER) b, sum(event_count) n FROM alerts WHERE ts>=? GROUP BY b").all(wFrom, wFrom) as { b: number; n: number }[];
+    const matchTotal = mb.reduce((s2, x) => s2 + x.n, 0);
+    const matchMax = Math.max(1, ...mb.map((x) => x.n));
+    const matchChart = `<div class="pagehead"><span>${L("rulesMatched")} <span class="muted mono">${L("matchesN", { n: matchTotal })}</span></span><span class="muted"><a class="link" href="${b}/alerts">24h</a> · <a class="link" href="${b}/alerts?w=7d">7d</a></span></div>
+<div class="hist">${Array.from({ length: nb }, (_, i) => {
+      const n = mb.find((x) => x.b === i)?.n ?? 0;
+      return `<i style="height:${n ? Math.max(4, Math.round((n / matchMax) * 64)) : 2}px"></i>`;
+    }).join("")}</div>`;
+    body = matchChart + (rows.length
       ? rows
           .map((a) => {
             const sev = a.status === "sent" ? (a.level === "error" ? "high" : "medium") : "ok";
@@ -1006,14 +1019,27 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
             </a>`;
           })
           .join("")
-      : `<div class="card">${L("noAlerts")}</div>`;
+      : `<div class="card">${L("noAlerts")}</div>`);
   } else if (tab === "events") {
     const raw = c.query.get("raw") === "1";
     const lv = c.query.get("lv") ?? "all";
     const from = c.now - 24 * H;
     const noise = raw ? "" : " AND name NOT IN ('start','destroy')";
     const lvSql = lv === "error" ? " AND level='error'" : lv === "warn" ? " AND level IN ('warning','warn')" : lv === "info" ? " AND level='info'" : "";
-    const rows = c.db.prepare(`SELECT * FROM events WHERE ts>=?${noise}${lvSql} ORDER BY ts DESC LIMIT 200`).all(from) as Record<string, string & number>[];
+    const q = (c.query.get("q") ?? "").trim();
+    const qSql = q ? " AND (name LIKE ? OR container_name LIKE ? OR coalesce(detail,'') LIKE ?)" : "";
+    const qArgs = q ? [`%${q}%`, `%${q}%`, `%${q}%`] : [];
+    const allRows = c.db.prepare(`SELECT * FROM events WHERE ts>=?${noise}${lvSql}${qSql} ORDER BY ts DESC LIMIT 500`).all(from, ...qArgs) as Record<string, string & number>[];
+    const perPage = 10;
+    const pages = Math.max(1, Math.ceil(allRows.length / perPage));
+    const pg = Math.min(pages, Math.max(1, Number(c.query.get("p") ?? 1) || 1));
+    const rows = allRows.slice((pg - 1) * perPage, pg * perPage);
+    const monthStart = new Date(c.now);
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const monthN = (c.db.prepare("SELECT count(*) n FROM alerts WHERE ts>=?").get(monthStart.getTime()) as { n: number }).n;
+    const pq = (p: number) => `${b}/alerts/events?lv=${esc(lv)}${raw ? "&raw=1" : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}&p=${p}`;
+    const pager = `<div class="pager"><span class="muted mono">${L("rangeOf", { a: allRows.length ? (pg - 1) * perPage + 1 : 0, b: Math.min(pg * perPage, allRows.length), n: allRows.length })}</span><span>${Array.from({ length: Math.min(pages, 5) }, (_, i) => `<a class="${i + 1 === pg ? "on" : ""}" href="${pq(i + 1)}">${i + 1}</a>`).join("")}</span></div>`;
     const buckets = c.db
       .prepare(`SELECT CAST((ts - ?) / 3600000 AS INTEGER) b, sum(level='error') e, sum(level IN ('warning','warn')) w, count(*) n FROM events WHERE ts>=? GROUP BY b ORDER BY b`)
       .all(from, from) as { b: number; e: number; w: number; n: number }[];
@@ -1040,7 +1066,8 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
       }
       return `Container event: ${e.name}${extra}`;
     };
-    body = `<div class="pills">
+    body = `<form class="filters" method="get" action="${b}/alerts/events"><input name="q" placeholder="${L("searchNotifs")}" value="${esc(q)}"><input type="hidden" name="lv" value="${esc(lv)}">${raw ? `<input type="hidden" name="raw" value="1">` : ""}<span class="muted mono">${L("alertsMonth", { n: monthN })}</span></form>
+    <div class="pills">
       <a class="${lv === "all" ? "on" : ""}" href="${b}/alerts/events?lv=all${raw ? "&raw=1" : ""}">${L("all")} ${counts.all}</a>
       <a class="${lv === "error" ? "on" : ""}" href="${b}/alerts/events?lv=error${raw ? "&raw=1" : ""}">${L("filterError")} ${counts.error}</a>
       <a class="${lv === "warn" ? "on" : ""}" href="${b}/alerts/events?lv=warn${raw ? "&raw=1" : ""}">${L("filterWarn")} ${counts.warn}</a>
@@ -1055,10 +1082,11 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
           <div class="meta"><span>${esc(e.container_name ?? "")}</span><span>${esc(hn.get(e.host) ?? e.host ?? "")}</span></div></div>
           <span class="muted" style="font-size:12.5px;white-space:nowrap">${relTime(e.ts, c)}</span></div>`;
       })
-      .join("") || `<p class="muted">—</p>`}`;
+      .join("") || `<p class="muted">—</p>`}
+    ${pager}`;
   } else {
     const rows = c.db.prepare("SELECT * FROM mute_rules WHERE active=1 ORDER BY created DESC").all() as Record<string, string & number>[];
-    body = rows.length ? `<table>${rows.map((m) => `<tr><td>#${m.alert_id}</td><td>${esc(m.kind)}</td><td>${esc(m.container_name ?? "*")}</td><td class="mono">${esc(m.patterns)}</td></tr>`).join("")}</table>` : `<div class="card">${L("noMutes")}</div>`;
+    body = rows.length ? `<table>${rows.map((m) => `<tr><td>#${m.alert_id}</td><td>${esc(m.kind)}</td><td>${esc(m.container_name ?? "*")}</td><td class="mono">${esc(m.patterns)}</td></tr>`).join("")}</table>` : `<div class="card empty"><b>${L("nothingMutedT")}</b><p class="muted">${L("nothingMutedD")}</p></div>`;
   }
   const tabs = (["alerts", "events", "muted"] as const).map((k) => `<a class="${tab === k ? "on" : ""}" href="${b}/alerts${k === "alerts" ? "" : "/" + k}">${L(k === "alerts" ? "alerts" : k === "events" ? "events" : "muted")}</a>`).join("");
   return layout(c, tab === "alerts" ? "/alerts" : `/alerts/${tab}`, t(c.lang, "alerts"), `<h1>${ico("bell")} ${L("alerts")}</h1><p class="muted">${L("alertsIntro")}</p><div class="tabs">${tabs}</div>${body}`);
@@ -1295,7 +1323,7 @@ export function metricsPage(c: PageCtx): string {
 </div>
 <p class="muted">${L("cpuNowHint")}</p>
 <p class="muted">${L("ofN", { shown: listed.length, total: Math.max(current.length, listed.length) })} · <a class="link" href="${qs("state", onlyRunning ? "all" : "running")}">${onlyRunning ? L("all") : L("running")}</a></p>
-${cards}`,
+${cards || (onlyRunning && !filter && !hostF ? `<div class="card empty"><b>${L("allStopped")}</b><p><a class="pill" href="${qs("state", "all")}">${L("showStopped")}</a></p></div>` : "")}`,
   );
 }
 

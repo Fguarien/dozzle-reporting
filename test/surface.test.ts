@@ -376,4 +376,21 @@ describe("host page and MCP catalogue", () => {
     metricDetail(pc, "main", "h1", "litellm-db");
     expect(pc.refreshSec).toBe(10);
   });
+
+  it("alerts: rules-matched chart, events search and pager, empty states", () => {
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host,event_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(now - 3_600_000, now - 3_600_000, "main", "rule", "log", "error", "fp", "boom", "sent", "caddy", "h1", 4);
+    const a = alertsPage(page(db), "alerts");
+    expect(a).toContain("How often your rules matched");
+    expect(a).toContain("4 matches");
+    for (let i = 0; i < 12; i++) db.prepare("INSERT INTO events(ts,instance_id,container_id,container_name,host,name,level,detail) VALUES(?,?,?,?,?,?,?,?)").run(now - i * 1000, "main", "c" + i, "svc" + i, "h1", "die", "warning", "{}");
+    const e = alertsPage(page(db), "events");
+    expect(e).toContain("Search notifications");
+    expect(e).toContain("1-10 of 12");
+    expect(e).toContain("1 alerts this month");
+    const m = alertsPage(page(db).query ? page(db) : page(db), "muted");
+    expect(m).toContain("Nothing muted yet");
+    expect(metricsPage(page(db))).toContain("Every container in this window has stopped.");
+  });
 });
+
