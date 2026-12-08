@@ -216,9 +216,9 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .daychart .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 4px}
 .daychart .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .daychart .win a{margin-left:10px;font-size:12.5px;color:var(--muted);text-decoration:none}.daychart .win a.on{color:var(--fg);font-weight:600}
-.toolfam summary{cursor:pointer;list-style:none}.toolfam summary::-webkit-details-marker{display:none}
-.tool{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;background:var(--panel)}
-.tool .tn{font-weight:600;font-size:13.5px}.tool p{margin:4px 0 8px;font-size:13.5px}
+.toolfam summary{cursor:pointer;list-style:none}.toolfam summary::-webkit-details-marker{display:none}.toolfam summary h2{margin:0}
+.tooltbl{width:100%;border-collapse:collapse;margin-top:8px}.tooltbl>tbody>tr>td{border-top:1px solid var(--line);padding:10px 12px;vertical-align:top}
+.tooltbl .toolhead td{background:var(--panel);color:var(--muted);font-size:12.5px}.tooltbl .tn{width:26%;font-size:13px;word-break:break-all}.tooltbl p{margin:0 0 8px;font-size:13px}
 .params{width:100%;font-size:12.5px;border-collapse:collapse}.params th{text-align:left;color:var(--muted);font-weight:500;padding:3px 8px 3px 0}.params td{padding:3px 8px 3px 0;vertical-align:top}
 .askbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}
 .askbox textarea{width:100%;min-height:72px;margin:8px 0}
@@ -1595,22 +1595,23 @@ function toolCatalog(c: PageCtx, tools: ToolDef[]): string {
     const fam = TOOL_FAMILIES.find((f) => f.test(tl.name))!.key;
     groups.set(fam, [...(groups.get(fam) ?? []), tl]);
   }
-  return TOOL_FAMILIES.filter((f) => groups.has(f.key))
+  const rows = TOOL_FAMILIES.filter((f) => groups.has(f.key))
     .map((f) => {
       const list = groups.get(f.key)!;
-      return `<details class="toolfam" open><summary><h2>${L(f.key)} <span class="muted">${list.length}</span></h2></summary>${list
+      return `<tr class="toolhead"><td colspan="2">${L(f.key)} <span class="muted">${list.length}</span></td></tr>${list
         .map(
-          (tl) => `<div class="tool" id="tool-${esc(tl.name)}"><div class="tn mono">${esc(tl.name)}</div><p>${esc(tl.description)}</p>${
+          (tl) => `<tr class="tool" id="tool-${esc(tl.name)}"><td class="tn mono">${esc(tl.name)}${tl.name.startsWith("rpc_") ? ` <span class="chip q">live</span>` : ""}</td><td><p>${esc(tl.description)}</p>${
             tl.params.length
               ? `<table class="params"><tr><th>${L("toolParams")}</th><th>type</th><th></th><th></th></tr>${tl.params
                   .map((p) => `<tr><td class="mono">${esc(p.name)}</td><td class="mono">${esc(p.type)}</td><td><span class="chip ${p.required ? "err" : "q"}">${L(p.required ? "toolRequired" : "toolOptional")}</span></td><td class="muted">${esc(p.description)}</td></tr>`)
                   .join("")}</table>`
               : `<p class="muted">${L("toolNoParams")}</p>`
-          }</div>`,
+          }</td></tr>`,
         )
-        .join("")}</details>`;
+        .join("")}`;
     })
     .join("");
+  return `<details class="card toolfam" open><summary><h2>${L("availableToolsTitle")} <span class="muted">${tools.length}</span></h2></summary><table class="tooltbl">${rows}</table></details>`;
 }
 
 export function integrationsPage(c: PageCtx, extra: IntegrationsView = {}): string {
@@ -1650,7 +1651,6 @@ ${(extra.calls ?? []).map((call) => `<tr><td>${esc(when(call.ts))}</td><td>${esc
 </table>
 <h2>${L("setupTitle")}</h2>
 <ol><li>${L("setup1")}</li><li>${L("setup2")}</li><li>${L("setup3")}</li></ol>
-<p class="muted">${L("availableTools", { n: extra.toolCount ?? 0 })}</p>
 ${toolCatalog(c, extra.tools ?? [])}`;
   const body =
     tab === "mcp"

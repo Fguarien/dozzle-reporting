@@ -354,7 +354,7 @@ describe("host page and MCP catalogue", () => {
     pc.query = new URLSearchParams("tab=mcp");
     const html = integrationsPage(pc, { toolCount: 27, tools: defs });
     for (const d of defs) expect(html).toContain(`id="tool-${d.name}"`);
-    expect(html).toContain("toolfam");
+    expect(html).toContain("toolfam");expect(html).toContain("Available tools");
     expect(html).toContain("History");
     expect(html).toContain("Actions and Dozzle RPC");
     expect(html).toContain("required");
