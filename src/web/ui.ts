@@ -216,6 +216,10 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .daychart .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 4px}
 .daychart .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .daychart .win a{margin-left:10px;font-size:12.5px;color:var(--muted);text-decoration:none}.daychart .win a.on{color:var(--fg);font-weight:600}
+.toolfam summary{cursor:pointer;list-style:none}.toolfam summary::-webkit-details-marker{display:none}
+.tool{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;background:var(--panel)}
+.tool .tn{font-weight:600;font-size:13.5px}.tool p{margin:4px 0 8px;font-size:13.5px}
+.params{width:100%;font-size:12.5px;border-collapse:collapse}.params th{text-align:left;color:var(--muted);font-weight:500;padding:3px 8px 3px 0}.params td{padding:3px 8px 3px 0;vertical-align:top}
 .askbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}
 .askbox textarea{width:100%;min-height:72px;margin:8px 0}
 .notice{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--chip)}
@@ -863,7 +867,7 @@ export function overview(c: PageCtx): string {
       .all(now - FRESH_MS) as { instance_id: string; host: string; name: string; v: number }[]);
   const topListLive = (col: "cpu" | "mem", color: string) =>
     topRunning(col)
-      .map((r) => `<div class="kv"><span>${esc(r.name)}</span><span style="display:flex;gap:8px;align-items:center">${spark(seriesFor(db, r.instance_id, r.host, r.name, now - 24 * H, col === "cpu" ? "cpu_avg" : "mem_avg"), color, 88, 22)}<span class="mono">${col === "cpu" ? pctS(r.v) : fmtBytes(r.v)}</span></span></div>`)
+      .map((r) => `<div class="kv"><span>${appIcons(c, [r.name])}${esc(r.name)}</span><span style="display:flex;gap:8px;align-items:center">${spark(seriesFor(db, r.instance_id, r.host, r.name, now - 24 * H, col === "cpu" ? "cpu_avg" : "mem_avg"), color, 88, 22)}<span class="mono">${col === "cpu" ? pctS(r.v) : fmtBytes(r.v)}</span></span></div>`)
       .join("");
   return layout(
     c,
@@ -1236,14 +1240,14 @@ export function metricsPage(c: PageCtx): string {
         const s = sp(r).mem;
         return s.map((v, i) => (acc[i] ?? 0) + v);
       }, []);
-      return `<div class="hostbar">${ico("server")} ${esc(hi.name || hn.get(h) || h)} <span class="muted">${rs.length} ${L("containers")}
+      return `<div class="hostbar">${ico("server")} <a class="link" href="${b}/metrics/host/${encodeURIComponent(h)}?h=${hours}">${esc(hi.name || hn.get(h) || h)}</a> <span class="muted">${rs.length} ${L("containers")}
         <span>${ico("cpu")} ${pctS(utilHere)}</span> ${spark(hostCpu, "var(--cpu)", 72, 18)}
         <span>${ico("memory")} ${fmtBytes(mem)}${hi.mem ? " / " + fmtBytes(hi.mem) : ""}</span> ${spark(hostMem, "var(--mem)", 72, 18)}</span></div>
         <div class="grid3">${rs
           .map((r) => {
             const pk = peaks.get(`${r.instance_id}|${r.host}|${r.name}`);
             const cpuPk = Math.max(r.cpu_pk, pk?.cpu ?? 0);
-            return `<a class="card mc" href="${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}"><h3>${esc(r.name)} ${ico("expand")}</h3>
+            return `<a class="card mc" href="${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}"><h3>${appIcons(c, [r.name])}${esc(r.name)} ${ico("expand")}</h3>
                <div class="kv"><div><div class="l">${ico("cpu")} ${L("cpu")}</div><b>${pctS(r.cpu)}</b> <span class="l">${L("peak")} ${pctS(cpuPk)}</span></div>${spark(sp(r).cpu, "var(--cpu)", 140, 36)}</div>
                <div class="kv"><div><div class="l">${ico("memory")} ${L("memory")}</div><b>${fmtBytes(r.mem)}</b> <span class="l">${pctS(r.pct)} ${L("ofLimit")}</span></div>${spark(sp(r).mem, "var(--mem)", 140, 36)}</div></a>`;
           })
@@ -1278,6 +1282,77 @@ ${cards}`,
   );
 }
 
+/** Host page: what the machine does as a whole (sums over its containers), then its containers. */
+export function hostPage(c: PageCtx, hostId: string): string {
+  const { db, now } = c;
+  const L = (k: Key, v?: Record<string, string | number>) => esc(t(c.lang, k, v));
+  const b = c.config.basePath;
+  const row = db.prepare("SELECT instance_id, name, json FROM hosts WHERE id=? LIMIT 1").get(hostId) as { instance_id: string; name: string; json: string } | undefined;
+  if (!row) return layout(c, "/metrics", t(c.lang, "hostUnknown"), `<a class="back" href="${b}/metrics">${ico("chevronRight")} ${L("backHost")}</a><div class="card">${L("hostUnknown")}</div>`);
+  const inst = row.instance_id;
+  const hours = Math.min(720, Math.max(1, Number(c.query.get("h") ?? 24)));
+  const from = now - hours * H;
+  const hi = hostInfo(db, inst, hostId);
+  let j: { diskTotal?: number; diskFree?: number; dockerVersion?: string; reclaimable?: number } = {};
+  try {
+    j = JSON.parse(row.json);
+  } catch {
+    /* keep empty */
+  }
+  const liveBy = new Map(liveRows(db, now, true).filter((r) => r.instance_id === inst && r.host === hostId).map((r) => [r.name, r]));
+  const lastBy = new Map(liveRows(db, now, false).filter((r) => r.instance_id === inst && r.host === hostId).map((r) => [r.name, r]));
+  const known = db.prepare("SELECT name, max(state) state FROM containers WHERE instance_id=? AND host=? GROUP BY name").all(inst, hostId) as { name: string; state: string }[];
+  type HostRow = LiveRow & { state: string };
+  const all: HostRow[] = known.map((k) => {
+    const v = liveBy.get(k.name) ?? (k.state === "running" ? lastBy.get(k.name) : undefined);
+    return { instance_id: inst, host: hostId, name: k.name, cpu: v?.cpu ?? 0, cpu_pk: v?.cpu_pk ?? 0, mem: v?.mem ?? 0, pct: v?.pct ?? 0, state: k.state ?? "" };
+  });
+  const running = all.filter((r) => r.state === "running");
+  const cpuSum = running.reduce((s, r) => s + r.cpu, 0);
+  const memSum = running.reduce((s, r) => s + r.mem, 0);
+  const util = hostUtil(db, inst, hostId, cpuSum);
+  const ncpu = hi.ncpu > 0 ? hi.ncpu : 1;
+  const rolled = db
+    .prepare(
+      `SELECT ts t, sum(cpu_avg) cpu, sum(cpu_max) cpuPk, sum(mem_avg) mem, sum(mem_max) memPk, sum(net_rx) rx, sum(net_tx) tx, sum(disk_r) dr, sum(disk_w) dw
+       FROM metric_roll WHERE instance_id=? AND host=? AND ts>=? GROUP BY ts ORDER BY ts`,
+    )
+    .all(inst, hostId, from) as { t: number; cpu: number; cpuPk: number; mem: number; memPk: number; rx: number; tx: number; dr: number; dw: number }[];
+  const s = stride(rolled, Math.min(120, hours * 4));
+  const tz = c.config.timezone;
+  const dTot = Number(j.diskTotal ?? 0), dFree = Number(j.diskFree ?? 0);
+  const dUsed = dTot > 0 ? dTot - dFree : 0;
+  const series = seriesAll(db, from);
+  const sp = (r: LiveRow) => series.get(`${r.instance_id}|${r.host}|${r.name}`) ?? { cpu: [], mem: [] };
+  const sorted = [...all].sort((a, z) => z.cpu - a.cpu);
+  const hrefOf = (r: LiveRow) => `${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}`;
+  return layout(
+    c,
+    "/metrics",
+    hi.name || hostId,
+    `<a class="back" href="${b}/metrics?h=${hours}">${ico("chevronRight")} ${L("backHost")}</a>
+<div class="pagehead"><h1>${ico("server")} ${esc(hi.name || hostId)}</h1>
+  <form><select name="h" onchange="this.form.submit()">${[1, 6, 24, 168].map((x) => `<option value="${x}" ${hours === x ? "selected" : ""}>${x === 168 ? "7d" : x + "h"}</option>`).join("")}</select></form></div>
+<p class="muted">${esc(hi.type || "")}${hi.ncpu ? ` · ${L("hostCores", { n: hi.ncpu })}` : ""}${j.dockerVersion ? ` · ${L("dockerVer", { v: esc(j.dockerVersion) })}` : ""}${hi.agentVersion ? ` · agent ${esc(verLabel(hi.agentVersion))}` : ""}</p>
+<div class="sum">
+  <div class="card"><div class="k">${ico("cpu")} ${L("cpuNow")}</div><div class="v">${pctS(util)}</div></div>
+  <div class="card"><div class="k">${ico("memory")} ${L("memory")}</div><div class="v">${hi.mem ? L("ofTotal", { used: fmtBytes(memSum), total: fmtBytes(hi.mem) }) : fmtBytes(memSum)}</div></div>
+  <div class="card"><div class="k">${ico("boxes")} ${L("containers")}</div><div class="v">${running.length}<div class="l">/ ${all.length}</div></div></div>
+  <div class="card"><div class="k">${L("diskUsed")}</div><div class="v">${dTot ? L("ofTotal", { used: fmtBytes(dUsed), total: fmtBytes(dTot) }) : "—"}</div></div>
+</div>
+<h2>${L("hostCharts")}</h2>
+<div class="legend"><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>
+<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu / ncpu, p: x.cpuPk / ncpu })), "var(--cpu)", 720, 160, (n) => `${Math.round(n)}%`, tz)}</div>
+<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 160, fmtBytes, tz)}</div>
+<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 130, (n) => fmtBytes(n) + "/s", tz)}</div>
+<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 130, (n) => fmtBytes(n) + "/s", tz)}</div>
+<h2>${L("containersOnHost")} <span class="muted">${all.length}</span></h2>
+<table><tr><th>${L("container")}</th><th>${L("stateCol")}</th><th>${L("cpu")}</th><th></th><th>${L("memory")}</th><th></th></tr>
+${sorted.map((r) => `<tr><td><a class="link" href="${hrefOf(r)}">${appIcons(c, [r.name])}${esc(r.name)}</a></td><td><span class="chip ${r.state === "running" ? "ok" : "q"}">${esc(r.state)}</span></td><td class="mono">${pctS(r.cpu)}</td><td>${spark(sp(r).cpu, "var(--cpu)", 90, 22)}</td><td class="mono">${fmtBytes(r.mem)}</td><td>${spark(sp(r).mem, "var(--mem)", 90, 22)}</td></tr>`).join("")}
+</table>`,
+  );
+}
+
 export function metricDetail(c: PageCtx, instance: string, host: string, name: string, extra: { ask?: string; notice?: string } = {}): string {
   const L = (k: Key) => esc(t(c.lang, k));
   const hours = Math.min(720, Math.max(1, Number(c.query.get("h") ?? 24)));
@@ -1302,7 +1377,7 @@ export function metricDetail(c: PageCtx, instance: string, host: string, name: s
   <form><select name="h" onchange="this.form.submit()"><option ${hours === 1 ? "selected" : ""} value="1">1h</option><option ${hours === 6 ? "selected" : ""} value="6">6h</option><option ${hours === 24 ? "selected" : ""} value="24">24h</option><option ${hours === 168 ? "selected" : ""} value="168">7d</option></select></form>
 </div>
 ${askBox(c, `${b}/metrics/${encodeURIComponent(instance)}/${encodeURIComponent(host)}/${encodeURIComponent(name)}?h=${hours}`, extra.ask, extra.notice)}
-<p class="muted">${esc(hi.name || hostNames(c.db).get(host) || host)}</p>
+<p class="muted">${appIcons(c, [name])}<a class="link" href="${b}/metrics/host/${encodeURIComponent(host)}?h=${hours}">${esc(hi.name || hostNames(c.db).get(host) || host)}</a></p>
 <div class="sum">
   <div class="card"><div class="k">${ico("cpu")} ${L("cpuNow")}</div><div class="v">${pctS(last?.cpu)}</div></div>
   <div class="card"><div class="k">${L("cpuPeak")}</div><div class="v">${pctS(cpuPk)}</div></div>
@@ -1494,6 +1569,48 @@ export interface IntegrationsView {
   calls?: { ts: number; token_name: string; tool: string; ms: number }[];
   muteUntil?: number;
   toolCount?: number;
+  tools?: ToolDef[];
+}
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  params: { name: string; type: string; required: boolean; description: string }[];
+}
+
+const TOOL_FAMILIES: { key: Key; test: (n: string) => boolean }[] = [
+  { key: "famHistory", test: (n) => n.startsWith("history_") },
+  { key: "famMetrics", test: (n) => n.startsWith("metrics_") },
+  { key: "famRpc", test: (n) => n.startsWith("rpc_") },
+  { key: "famMute", test: (n) => n.includes("mute") || n.includes("finding") },
+  { key: "famLogs", test: (n) => n.includes("logs") },
+  { key: "famOther", test: () => true },
+];
+
+/** Every tool the server lists, grouped by family, with typed parameters. */
+function toolCatalog(c: PageCtx, tools: ToolDef[]): string {
+  const L = (k: Key) => esc(t(c.lang, k));
+  const groups = new Map<Key, ToolDef[]>();
+  for (const tl of tools) {
+    const fam = TOOL_FAMILIES.find((f) => f.test(tl.name))!.key;
+    groups.set(fam, [...(groups.get(fam) ?? []), tl]);
+  }
+  return TOOL_FAMILIES.filter((f) => groups.has(f.key))
+    .map((f) => {
+      const list = groups.get(f.key)!;
+      return `<details class="toolfam" open><summary><h2>${L(f.key)} <span class="muted">${list.length}</span></h2></summary>${list
+        .map(
+          (tl) => `<div class="tool" id="tool-${esc(tl.name)}"><div class="tn mono">${esc(tl.name)}</div><p>${esc(tl.description)}</p>${
+            tl.params.length
+              ? `<table class="params"><tr><th>${L("toolParams")}</th><th>type</th><th></th><th></th></tr>${tl.params
+                  .map((p) => `<tr><td class="mono">${esc(p.name)}</td><td class="mono">${esc(p.type)}</td><td><span class="chip ${p.required ? "err" : "q"}">${L(p.required ? "toolRequired" : "toolOptional")}</span></td><td class="muted">${esc(p.description)}</td></tr>`)
+                  .join("")}</table>`
+              : `<p class="muted">${L("toolNoParams")}</p>`
+          }</div>`,
+        )
+        .join("")}</details>`;
+    })
+    .join("");
 }
 
 export function integrationsPage(c: PageCtx, extra: IntegrationsView = {}): string {
@@ -1533,7 +1650,8 @@ ${(extra.calls ?? []).map((call) => `<tr><td>${esc(when(call.ts))}</td><td>${esc
 </table>
 <h2>${L("setupTitle")}</h2>
 <ol><li>${L("setup1")}</li><li>${L("setup2")}</li><li>${L("setup3")}</li></ol>
-<p class="muted">${L("availableTools", { n: extra.toolCount ?? 0 })}</p>`;
+<p class="muted">${L("availableTools", { n: extra.toolCount ?? 0 })}</p>
+${toolCatalog(c, extra.tools ?? [])}`;
   const body =
     tab === "mcp"
       ? mcpBody

@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/store/db.ts";
 import { DICT } from "../src/web/i18n.ts";
-import { loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { registerTools } from "../src/mcp/tools.ts";
+import { Alerts } from "../src/alerts.ts";
+import { hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
 import type { Config } from "../src/config.ts";
 import { kvSet } from "../src/store/db.ts";
 import { createToken, findToken, revokeToken } from "../src/mcp/tokens.ts";
@@ -305,5 +310,54 @@ describe("overview chart and app logos", () => {
     expect(wk).toContain('class="on" href="/reporting/?w=7d"');
     const none = overview(page());
     expect(none).toContain('class="daychart"');
+  });
+});
+
+describe("host page and MCP catalogue", () => {
+  it("host page: header data, charts, container table with logos and links", () => {
+    const dir = mkdtempSync(join(tmpdir(), "assets-"));
+    mkdirSync(join(dir, "stack-logos"));
+    writeFileSync(join(dir, "stack-logos", "authentik.png"), "x");
+    loadLogos(dir);
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO hosts(instance_id,id,name,json,last_seen) VALUES('main','h1','vm-docker',?,1)").run(JSON.stringify({ nCPU: 4, memTotal: 8e9, diskTotal: 1e11, diskFree: 4e10, dockerVersion: "29.1" }));
+    db.prepare("INSERT INTO containers(instance_id,id,host,name,state,first_seen,last_seen) VALUES('main','c1','h1','authentik-server','running',1,1),('main','c2','h1','old-job','exited',1,1)").run();
+    db.prepare("INSERT INTO live_metrics(instance_id,container_id,container_name,host,ts,cpu,cpu_max,mem,mem_pct,net_rx,net_tx,disk_r,disk_w) VALUES('main','c1','authentik-server','h1',?,50,80,1e9,10,1,1,1,1)").run(now - 1000);
+    for (let i = 0; i < 6; i++) db.prepare("INSERT INTO metric_roll(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,net_rx,net_tx,disk_r,disk_w,samples) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)").run(now - i * 3_600_000, "main", "c1", "authentik-server", "h1", 40, 90, 1e9, 1.2e9, 10, 100, 50, 10, 5);
+    const html = hostPage(page(db), "h1");
+    expect(html).toContain("vm-docker");
+    expect(html).toContain("Docker 29.1");
+    expect(html).toContain("4 cores");
+    expect(html).toContain('href="/reporting/metrics/main/h1/authentik-server?h=24"');
+    expect(html).toContain("/reporting/logo/authentik");
+    expect(html).toContain("old-job");
+    expect(html).toContain("<polyline");
+    expect(hostPage(page(db), "nope")).toContain("Unknown host");
+  });
+
+  it("the catalogue comes from the server's own tools/list, grouped, with types and required flags", async () => {
+    const db = openDb(":memory:");
+    const server = new McpServer({ name: "t", version: "1" });
+    const cfg = page(db).config;
+    registerTools(server, { db, config: cfg, clients: new Map(), alerts: new Alerts(db), dispatcherId: async () => 1 });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "c", version: "1" });
+    await Promise.all([server.connect(b), client.connect(a)]);
+    const tools = (await client.listTools()).tools;
+    await client.close();
+    expect(tools.length).toBe(27);
+    const defs = tools.map((tl) => {
+      const sch = tl.inputSchema as { properties?: Record<string, { type?: string; description?: string }>; required?: string[] };
+      return { name: tl.name, description: tl.description ?? "", params: Object.entries(sch.properties ?? {}).map(([name, p]) => ({ name, type: String(p.type ?? "any"), required: (sch.required ?? []).includes(name), description: p.description ?? "" })) };
+    });
+    const pc = page(db);
+    pc.query = new URLSearchParams("tab=mcp");
+    const html = integrationsPage(pc, { toolCount: 27, tools: defs });
+    for (const d of defs) expect(html).toContain(`id="tool-${d.name}"`);
+    expect(html).toContain("toolfam");
+    expect(html).toContain("History");
+    expect(html).toContain("Actions and Dozzle RPC");
+    expect(html).toContain("required");
+    expect(html).toContain("optional");
   });
 });

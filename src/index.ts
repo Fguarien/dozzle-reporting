@@ -18,6 +18,8 @@ import { reviewLogs, summarizeAlert, askAbout } from "./llm/review.ts";
 import { fetchLogs, tailContainer } from "./web/logfetch.ts";
 import { insertLines, queryLogs } from "./store/logindex.ts";
 import { startLogIngest } from "./logs/ingest.ts";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createToken, findToken, listTokens, recordCall, revokeToken, toolOf } from "./mcp/tokens.ts";
 import { clearMute, isMuted, muteDeadline, muteUntil, setMuteUntil } from "./notify/mute.ts";
 import { ensureDispatcher } from "./notify/dispatcher.ts";
@@ -68,6 +70,27 @@ export function buildToolServer(ctx: ToolContext): { server: McpServer; registry
   const server = new McpServer({ name: "dozzle-reporting", version: VERSION }, { capabilities: { tools: {} } });
   const registry = registerTools(server, ctx);
   return { server, registry };
+}
+
+/** The server's own tools/list, read through an in-memory MCP client: what a remote client would see. */
+async function listToolDefs(server: McpServer): Promise<ui.ToolDef[]> {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "ui", version: "1" });
+  await Promise.all([server.connect(b), client.connect(a)]);
+  const res = await client.listTools();
+  await client.close();
+  return res.tools.map((tl) => {
+    const sch = (tl.inputSchema ?? {}) as { properties?: Record<string, Record<string, unknown>>; required?: string[] };
+    return {
+      name: tl.name,
+      description: tl.description ?? "",
+      params: Object.entries(sch.properties ?? {}).map(([name, p]) => {
+        const items = p["items"] as { type?: string } | undefined;
+        const ty = Array.isArray(p["enum"]) ? (p["enum"] as unknown[]).join(" | ") : p["type"] === "array" ? `${items?.type ?? "any"}[]` : String(Array.isArray(p["type"]) ? (p["type"] as string[]).join(" | ") : (p["type"] ?? "any"));
+        return { name, type: ty, required: (sch.required ?? []).includes(name), description: String(p["description"] ?? "") };
+      }),
+    };
+  });
 }
 
 async function main(): Promise<void> {
@@ -131,6 +154,7 @@ async function main(): Promise<void> {
 
   const bootTools = buildToolServer(ctx);
   const toolCount = bootTools.registry.names.length;
+  const toolDefs = await listToolDefs(bootTools.server);
   void bootTools.server.close();
   let versionAt = 0;
   let versionMap = new Map<string, string>();
@@ -441,6 +465,7 @@ async function main(): Promise<void> {
         else if (sub === "/alerts/muted") html = ui.alertsPage(pc, "muted");
         else if (/^\/alerts\/\d+$/.test(sub)) html = ui.alertDetail(pc, Number(sub.slice("/alerts/".length)));
         else if (sub === "/metrics") html = ui.metricsPage(pc);
+        else if (/^\/metrics\/host\/[^/]+$/.test(sub)) html = ui.hostPage(pc, decodeURIComponent(sub.slice("/metrics/host/".length)));
         else if (m) html = ui.metricDetail(pc, decodeURIComponent(m[1]!), decodeURIComponent(m[2]!), decodeURIComponent(m[3]!));
         else if (sub === "/logs") {
           const q = url.searchParams;
@@ -484,7 +509,7 @@ async function main(): Promise<void> {
           if (flash) db.prepare("DELETE FROM kv WHERE k='token:flash'").run();
           if (tokenError) db.prepare("DELETE FROM kv WHERE k='token:err'").run();
           const calls = db.prepare("SELECT ts, token_name, tool, ms FROM mcp_calls ORDER BY ts DESC LIMIT 15").all() as { ts: number; token_name: string; tool: string; ms: number }[];
-          html = ui.integrationsPage(pc, { freshToken: flash, tokenError, tokens: listTokens(db), calls, muteUntil: muteUntil(db), toolCount });
+          html = ui.integrationsPage(pc, { freshToken: flash, tokenError, tokens: listTokens(db), calls, muteUntil: muteUntil(db), toolCount, tools: toolDefs });
         }
         else if (sub === "/ask") html = ui.askPage(pc);
         if (html) {
