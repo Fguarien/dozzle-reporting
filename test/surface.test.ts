@@ -10,7 +10,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { registerTools } from "../src/mcp/tools.ts";
 import { Alerts } from "../src/alerts.ts";
-import { hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
+import { metricDetail, hostPage, loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
 import type { Config } from "../src/config.ts";
 import { kvSet } from "../src/store/db.ts";
 import { createToken, findToken, revokeToken } from "../src/mcp/tokens.ts";
@@ -359,5 +359,21 @@ describe("host page and MCP catalogue", () => {
     expect(html).toContain("Actions and Dozzle RPC");
     expect(html).toContain("required");
     expect(html).toContain("optional");
+  });
+
+  it("container page: alert line on charts, events strip with markers, Go live", () => {
+    const db = openDb(":memory:");
+    for (let i = 0; i < 6; i++) db.prepare("INSERT INTO metric_roll(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,net_rx,net_tx,disk_r,disk_w,samples) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)").run(now - i * 3_600_000, "main", "c1", "litellm-db", "h1", 40, 90, 1e9, 1.2e9, 10, 100, 50, 10, 5);
+    db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 2 * 3_600_000, now - 2 * 3_600_000, "main", "rule", "metric", "error", "fp", "cpu high", "sent", "litellm-db", "h1");
+    const html = metricDetail(page(db), "main", "h1", "litellm-db");
+    expect(html).toContain("Alert fired");
+    expect(html).toContain("evstrip");
+    expect(html).toContain("Metric alert 1");
+    expect(html).toContain('stroke="#dc2626"');
+    expect(html).toContain("Go live");
+    const pc = page(db);
+    pc.query = new URLSearchParams("live=1");
+    metricDetail(pc, "main", "h1", "litellm-db");
+    expect(pc.refreshSec).toBe(10);
   });
 });

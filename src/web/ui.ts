@@ -100,6 +100,10 @@ a.row:hover{background:var(--hover)}a.row .ch{margin-left:auto;opacity:.3;flex:n
 .row .s{font-size:12.5px;color:var(--muted)}
 .row .bell{opacity:.45;margin-right:6px}
 .card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px 18px;margin:10px 0}
+.sum3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}.grid2m{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:900px){.grid2m{grid-template-columns:1fr}}
+.mc .kv{align-items:center;gap:14px}.mc .kv>div:first-child{min-width:110px}
+.evstrip{position:relative;height:26px;border-top:1px dashed var(--line);margin:4px 0}.evstrip .ev{position:absolute;top:4px;font-size:13px;color:#dc2626;transform:translateX(-50%)}
+.alertline{border-left:3px solid #dc2626;padding-left:8px;margin:8px 0;font-size:13.5px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px}.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .big{font-size:36px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .kv{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;font-size:13.5px}
@@ -202,10 +206,10 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .actions a,.actions button{border:1px solid var(--line);border-radius:999px;padding:6px 12px;text-decoration:none;font-size:13px;background:var(--bg);color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .actions button.ask{background:#0d9488;border-color:#0d9488;color:#fff}
 .actions button.on{border-color:#0d9488;box-shadow:inset 0 0 0 1px #0d9488}
-.apps{display:inline-flex;vertical-align:middle;margin-right:8px}
+.apps{display:inline-flex;vertical-align:middle;margin-right:10px}
 .apps .app+.app{margin-left:-6px}
-.app{width:20px;height:20px;border-radius:5px;object-fit:contain;background:var(--soft);box-shadow:0 0 0 1.5px var(--bg);flex:none}
-.app.ini{display:inline-grid;place-items:center;font-size:9px;font-weight:600;color:var(--muted);border:1px solid var(--line)}
+.app{width:28px;height:28px;border-radius:7px;object-fit:contain;background:var(--soft);box-shadow:0 0 0 1.5px var(--bg);flex:none}
+.app.ini{display:inline-grid;place-items:center;font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line)}
 .daychart{border:1px solid var(--line);border-radius:12px;padding:12px 14px 8px;margin:0 0 8px;background:var(--panel)}
 .daychart .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .daychart .head b{font-size:13.5px}.daychart .tot{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-right:6px}
@@ -293,7 +297,7 @@ export function logoKey(db: Db, name: string): string | undefined {
 function appIcon(c: PageCtx, name: string): string {
   const key = logoKey(c.db, name);
   return key
-    ? `<img class="app" src="${c.config.basePath}/logo/${esc(key)}" alt="" title="${esc(name)}" width="20" height="20" loading="lazy">`
+    ? `<img class="app" src="${c.config.basePath}/logo/${esc(key)}" alt="" title="${esc(name)}" width="28" height="28" loading="lazy">`
     : `<span class="app ini" title="${esc(name)}">${esc(initials(name))}</span>`;
 }
 
@@ -668,6 +672,7 @@ function chart(
   h = 160,
   yFmt: (n: number) => string = (n) => String(Math.round(n)),
   tz = "Europe/Brussels",
+  marks: number[] = [],
 ): string {
   if (series.length < 2) return `<svg class="chart" width="${w}" height="${h}"></svg>`;
   const padL = 48, padR = 8, padT = 8, padB = 22;
@@ -694,6 +699,14 @@ function chart(
     <polygon points="${padL},${padT + ih} ${avg.join(" ")} ${padL + iw},${padT + ih}" fill="${color}" opacity=".16"/>
     <polyline points="${avg.join(" ")}" fill="none" stroke="${color}" stroke-width="1.6"/>
     ${peak.length ? `<polyline points="${peak.join(" ")}" fill="none" stroke="#d97706" stroke-width="1.2" opacity=".85"/>` : ""}
+    ${marks
+      .map((mt) => {
+        let k = 0;
+        for (let i = 1; i < series.length; i++) if (Math.abs(series[i]!.t - mt) < Math.abs(series[k]!.t - mt)) k = i;
+        if (mt < series[0]!.t || mt > series[series.length - 1]!.t) return "";
+        return `<line x1="${x(k).toFixed(1)}" x2="${x(k).toFixed(1)}" y1="${padT}" y2="${padT + ih}" stroke="#dc2626" stroke-width="1.2"/>`;
+      })
+      .join("")}
     ${labs.join("")}
   </svg>`;
 }
@@ -1194,6 +1207,15 @@ ${a.summary ? `<p>${esc(a.summary)}</p>` : line && String(a.kind) === "log" ? `<
   );
 }
 
+/** Container card shared by the global Metrics page and the host page. */
+function metricCard(c: PageCtx, r: LiveRow, hours: number, cpuPk: number, spk: { cpu: number[]; mem: number[] }, stopped: boolean): string {
+  const L = (k: Key) => esc(t(c.lang, k));
+  const b = c.config.basePath;
+  return `<a class="card mc" href="${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}"><h3>${appIcons(c, [r.name])}${esc(r.name)}${stopped ? ` <span class="chip q">${L("stoppedChip")}</span>` : ""} ${ico("expand")}</h3>
+    <div class="kv"><div><div class="l">${ico("cpu")} ${L("cpu")}</div><b>${pctS(r.cpu)}</b> <div class="l">${L("peak")} ${pctS(cpuPk)}</div></div>${spark(spk.cpu, "var(--cpu)", 220, 36)}</div>
+    <div class="kv"><div><div class="l">${ico("memory")} ${L("memory")}</div><b>${fmtBytes(r.mem)}</b> <div class="l">${pctS(r.pct)} ${L("ofLimit")}</div></div>${spark(spk.mem, "var(--mem)", 220, 36)}</div></a>`;
+}
+
 export function metricsPage(c: PageCtx): string {
   const L = (k: Key, v?: Record<string, string | number>) => esc(t(c.lang, k, v));
   const sortMem = c.query.get("sort") === "memory";
@@ -1212,6 +1234,7 @@ export function metricsPage(c: PageCtx): string {
   listed.sort((a, b) => (sortMem ? b.mem - a.mem : b.cpu - a.cpu));
   const series = seriesAll(c.db, from);
   const sp = (r: { instance_id: string; host: string; name: string }) => series.get(`${r.instance_id}|${r.host}|${r.name}`) ?? { cpu: [], mem: [] };
+  const runningNames = new Set(current.map((r) => `${r.instance_id}|${r.host}|${r.name}`));
   const byHost = new Map<string, LiveRow[]>();
   for (const r of listed) byHost.set(r.host, [...(byHost.get(r.host) ?? []), r]);
   const b = c.config.basePath;
@@ -1243,14 +1266,8 @@ export function metricsPage(c: PageCtx): string {
       return `<div class="hostbar">${ico("server")} <a class="link" href="${b}/metrics/host/${encodeURIComponent(h)}?h=${hours}">${esc(hi.name || hn.get(h) || h)}</a> <span class="muted">${rs.length} ${L("containers")}
         <span>${ico("cpu")} ${pctS(utilHere)}</span> ${spark(hostCpu, "var(--cpu)", 72, 18)}
         <span>${ico("memory")} ${fmtBytes(mem)}${hi.mem ? " / " + fmtBytes(hi.mem) : ""}</span> ${spark(hostMem, "var(--mem)", 72, 18)}</span></div>
-        <div class="grid3">${rs
-          .map((r) => {
-            const pk = peaks.get(`${r.instance_id}|${r.host}|${r.name}`);
-            const cpuPk = Math.max(r.cpu_pk, pk?.cpu ?? 0);
-            return `<a class="card mc" href="${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}"><h3>${appIcons(c, [r.name])}${esc(r.name)} ${ico("expand")}</h3>
-               <div class="kv"><div><div class="l">${ico("cpu")} ${L("cpu")}</div><b>${pctS(r.cpu)}</b> <span class="l">${L("peak")} ${pctS(cpuPk)}</span></div>${spark(sp(r).cpu, "var(--cpu)", 140, 36)}</div>
-               <div class="kv"><div><div class="l">${ico("memory")} ${L("memory")}</div><b>${fmtBytes(r.mem)}</b> <span class="l">${pctS(r.pct)} ${L("ofLimit")}</span></div>${spark(sp(r).mem, "var(--mem)", 140, 36)}</div></a>`;
-          })
+        <div class="grid2m">${rs
+          .map((r) => metricCard(c, r, hours, Math.max(r.cpu_pk, peaks.get(`${r.instance_id}|${r.host}|${r.name}`)?.cpu ?? 0), sp(r), !runningNames.has(`${r.instance_id}|${r.host}|${r.name}`)))
           .join("")}</div>`;
     })
     .join("");
@@ -1325,7 +1342,6 @@ export function hostPage(c: PageCtx, hostId: string): string {
   const series = seriesAll(db, from);
   const sp = (r: LiveRow) => series.get(`${r.instance_id}|${r.host}|${r.name}`) ?? { cpu: [], mem: [] };
   const sorted = [...all].sort((a, z) => z.cpu - a.cpu);
-  const hrefOf = (r: LiveRow) => `${b}/metrics/${encodeURIComponent(r.instance_id)}/${encodeURIComponent(r.host)}/${encodeURIComponent(r.name)}?h=${hours}`;
   return layout(
     c,
     "/metrics",
@@ -1333,23 +1349,21 @@ export function hostPage(c: PageCtx, hostId: string): string {
     `<a class="back" href="${b}/metrics?h=${hours}">${ico("chevronRight")} ${L("backHost")}</a>
 <div class="pagehead"><h1>${ico("server")} ${esc(hi.name || hostId)}</h1>
   <form><select name="h" onchange="this.form.submit()">${[1, 6, 24, 168].map((x) => `<option value="${x}" ${hours === x ? "selected" : ""}>${x === 168 ? "7d" : x + "h"}</option>`).join("")}</select></form></div>
-<p class="muted">${esc(hi.type || "")}${hi.ncpu ? ` · ${L("hostCores", { n: hi.ncpu })}` : ""}${j.dockerVersion ? ` · ${L("dockerVer", { v: esc(j.dockerVersion) })}` : ""}${hi.agentVersion ? ` · agent ${esc(verLabel(hi.agentVersion))}` : ""}</p>
-<div class="sum">
+<p class="muted">${esc(hi.type || "")}${hi.ncpu ? ` · ${L("hostCores", { n: hi.ncpu })}` : ""}${j.dockerVersion ? ` · ${L("dockerVer", { v: esc(j.dockerVersion) })}` : ""}${hi.agentVersion ? ` · agent ${esc(verLabel(hi.agentVersion))}` : ""}${dTot ? ` · ${L("diskUsed")} ${L("ofTotal", { used: fmtBytes(dUsed), total: fmtBytes(dTot) })}` : ""}</p>
+<div class="sum3">
   <div class="card"><div class="k">${ico("cpu")} ${L("cpuNow")}</div><div class="v">${pctS(util)}</div></div>
   <div class="card"><div class="k">${ico("memory")} ${L("memory")}</div><div class="v">${hi.mem ? L("ofTotal", { used: fmtBytes(memSum), total: fmtBytes(hi.mem) }) : fmtBytes(memSum)}</div></div>
-  <div class="card"><div class="k">${ico("boxes")} ${L("containers")}</div><div class="v">${running.length}<div class="l">/ ${all.length}</div></div></div>
-  <div class="card"><div class="k">${L("diskUsed")}</div><div class="v">${dTot ? L("ofTotal", { used: fmtBytes(dUsed), total: fmtBytes(dTot) }) : "—"}</div></div>
+  <div class="card"><div class="k">${ico("boxes")} ${L("containers")}</div><div class="v">${running.length}<span class="l"> / ${all.length}</span></div></div>
 </div>
-<h2>${L("hostCharts")}</h2>
-<div class="legend"><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>
-<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu / ncpu, p: x.cpuPk / ncpu })), "var(--cpu)", 720, 160, (n) => `${Math.round(n)}%`, tz)}</div>
-<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 160, fmtBytes, tz)}</div>
-<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 130, (n) => fmtBytes(n) + "/s", tz)}</div>
-<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 130, (n) => fmtBytes(n) + "/s", tz)}</div>
+<p class="muted">${L("hostTotalsHint")}</p>
+<div class="grid2m">
+  <div class="card"><div class="legend"><span>${L("cpu")} %</span><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.cpu / ncpu, p: x.cpuPk / ncpu })), "var(--cpu)", 520, 150, (n) => `${Math.round(n)}%`, tz)}</div>
+  <div class="card"><div class="legend"><span>${L("memory")}</span><span><b style="background:var(--mem)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 520, 150, fmtBytes, tz)}</div>
+  <div class="card"><div class="legend"><span>${L("network")} B/s</span><span><b style="background:var(--cpu)"></b>rx</span><span><b style="background:#d97706"></b>tx</span></div>${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 520, 150, (n) => fmtBytes(n) + "/s", tz)}</div>
+  <div class="card"><div class="legend"><span>${L("disk")} B/s</span><span><b style="background:var(--mem)"></b>read</span><span><b style="background:#d97706"></b>write</span></div>${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 520, 150, (n) => fmtBytes(n) + "/s", tz)}</div>
+</div>
 <h2>${L("containersOnHost")} <span class="muted">${all.length}</span></h2>
-<table><tr><th>${L("container")}</th><th>${L("stateCol")}</th><th>${L("cpu")}</th><th></th><th>${L("memory")}</th><th></th></tr>
-${sorted.map((r) => `<tr><td><a class="link" href="${hrefOf(r)}">${appIcons(c, [r.name])}${esc(r.name)}</a></td><td><span class="chip ${r.state === "running" ? "ok" : "q"}">${esc(r.state)}</span></td><td class="mono">${pctS(r.cpu)}</td><td>${spark(sp(r).cpu, "var(--cpu)", 90, 22)}</td><td class="mono">${fmtBytes(r.mem)}</td><td>${spark(sp(r).mem, "var(--mem)", 90, 22)}</td></tr>`).join("")}
-</table>`,
+<div class="grid2m">${sorted.map((r) => metricCard(c, r, hours, r.cpu_pk, sp(r), r.state !== "running")).join("")}</div>`,
   );
 }
 
@@ -1367,6 +1381,15 @@ export function metricDetail(c: PageCtx, instance: string, host: string, name: s
   const b = c.config.basePath;
   const tz = c.config.timezone;
   const hi = hostInfo(c.db, instance, host);
+  const alertRows = c.db.prepare("SELECT id, ts, title FROM alerts WHERE instance_id=? AND host=? AND container_name=? AND ts>=? ORDER BY ts").all(instance, host, name, from) as { id: number; ts: number; title: string }[];
+  const marks = alertRows.map((a) => a.ts);
+  const live = c.query.get("live") === "1";
+  if (live) c.refreshSec = 10;
+  const here = `${b}/metrics/${encodeURIComponent(instance)}/${encodeURIComponent(host)}/${encodeURIComponent(name)}`;
+  const span = Math.max(1, c.now - from);
+  const evStrip = `<div class="card"><div class="kv"><b>${L("events")}</b><span class="muted">${L("eventsHint")}</span>${alertRows.length ? `<span class="chip err">${L("metricAlert")} ${alertRows.length}</span>` : ""}</div>
+<div class="evstrip">${alertRows.map((a) => `<a class="ev" title="${esc(a.title ?? "")}" href="${b}/alerts/${a.id}" style="left:${(((a.ts - from) / span) * 100).toFixed(2)}%">&#9650;</a>`).join("")}</div></div>`;
+  const firedLine = alertRows.length ? `<div class="alertline">${esc(t(c.lang, "alertFired", { when: fmtTime(alertRows[alertRows.length - 1]!.ts, c, true) }))}</div>` : "";
   return layout(
     c,
     "/metrics",
@@ -1374,21 +1397,23 @@ export function metricDetail(c: PageCtx, instance: string, host: string, name: s
     `<a class="back" href="${b}/metrics?h=${hours}">${ico("chevronRight")} ${L("backMetrics")}</a>
 <div class="pagehead"><h1>${ico("chart")} ${esc(name)}</h1>
   ${actionBar(c, `${b}/metrics/${encodeURIComponent(instance)}/${encodeURIComponent(host)}/${encodeURIComponent(name)}?h=${hours}`, { ask: true })}
-  <form><select name="h" onchange="this.form.submit()"><option ${hours === 1 ? "selected" : ""} value="1">1h</option><option ${hours === 6 ? "selected" : ""} value="6">6h</option><option ${hours === 24 ? "selected" : ""} value="24">24h</option><option ${hours === 168 ? "selected" : ""} value="168">7d</option></select></form>
+  <a class="pill" href="${here}?h=${hours}${live ? "" : "&live=1"}">${ico("clock")} ${L(live ? "liveOn" : "goLive")}</a><form><select name="h" onchange="this.form.submit()"><option ${hours === 1 ? "selected" : ""} value="1">1h</option><option ${hours === 6 ? "selected" : ""} value="6">6h</option><option ${hours === 24 ? "selected" : ""} value="24">24h</option><option ${hours === 168 ? "selected" : ""} value="168">7d</option></select></form>
 </div>
 ${askBox(c, `${b}/metrics/${encodeURIComponent(instance)}/${encodeURIComponent(host)}/${encodeURIComponent(name)}?h=${hours}`, extra.ask, extra.notice)}
 <p class="muted">${appIcons(c, [name])}<a class="link" href="${b}/metrics/host/${encodeURIComponent(host)}?h=${hours}">${esc(hi.name || hostNames(c.db).get(host) || host)}</a></p>
+${firedLine}
 <div class="sum">
   <div class="card"><div class="k">${ico("cpu")} ${L("cpuNow")}</div><div class="v">${pctS(last?.cpu)}</div></div>
   <div class="card"><div class="k">${L("cpuPeak")}</div><div class="v">${pctS(cpuPk)}</div></div>
   <div class="card"><div class="k">${ico("memory")} ${L("memory")}</div><div class="v">${fmtBytes(last?.mem)}<div class="l">${pctS(last?.pct)} ${L("ofLimit")}</div></div></div>
   <div class="card"><div class="k">${L("memPeak")}</div><div class="v">${fmtBytes(memPk)}</div></div>
 </div>
+${evStrip}
 <div class="legend"><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>
-<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu, p: x.cpuPk })), "var(--cpu)", 720, 180, (n) => `${Math.round(n)}%`, tz)}</div>
-<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 180, fmtBytes, tz)}</div>
-<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 140, (n) => fmtBytes(n) + "/s", tz)}</div>
-<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 140, (n) => fmtBytes(n) + "/s", tz)}</div>
+<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu, p: x.cpuPk })), "var(--cpu)", 720, 180, (n) => `${Math.round(n)}%`, tz, marks)}</div>
+<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 180, fmtBytes, tz, marks)}</div>
+<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks)}</div>
+<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks)}</div>
 <h2>${L("events")}</h2>${ev.map((e) => `<div class="row"><div class="t">${fmtTime(e.ts, c, true)}</div><div class="b"><span class="chip ${e.level === "error" ? "err" : "q"}">${esc(e.name)}</span></div></div>`).join("") || `<p class="muted">—</p>`}`,
   );
 }
