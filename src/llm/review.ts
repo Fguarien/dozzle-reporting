@@ -23,8 +23,10 @@ export async function chat(llm: Llm, system: string, user: string, json = false)
     signal: AbortSignal.timeout(Number(process.env["LLM_TIMEOUT_MS"] ?? 300_000)),
   });
   if (!r.ok) throw new Error(`LLM ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = (await r.json()) as { choices: { message: { content: string } }[] };
-  return j.choices[0]?.message.content ?? "";
+  const j = (await r.json()) as { choices: { message: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null } }[] };
+  const m = j.choices[0]?.message;
+  // Reasoning models (mistral-large through LiteLLM) can put a short answer in reasoning_content and leave content "".
+  return m?.content?.trim() ? m.content : (m?.reasoning_content ?? m?.reasoning ?? m?.content ?? "");
 }
 
 const LANG_NAME: Record<string, string> = { fr: "French", en: "English", de: "German", nl: "Dutch", es: "Spanish" };
@@ -52,6 +54,28 @@ export async function askAbout(llm: Llm, topic: string, evidence: string, questi
     `Topic:\n${topic}\n\nEvidence:\n${evidence.slice(0, 12_000)}\n\nQuestion: ${question.trim() || "What happened, why, and what should I do?"}`,
     false,
   );
+}
+
+/** askAbout with a visible outcome: an empty answer or an error is a notice, and every call is logged. */
+export async function askResult(
+  llm: Llm,
+  topic: string,
+  evidence: string,
+  question: string,
+  log: (line: string) => void,
+): Promise<{ ask?: string; notice?: string }> {
+  const t0 = Date.now();
+  try {
+    const out = (await askAbout(llm, topic, evidence, question)).trim();
+    log(`ask: model=${llm.summaryModel} ms=${Date.now() - t0} chars=${out.length}`);
+    if (!out) {
+      return { notice: llm.language === "fr" ? "Le modèle n'a rien rendu. Réessayez ou précisez la question." : "The model returned nothing. Try again or make the question more specific." };
+    }
+    return { ask: out };
+  } catch (e) {
+    log(`ask: model=${llm.summaryModel} ms=${Date.now() - t0} error=${(e as Error).message.slice(0, 120)}`);
+    return { notice: (e as Error).message.slice(0, 240) };
+  }
 }
 
 interface RawFinding {

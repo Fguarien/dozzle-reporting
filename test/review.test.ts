@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/store/db.ts";
-import { reviewLogs, reviewHealth } from "../src/llm/review.ts";
+import { reviewLogs, reviewHealth, askResult } from "../src/llm/review.ts";
 import type { Config } from "../src/config.ts";
 import type { DozzleClient } from "../src/dozzle/client.ts";
 
@@ -75,3 +75,38 @@ describe("reviewLogs fallback (3530)", () => {
     vi.unstubAllEnvs();
   });
 });
+
+describe("ask: a model that renders nothing must not look like a click that did nothing", () => {
+  const llm = cfg.llm!;
+  const reply = (message: Record<string, unknown>) =>
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ choices: [{ message }] }), { status: 200 }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("empty content falls back to reasoning_content", async () => {
+    reply({ content: "", reasoning_content: "Le conteneur a ete tue par OOM." });
+    const r = await askResult(llm, "t", "e", "", () => {});
+    expect(r.ask).toContain("OOM");
+    expect(r.notice).toBeUndefined();
+  });
+
+  it("empty everywhere gives an explicit notice, never nothing", async () => {
+    reply({ content: "" });
+    const r = await askResult({ ...llm, language: "fr" }, "t", "e", "", () => {});
+    expect(r.ask).toBeUndefined();
+    expect(r.notice).toContain("rien rendu");
+  });
+
+  it("logs model, duration and size", async () => {
+    reply({ content: "ok reponse" });
+    const lines: string[] = [];
+    await askResult(llm, "t", "e", "", (l) => lines.push(l));
+    expect(lines[0]).toMatch(/^ask: model=small-local ms=\d+ chars=10$/);
+  });
+
+  it("an LLM error becomes a notice", async () => {
+    vi.stubGlobal("fetch", async () => new Response("boom", { status: 500 }));
+    const r = await askResult(llm, "t", "e", "", () => {});
+    expect(r.notice).toContain("LLM 500");
+  });
+});
+

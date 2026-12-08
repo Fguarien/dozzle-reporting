@@ -14,7 +14,7 @@ import * as ui from "./web/ui.ts";
 import type { PageCtx } from "./web/ui.ts";
 import { pickLang } from "./web/i18n.ts";
 import { accessLine, clientIp, configFromEnv, OidcGate, parseCidrs } from "./auth/oidc-gate.ts";
-import { reviewLogs, summarizeAlert, askAbout } from "./llm/review.ts";
+import { reviewLogs, summarizeAlert, askAbout, askResult } from "./llm/review.ts";
 import { fetchLogs, tailContainer } from "./web/logfetch.ts";
 import { insertLines, queryLogs } from "./store/logindex.ts";
 import { startLogIngest } from "./logs/ingest.ts";
@@ -309,11 +309,7 @@ async function main(): Promise<void> {
           const question = form.get("q") ?? "";
           const runAsk = async (topic: string, evidence: string): Promise<{ ask?: string; notice?: string }> => {
             if (!cfg.llm) return { notice: pc.lang === "fr" ? "Demander exige LLM_BASE_URL." : "Ask needs LLM_BASE_URL." };
-            try {
-              return { ask: await askAbout(cfg.llm, topic, evidence, question) };
-            } catch (e) {
-              return { notice: (e as Error).message.slice(0, 240) };
-            }
+            return askResult(cfg.llm, topic, evidence, question, log);
           };
           const aid = sub.match(/^\/alerts\/(\d+)$/);
           if (aid) {
@@ -369,6 +365,7 @@ async function main(): Promise<void> {
                   `Sample:\n${a.sample ?? ""}\n\nSummary:\n${a.summary ?? ""}\n\nLogs (2h):\n${logs || "(none)"}\n\nEvents:\n${ev || "(none)"}`,
                   "What is the root cause, and what should change? If the evidence is not enough, say the root cause is still unclear and name the missing piece.",
                 );
+                if (!text.trim()) throw new Error(pc.lang === "fr" ? "Le modèle n'a rien rendu." : "The model returned nothing.");
                 kvSet(db, key, JSON.stringify({ text, at: Date.now(), checked: ["logs", "events"] }));
               } catch (e) {
                 kvSet(db, key, JSON.stringify({ error: (e as Error).message.slice(0, 240), at: Date.now(), checked: ["logs", "events"] }));
