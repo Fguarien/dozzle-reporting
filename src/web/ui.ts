@@ -43,10 +43,16 @@ const asset = (name: string) => readFileSync(fileURLToPath(new URL(`./assets/${n
 const CHARTS_JS = asset("charts.js");
 const CHARTS_CSS = asset("charts.css");
 
-type Tip = { h: string; v?: string; l?: string[]; e?: { s: string; t?: string; k?: number }[] };
-const tipAttr = (x: Tip, cx?: number) => ` data-tt="${esc(JSON.stringify(x))}"${cx === undefined ? "" : ` data-x="${cx.toFixed(1)}"`}`;
+type Tip = { h: string; v?: string; l?: string[]; s?: { n: string; v: string; c: string }[]; y?: number; e?: { s: string; t?: string; k?: number }[] };
+const tipAttr = (x: Tip, cx?: number) => ` data-tt="${esc(JSON.stringify(x))}"${cx === undefined ? "" : ` data-x="${cx.toFixed(1)}"`}${x.y === undefined ? "" : ` data-y="${x.y.toFixed(1)}"`}`;
+
+/** « Dec 7, 10:12 PM » / « 7 déc., 22:12 »: full date and clock for a chart tooltip. */
+function stamp(ms: number, c: PageCtx): string {
+  return new Date(ms).toLocaleString(c.lang === "fr" ? "fr-BE" : "en-US", { timeZone: c.config.timezone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: c.lang !== "fr" });
+}
 
 const CSS = `
+.lgd{font-size:12px;font-weight:400;margin-left:8px}.lgd b{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px 0 6px;vertical-align:0}
 .fixblock{border-left:3px solid var(--accent-fg);padding:2px 0 2px 14px;margin:14px 0}.fixblock p{margin:4px 0;color:var(--muted);font-size:14.5px}
 .fg{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:0 0 12px;overflow:hidden}.fgh{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px 12px;font-size:13px}
 .fgn{padding:7px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12.5px}
@@ -440,7 +446,7 @@ export function spark(values: number[], color: string, w = 120, h = 28, tip?: Sp
         .map((v, i) => {
           const cx = (i / (values.length - 1)) * w;
           const ts = tip.from + (i / (values.length - 1)) * (tip.to - tip.from);
-          return `<rect class="hit" x="${Math.max(0, cx - sw / 2).toFixed(1)}" y="0" width="${sw.toFixed(1)}" height="${h}"${tipAttr({ h: fmtTime(ts, tip.c, tip.to - tip.from > 86_400_000), v: `${tip.name ? tip.name + ": " : ""}${tip.fmt(v)}` }, cx)}/>`;
+          return `<rect class="hit" x="${Math.max(0, cx - sw / 2).toFixed(1)}" y="0" width="${sw.toFixed(1)}" height="${h}"${tipAttr({ h: stamp(ts, tip.c), s: [{ n: tip.name ?? "", v: tip.fmt(v), c: color }] }, cx)}/>`;
         })
         .join("")
     : "";
@@ -700,16 +706,18 @@ function lvClass(level: string): string {
 
 /** One transparent slice per point: time, value(s), and the alerts that fired inside the slice. */
 function chartHits(
-  series: { t: number; a: number; p?: number }[],
+  series: { t: number; a: number; p?: number; lim?: number }[],
   x: (i: number) => number,
+  y: (v: number) => number,
+  color: string,
   padT: number,
   ih: number,
   iw: number,
   yFmt: (n: number) => string,
-  tip: { c: PageCtx; aName: string; pName?: string; alerts?: { ts: number; title: string; host: string }[] },
+  tip: { c: PageCtx; aName: string; pName?: string; limName?: string; alerts?: { ts: number; title: string; host: string }[] },
 ): string {
   const sw = iw / (series.length - 1);
-  const out = [`<line class="tt-line" x1="0" x2="0" y1="${padT}" y2="${padT + ih}"/>`];
+  const out = [`<line class="tt-line" x1="0" x2="0" y1="${padT}" y2="${padT + ih}"/><line class="tt-pt" x1="0" x2="0" y1="0" y2="0" stroke="${color}"/>`];
   series.forEach((pt, i) => {
     const lo = i === 0 ? pt.t : (series[i - 1]!.t + pt.t) / 2;
     const hi = i === series.length - 1 ? pt.t + 1 : (pt.t + series[i + 1]!.t) / 2;
@@ -717,23 +725,25 @@ function chartHits(
       .filter((a) => a.ts >= lo && a.ts < hi)
       .slice(0, 8)
       .map((a) => ({ s: t(tip.c.lang, "tipAlert", { title: a.title }), t: `${fmtTime(a.ts, tip.c)}${a.host ? ` · ${a.host}` : ""}`, k: 0 }));
-    const l = pt.p != null && tip.pName ? [`${tip.pName}: ${yFmt(pt.p)}`] : [];
+    const rows = [{ n: tip.aName, v: yFmt(pt.a), c: color }];
+    if (pt.p != null && tip.pName) rows.push({ n: tip.pName, v: yFmt(pt.p), c: "#d97706" });
+    if (pt.lim != null && tip.limName) rows.push({ n: tip.limName, v: yFmt(pt.lim), c: "var(--muted)" });
     const x0 = Math.max(x(i) - sw / 2, x(0));
     const x1 = Math.min(x(i) + sw / 2, x(series.length - 1) + 1);
-    out.push(`<rect class="hit" x="${x0.toFixed(1)}" y="${padT}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${ih}"${tipAttr({ h: fmtTime(pt.t, tip.c, true), v: `${tip.aName}: ${yFmt(pt.a)}`, l, e }, x(i))}/>`);
+    out.push(`<rect class="hit" x="${x0.toFixed(1)}" y="${padT}" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${ih}"${tipAttr({ h: stamp(pt.t, tip.c), s: rows, y: y(pt.a), e }, x(i))}/>`);
   });
   return out.join("");
 }
 
 function chart(
-  series: { t: number; a: number; p?: number }[],
+  series: { t: number; a: number; p?: number; lim?: number }[],
   color: string,
   w = 720,
   h = 160,
   yFmt: (n: number) => string = (n) => String(Math.round(n)),
   tz = "Europe/Brussels",
   marks: number[] = [],
-  tip?: { c: PageCtx; aName: string; pName?: string; alerts?: { ts: number; title: string; host: string }[] },
+  tip?: { c: PageCtx; aName: string; pName?: string; limName?: string; alerts?: { ts: number; title: string; host: string }[] },
 ): string {
   if (series.length < 2) return `<svg class="chart" width="${w}" height="${h}"></svg>`;
   const padL = 48, padR = 8, padT = 8, padB = 22;
@@ -768,7 +778,7 @@ function chart(
         return `<line x1="${x(k).toFixed(1)}" x2="${x(k).toFixed(1)}" y1="${padT}" y2="${padT + ih}" stroke="#dc2626" stroke-width="1.2"/>`;
       })
       .join("")}
-    ${tip ? chartHits(series, x, padT, ih, iw, yFmt, tip) : ""}
+    ${tip ? chartHits(series, x, y, color, padT, ih, iw, yFmt, tip) : ""}
     ${labs.join("")}
   </svg>`;
 }
@@ -1506,8 +1516,9 @@ export function hostPage(c: PageCtx, hostId: string): string {
 </div>
 <p class="muted">${L("hostTotalsHint")}</p>
 <div class="grid2m">
+  <p class="muted">${L("cpuNote")}</p>
   <div class="card"><div class="legend"><span>${L("cpu")} %</span><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.cpu / ncpu, p: x.cpuPk / ncpu })), "var(--cpu)", 520, 150, (n) => `${Math.round(n)}%`, tz, [], { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: hostAlerts })}</div>
-  <div class="card"><div class="legend"><span>${L("memory")}</span><span><b style="background:var(--mem)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 520, 150, fmtBytes, tz, [], { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: hostAlerts })}</div>
+  <div class="card"><div class="legend"><span>${L("memory")}</span><span><b style="background:var(--mem)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk, lim: hi.mem || undefined })), "var(--mem)", 520, 150, fmtBytes, tz, [], { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), limName: "limit", alerts: hostAlerts })}</div>
   <div class="card"><div class="legend"><span>${L("network")} B/s</span><span><b style="background:var(--cpu)"></b>rx</span><span><b style="background:#d97706"></b>tx</span></div>${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 520, 150, (n) => fmtBytes(n) + "/s", tz, [], { c, aName: "rx", pName: "tx", alerts: hostAlerts })}</div>
   <div class="card"><div class="legend"><span>${L("disk")} B/s</span><span><b style="background:var(--mem)"></b>read</span><span><b style="background:#d97706"></b>write</span></div>${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 520, 150, (n) => fmtBytes(n) + "/s", tz, [], { c, aName: "read", pName: "write", alerts: hostAlerts })}</div>
 </div>
@@ -1559,10 +1570,10 @@ ${firedLine}
 </div>
 ${evStrip}
 <div class="legend"><span><b style="background:var(--cpu)"></b>${L("avg")}</span><span><b style="background:#d97706"></b>${L("peak")}</span></div>
-<h2>${L("cpu")} %</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu, p: x.cpuPk })), "var(--cpu)", 720, 180, (n) => `${Math.round(n)}%`, tz, marks, { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
-<h2>${L("memory")}</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk })), "var(--mem)", 720, 180, fmtBytes, tz, marks, { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
-<h2>${L("network")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks, { c, aName: "rx", pName: "tx", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
-<h2>${L("disk")} B/s</h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks, { c, aName: "read", pName: "write", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("cpu")} % <span class="muted lgd"><b style="background:var(--cpu)"></b>${L("avg")} <b style="background:#d97706"></b>${L("peak")}</span></h2><p class="muted">${L("cpuNote")}</p><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.cpu, p: x.cpuPk })), "var(--cpu)", 720, 180, (n) => `${Math.round(n)}%`, tz, marks, { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("memory")} <span class="muted lgd"><b style="background:var(--mem)"></b>${L("avg")} <b style="background:#d97706"></b>${L("peak")}</span></h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.mem, p: x.memPk, lim: x.pct > 0 ? (x.mem / x.pct) * 100 : undefined })), "var(--mem)", 720, 180, fmtBytes, tz, marks, { c, aName: t(c.lang,"avg"), pName: t(c.lang,"peak"), limName: "limit", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("network")} B/s <span class="muted lgd"><b style="background:var(--cpu)"></b>rx <b style="background:#d97706"></b>tx</span></h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.rx, p: x.tx })), "var(--cpu)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks, { c, aName: "rx", pName: "tx", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
+<h2>${L("disk")} B/s <span class="muted lgd"><b style="background:var(--mem)"></b>read <b style="background:#d97706"></b>write</span></h2><div class="card">${chart(s.map((x) => ({ t: x.t, a: x.dr, p: x.dw })), "var(--mem)", 720, 140, (n) => fmtBytes(n) + "/s", tz, marks, { c, aName: "read", pName: "write", alerts: alertRows.map((x) => ({ ts: x.ts, title: x.title ?? "", host })) })}</div>
 <h2>${L("events")}</h2>${ev.map((e) => `<div class="row"><div class="t">${fmtTime(e.ts, c, true)}</div><div class="b"><span class="chip ${e.level === "error" ? "err" : "q"}">${esc(e.name)}</span></div></div>`).join("") || `<p class="muted">—</p>`}`,
   );
 }

@@ -25,6 +25,20 @@
       v.appendChild(b);
       tip.appendChild(v);
     }
+    (d.s || []).forEach(function (r) {
+      var row = div("tt-r");
+      var dot = document.createElement("span");
+      dot.className = "tt-dot";
+      dot.style.background = r.c;
+      row.appendChild(dot);
+      if (r.n) row.appendChild(div("tt-n", r.n));
+      var val = div("tt-val");
+      var b2 = document.createElement("b");
+      b2.textContent = r.v;
+      val.appendChild(b2);
+      row.appendChild(val);
+      tip.appendChild(row);
+    });
     (d.l || []).forEach(function (s) { tip.appendChild(div("tt-l", s)); });
     (d.e || []).forEach(function (e) {
       var row = div("tt-e");
@@ -41,6 +55,15 @@
   function line(el, on) {
     var svg = el.closest("svg");
     var ln = svg && svg.querySelector(".tt-line");
+    var pt = svg && svg.querySelector(".tt-pt");
+    if (pt) {
+      var y = el.getAttribute("data-y");
+      if (on && y !== null) {
+        var px = el.getAttribute("data-x");
+        pt.setAttribute("x1", px); pt.setAttribute("x2", px); pt.setAttribute("y1", y); pt.setAttribute("y2", y);
+        pt.classList.add("on");
+      } else pt.classList.remove("on");
+    }
     if (!ln) return;
     if (on) {
       var x = el.getAttribute("data-x");

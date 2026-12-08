@@ -452,16 +452,23 @@ describe("rich chart tooltips (ticket 4307)", () => {
     db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 2 * 3_600_000, now - 2 * 3_600_000, "main", "rule", "metric", "error", "fp", "cpu high", "sent", "litellm-db", "h1");
     const html = metricDetail(page(db), "main", "h1", "litellm-db");
     const all = tips(html);
-    expect(all.some((x) => x.v === "avg: 40%" && x.l?.[0] === "peak: 90%")).toBe(true);
-    expect(all.some((x) => x.v?.startsWith("rx:") && x.l?.[0]?.startsWith("tx:"))).toBe(true);
-    expect(all.some((x) => x.v?.startsWith("read:") && x.l?.[0]?.startsWith("write:"))).toBe(true);
+    const rowsOf = (x: { s?: { n: string; v: string; c: string }[] }) => (x.s ?? []).map((r) => `${r.n}=${r.v}`);
+    expect(all.some((x) => rowsOf(x).join() === "avg=40%,peak=90%")).toBe(true);
+    expect(all.some((x) => rowsOf(x)[0]?.startsWith("avg=") && rowsOf(x).some((r) => r.startsWith("limit=")))).toBe(true); // memory + limit
+    expect(all.some((x) => rowsOf(x)[0]?.startsWith("rx=") && rowsOf(x)[1]?.startsWith("tx="))).toBe(true);
+    expect(all.some((x) => rowsOf(x)[0]?.startsWith("read=") && rowsOf(x)[1]?.startsWith("write="))).toBe(true);
+    expect(all.find((x) => x.s?.length)?.s?.every((r) => r.c.length > 0)).toBe(true); // one coloured dot per series
+    expect(all.find((x) => x.s?.length)?.h).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} (AM|PM)$/); // « Dec 7, 10:12 PM »
+    expect(html).toContain('class="tt-pt"'); // point on the curve
+    expect(html).toContain("A container with a CPU limit reports against that limit");
+    expect(html).toContain("lgd"); // coloured legend next to each title
     expect(all.filter((x) => x.e?.some((e) => e.s === "Alert sent: cpu high" && e.t?.endsWith(" · h1"))).length).toBeGreaterThanOrEqual(4);
     expect((html.match(/class="tt-line"/g) ?? []).length).toBeGreaterThanOrEqual(4);
   });
 
   it("sparklines carry a time + value tooltip only when asked", () => {
     const withTip = spark([1, 2, 3], "red", 60, 20, { c: page(), from: now - 3_600_000, to: now, fmt: (n) => `${n}%`, name: "CPU" });
-    expect(tips(withTip).map((x) => x.v)).toEqual(["CPU: 1%", "CPU: 2%", "CPU: 3%"]);
+    expect(tips(withTip).map((x) => x.s?.map((r) => `${r.n}=${r.v}`).join())).toEqual(["CPU=1%", "CPU=2%", "CPU=3%"]);
     expect(spark([1, 2, 3], "red", 60, 20)).not.toContain("data-tt");
   });
 
@@ -474,7 +481,9 @@ describe("rich chart tooltips (ticket 4307)", () => {
     db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 2 * 3_600_000, now - 2 * 3_600_000, "main", "rule", "metric", "error", "fp", "host alert", "sent", "authentik-server", "h1");
     const html = hostPage(page(db), "h1");
     expect(tips(html).some((x) => x.e?.some((e) => e.s === "Alert sent: host alert"))).toBe(true);
-    expect(tips(html).some((x) => x.v?.startsWith("CPU:"))).toBe(true);
+    expect(tips(html).some((x) => x.s?.[0]?.n === "CPU")).toBe(true);
+    expect(html).toContain("A container with a CPU limit reports against that limit");
+    expect(tips({ ...page(db), lang: "fr" } && hostPage({ ...page(db), lang: "fr" }, "h1")).find((x) => x.s?.length)?.h).toMatch(/\d{1,2} \p{L}+\.?, \d{2}:\d{2}/u);
   });
 
   it("layout ships the tooltip script and style once, no external dependency", () => {

@@ -13,3 +13,5 @@
 svg .hit{fill:transparent}svg .hit:hover{fill:var(--fg);fill-opacity:.05}
 [data-tt]{cursor:default}
 .hist i[data-tt]:hover,.vol i[data-tt]:hover{outline:1px solid var(--muted);outline-offset:0}
+.tt-r{display:flex;align-items:center;gap:8px;margin-top:5px;min-width:190px}.tt-r .tt-dot{margin-top:0}.tt-n{flex:1}.tt-val b{font-weight:650;font-variant-numeric:tabular-nums}
+.tt-pt{stroke-width:7;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none;visibility:hidden}.tt-pt.on{visibility:visible}
