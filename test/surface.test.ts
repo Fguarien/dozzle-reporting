@@ -1,8 +1,11 @@
 import { createServer } from "node:net";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../src/store/db.ts";
 import { DICT } from "../src/web/i18n.ts";
-import { alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
+import { loadLogos, logoFile, logoKey, overview, alertDetail, alertsPage, findings, hostRole, instancesPage, integrationsPage, layout, logsPage, metricsPage, parseAccess, parseLogsql, verLabel, type PageCtx } from "../src/web/ui.ts";
 import type { Config } from "../src/config.ts";
 import { kvSet } from "../src/store/db.ts";
 import { createToken, findToken, revokeToken } from "../src/mcp/tokens.ts";
@@ -257,5 +260,50 @@ describe("smtp", () => {
     srv.close();
     expect(got.some((line) => line === "MAIL FROM:<a@example.com>")).toBe(true);
     expect(got.some((line) => line === "RCPT TO:<b@example.com>")).toBe(true);
+  });
+});
+
+describe("overview chart and app logos", () => {
+  const dir = mkdtempSync(join(tmpdir(), "assets-"));
+  mkdirSync(join(dir, "stack-logos"));
+  mkdirSync(join(dir, "app-tiles"));
+  for (const f of ["stack-logos/authentik.png", "stack-logos/litellm.png", "app-tiles/redis.png"]) writeFileSync(join(dir, f), "x");
+
+  it("maps a container to a stack logo by name, dash prefix, then image", () => {
+    expect(loadLogos(dir)).toBe(3);
+    const db = openDb(":memory:");
+    db.prepare("INSERT INTO containers(instance_id,id,host,name,image,first_seen,last_seen) VALUES('main','1','h','sidecar-x','ghcr.io/o/redis:8@sha256:ab',1,1)").run();
+    expect(logoKey(db, "authentik-server")).toBe("authentik");
+    expect(logoKey(db, "litellm")).toBe("litellm");
+    expect(logoKey(db, "litellm-redis-1")).toBe("litellm");
+    expect(logoKey(db, "sidecar-x")).toBe("redis");
+    expect(logoKey(db, "unknown-thing")).toBeUndefined();
+    expect(logoFile("authentik")).toBe(join(dir, "stack-logos", "authentik.png"));
+    expect(logoFile("../etc/passwd")).toBeUndefined();
+  });
+
+  it("draws error bars and one pin per kind, with initials when no logo", () => {
+    loadLogos(dir);
+    const db = openDb(":memory:");
+    const p = page(db);
+    const q = Math.floor((now - 3_600_000) / 900_000) * 900_000;
+    db.prepare("INSERT INTO log_volume(bucket,container_name,level,n) VALUES(?,?,?,?)").run(q, "authentik-server", "error", 7);
+    db.prepare("INSERT INTO log_volume(bucket,container_name,level,n) VALUES(?,?,?,?)").run(q, "authentik-server", "info", 900);
+    db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,container_name,host,fingerprint,title,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 1_800_000, now - 1_800_000, "main", "r", "log", "error", "mystery-app", "h", "fp", "boom", "sent");
+    db.prepare("INSERT INTO events(ts,instance_id,container_name,name,level) VALUES(?,?,?,?,?)").run(now - 1_000_000, "main", "mystery-app", "die", "error");
+    db.prepare("INSERT INTO changes(ts,instance_id,container_name,kind) VALUES(?,?,?,?)").run(now - 900_000, "main", "mystery-app", "image");
+    db.prepare("INSERT INTO findings(created,updated,last_seen,instance_id,fingerprint,severity,status,containers,headline) VALUES(?,?,?,?,?,?,?,?,?)").run(now - 7_200_000, now, now - 600_000, "main", "k", "high", "open", '["authentik-server"]', "Disk filling");
+    const html = overview(p);
+    expect(html).toContain('class="daychart"');
+    expect(html).toContain("Last seen");
+    expect(html).toContain("7 error lines");
+    expect(html).not.toContain("900 error lines");
+    expect(html.match(/class="pin"/g)?.length).toBe(3);
+    expect(html).toContain('class="app ini"');
+    expect(html).toContain("/reporting/logo/");
+    const wk = overview({ ...p, query: new URLSearchParams("w=7d") });
+    expect(wk).toContain('class="on" href="/reporting/?w=7d"');
+    const none = overview(page());
+    expect(none).toContain('class="daychart"');
   });
 });

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { kvGet, type Db } from "../store/db.ts";
 import type { Config } from "../config.ts";
 import { t, type Lang, type Key } from "./i18n.ts";
@@ -202,6 +202,20 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .actions a,.actions button{border:1px solid var(--line);border-radius:999px;padding:6px 12px;text-decoration:none;font-size:13px;background:var(--bg);color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .actions button.ask{background:#0d9488;border-color:#0d9488;color:#fff}
 .actions button.on{border-color:#0d9488;box-shadow:inset 0 0 0 1px #0d9488}
+.apps{display:inline-flex;vertical-align:middle;margin-right:8px}
+.apps .app+.app{margin-left:-6px}
+.app{width:20px;height:20px;border-radius:5px;object-fit:contain;background:var(--soft);box-shadow:0 0 0 1.5px var(--bg);flex:none}
+.app.ini{display:inline-grid;place-items:center;font-size:9px;font-weight:600;color:var(--muted);border:1px solid var(--line)}
+.daychart{border:1px solid var(--line);border-radius:12px;padding:12px 14px 8px;margin:0 0 8px;background:var(--panel)}
+.daychart .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.daychart .head b{font-size:13.5px}.daychart .tot{font-size:22px;font-weight:600;letter-spacing:-.02em;margin-right:6px}
+.daychart svg{width:100%;height:auto;display:block;overflow:visible}
+.daychart .bar{fill:var(--err);opacity:.8}.daychart .bar:hover{opacity:1}
+.daychart .axis{fill:var(--muted);font-size:10px}.daychart .grid{stroke:var(--line);stroke-width:1}
+.daychart .pin{stroke:var(--bg);stroke-width:1.5}.daychart a:hover .pin{stroke:var(--fg)}
+.daychart .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 4px}
+.daychart .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.daychart .win a{margin-left:10px;font-size:12.5px;color:var(--muted);text-decoration:none}.daychart .win a.on{color:var(--fg);font-weight:600}
 .askbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}
 .askbox textarea{width:100%;min-height:72px;margin:8px 0}
 .notice{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--chip)}
@@ -229,6 +243,60 @@ function parseNames(raw: unknown): string[] {
   } catch {
     return [];
   }
+}
+
+// ───────────────────────── app logos ─────────────────────────
+// PNGs shared by the whole parc: <assets>/stack-logos/<stack>.png first, then <assets>/app-tiles/<app>.png.
+// Dozzle's container list carries label KEYS only, not the compose project, so the stack is found by name.
+const logoFiles = new Map<string, string>();
+const logoChoice = new Map<string, string | null>();
+
+/** Read the logo directories once at start. A missing directory only means no logos (initials are shown). */
+export function loadLogos(dir: string): number {
+  logoFiles.clear();
+  logoChoice.clear();
+  for (const sub of ["app-tiles", "stack-logos"]) {
+    try {
+      for (const f of readdirSync(`${dir}/${sub}`)) if (f.endsWith(".png")) logoFiles.set(f.slice(0, -4).toLowerCase(), `${dir}/${sub}/${f}`);
+    } catch {
+      /* directory not mounted */
+    }
+  }
+  return logoFiles.size;
+}
+
+/** Absolute path of a logo by key, for the /logo/<key> route. */
+export function logoFile(key: string): string | undefined {
+  return logoFiles.get(key);
+}
+
+/** Logo key for a container: exact name, then the longest dash-prefix that is a known stack, then the image name. */
+export function logoKey(db: Db, name: string): string | undefined {
+  const hit = logoChoice.get(name);
+  if (hit !== undefined) return hit ?? undefined;
+  const n = name.toLowerCase().replace(/[-_]\d+$/, "");
+  const parts = n.split(/[-_.]/).filter(Boolean);
+  const cands = [n];
+  for (let k = parts.length - 1; k >= 1; k--) cands.push(parts.slice(0, k).join("-"));
+  const img = (db.prepare("SELECT image FROM containers WHERE name=? LIMIT 1").get(name) as { image?: string } | undefined)?.image;
+  if (img) cands.push((img.split("@")[0] ?? "").split(":")[0]!.split("/").pop() ?? "");
+  const found = cands.find((k) => k && logoFiles.has(k));
+  logoChoice.set(name, found ?? null);
+  return found;
+}
+
+/** Small app icon: its logo, or the initials in a pill. Never loaded from the Internet. */
+function appIcon(c: PageCtx, name: string): string {
+  const key = logoKey(c.db, name);
+  return key
+    ? `<img class="app" src="${c.config.basePath}/logo/${esc(key)}" alt="" title="${esc(name)}" width="20" height="20" loading="lazy">`
+    : `<span class="app ini" title="${esc(name)}">${esc(initials(name))}</span>`;
+}
+
+/** Up to three icons for a list of container names. */
+function appIcons(c: PageCtx, names: string[]): string {
+  const uniq = [...new Set(names.filter(Boolean))];
+  return uniq.length ? `<span class="apps">${uniq.slice(0, 3).map((n) => appIcon(c, n)).join("")}</span>` : "";
 }
 
 function initials(name: string): string {
@@ -669,16 +737,105 @@ function findingRow(c: PageCtx, f: Record<string, string & number>, opts: { comp
   return `<a class="find" href="${c.config.basePath}/findings/${f.id}">
     <span class="dot ${esc(sev)}"></span>
     <div>
-      <h3>${esc(f.headline)}${fresh && f.status !== "resolved" ? `<span class="badge-new">${L("newError")}</span>` : ""}${Number(f.reopened ?? 0) > 0 && f.status !== "resolved" ? `<span class="badge-new">${L("cameBack")}</span>` : ""}</h3>
+      <h3>${appIcons(c, names)}${esc(f.headline)}${fresh && f.status !== "resolved" ? `<span class="badge-new">${L("newError")}</span>` : ""}${Number(f.reopened ?? 0) > 0 && f.status !== "resolved" ? `<span class="badge-new">${L("cameBack")}</span>` : ""}</h3>
       ${opts.compact ? "" : whyShort ? `<p class="why">${esc(whyShort)}</p>` : ""}
       ${f.fix ? `<p class="fix">${L("fix")}: ${esc(f.fix)}</p>` : ""}
-      <div class="meta"><span>${seen}</span><span>${esc(names.join(", "))}</span><span>${esc(inst)}</span></div>
+      <div class="meta"><span>${seen}</span>${f.status !== "resolved" && f.last_seen ? `<span>${L("lastSeen", { when: relTime(Number(f.last_seen), c) })}</span>` : ""}<span>${esc(names.join(", "))}</span><span>${esc(inst)}</span></div>
     </div>
     ${ico("chevronRight", "ch")}
   </a>`;
 }
 
 // ─────────────────────────── pages ───────────────────────────
+
+// ───────────────────────── day chart ─────────────────────────
+const CHART_WINDOWS: Record<string, { ms: number; n: number }> = {
+  "6h": { ms: 6 * 3_600_000, n: 24 },
+  "24h": { ms: 24 * 3_600_000, n: 96 },
+  "7d": { ms: 7 * 86_400_000, n: 84 },
+};
+
+interface Pin {
+  lane: number;
+  i: number;
+  n: number;
+  label: string;
+  href: string;
+}
+
+/** Error lines over time, with one pin per alert, exit, update and fixed finding. Pure SVG, no script. */
+function dayChart(c: PageCtx): string {
+  const { db, now } = c;
+  const b = c.config.basePath;
+  const L = (k: Key, v?: Record<string, string | number>) => esc(t(c.lang, k, v));
+  const wKey = CHART_WINDOWS[c.query.get("w") ?? ""] ? (c.query.get("w") as string) : "24h";
+  const { ms, n } = CHART_WINDOWS[wKey]!;
+  const from = now - ms;
+  const bs = ms / n;
+  const idx = (ts: number) => Math.min(n - 1, Math.max(0, Math.floor((ts - from) / bs)));
+
+  const bars = new Array<number>(n).fill(0);
+  for (const r of db.prepare("SELECT bucket, sum(n) v FROM log_volume WHERE bucket>=? AND level='error' GROUP BY bucket").all(Math.floor(from / 900_000) * 900_000) as { bucket: number; v: number }[]) {
+    if (r.bucket + 900_000 > from) bars[idx(r.bucket)]! += r.v;
+  }
+  const total = bars.reduce((a, v) => a + v, 0);
+  const max = Math.max(1, ...bars);
+
+  // Pins: one lane per kind; same-kind events in one bucket fold into a single pin carrying the count.
+  const pins = new Map<string, Pin>();
+  const addPin = (lane: number, ts: number, label: string, href: string) => {
+    const k = `${lane}:${idx(ts)}`;
+    const p = pins.get(k);
+    if (p) {
+      p.n++;
+      p.label = `${p.label}\n${label}`;
+    } else pins.set(k, { lane, i: idx(ts), n: 1, label, href });
+  };
+  const clock = (ts: number) => `${part(ts, c, "hour").padStart(2, "0")}:${part(ts, c, "minute")}`;
+  for (const a of db.prepare("SELECT id, ts, title FROM alerts WHERE ts>=? AND status='sent' ORDER BY ts LIMIT 400").all(from) as { id: number; ts: number; title: string }[])
+    addPin(0, a.ts, `${clock(a.ts)} ${a.title}`, `${b}/alerts/${a.id}`);
+  for (const e of db.prepare("SELECT ts, container_name, name, detail FROM events WHERE ts>=? AND (name='oom' OR (name='die' AND level='error')) ORDER BY ts LIMIT 600").all(from) as { ts: number; container_name: string; name: string; detail: string | null }[])
+    addPin(1, e.ts, `${clock(e.ts)} ${e.container_name} · ${e.name}`, `${b}/alerts/events?lv=error`);
+  for (const u of db.prepare("SELECT ts, container_name, kind FROM changes WHERE ts>=? AND kind IN ('image','config','update-request') ORDER BY ts LIMIT 400").all(from) as { ts: number; container_name: string; kind: string }[])
+    addPin(2, u.ts, `${clock(u.ts)} ${u.container_name} · ${u.kind}`, `${b}/updates`);
+  for (const f of db.prepare("SELECT id, resolved_at ts, headline FROM findings WHERE resolved_at>=? ORDER BY resolved_at LIMIT 100").all(from) as { id: number; ts: number; headline: string }[])
+    addPin(3, f.ts, `${clock(f.ts)} ${f.headline}`, `${b}/findings/${f.id}`);
+
+  const W = 960, left = 38, right = 6, laneH = 13, lanes = 4, top = 4, barsTop = top + lanes * laneH + 8, barsH = 84, H2 = barsTop + barsH + 18;
+  const cw = W - left - right;
+  const bw = cw / n;
+  const colors = ["var(--err)", "var(--warn)", "var(--info)", "var(--ok)"];
+  const tick = (ts: number) => (ms > 86_400_000 ? `${part(ts, c, "day")}/${part(ts, c, "month")}` : `${part(ts, c, "hour").padStart(2, "0")}:00`);
+  const ticks = Array.from({ length: 5 }, (_, k) => {
+    const ts = from + (ms * k) / 4;
+    return `<text class="axis" x="${(left + (cw * k) / 4).toFixed(1)}" y="${H2 - 3}" text-anchor="${k === 0 ? "start" : k === 4 ? "end" : "middle"}">${esc(tick(ts))}</text>`;
+  }).join("");
+  const rects = bars
+    .map((v, i) => {
+      if (!v) return "";
+      const h = Math.max(2, Math.round((v / max) * barsH));
+      const ts = from + i * bs;
+      return `<rect class="bar" x="${(left + i * bw + 0.5).toFixed(1)}" y="${barsTop + barsH - h}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${h}"><title>${esc(clock(ts))} · ${v} ${t(c.lang, "errLines")}</title></rect>`;
+    })
+    .join("");
+  const pinSvg = [...pins.values()]
+    .map((p) => {
+      const cx = left + (p.i + 0.5) * bw;
+      const cy = top + p.lane * laneH + laneH / 2;
+      return `<a href="${esc(p.href)}"><circle class="pin" cx="${cx.toFixed(1)}" cy="${cy}" r="${p.n > 1 ? 5.5 : 4.5}" fill="${colors[p.lane]}"><title>${esc(p.label.split("\n").slice(0, 8).join("\n"))}${p.n > 8 ? `\n+${p.n - 8}` : ""}</title></circle></a>`;
+    })
+    .join("");
+  const counts = [0, 1, 2, 3].map((l) => [...pins.values()].filter((p) => p.lane === l).reduce((a, p) => a + p.n, 0));
+  const names: Key[] = ["alertSent", "pinExit", "pinUpdate", "resolved"];
+  const wins = Object.keys(CHART_WINDOWS)
+    .map((k) => `<a class="${k === wKey ? "on" : ""}" href="${b}/?w=${k}">${k}</a>`)
+    .join("");
+  return `<div class="daychart"><div class="head"><div><span class="tot">${total.toLocaleString(c.lang === "fr" ? "fr-BE" : "en-US")}</span><span class="muted">${L("errLines")} · ${L("errChart")}</span></div><div class="win muted">${L("chartWin")}${wins}</div></div>
+<div class="legend">${names.map((k, l) => `<span><i style="background:${colors[l]}"></i>${L(k)} ${counts[l]}</span>`).join("")}</div>
+<svg viewBox="0 0 ${W} ${H2}" role="img" aria-label="${L("errChart")}"><line class="grid" x1="${left}" x2="${W - right}" y1="${barsTop + barsH}" y2="${barsTop + barsH}"/><line class="grid" x1="${left}" x2="${W - right}" y1="${barsTop}" y2="${barsTop}" stroke-dasharray="3 4"/>
+<text class="axis" x="${left - 4}" y="${barsTop + 8}" text-anchor="end">${max.toLocaleString("en-US")}</text><text class="axis" x="${left - 4}" y="${barsTop + barsH}" text-anchor="end">0</text>
+${rects}${pinSvg}${ticks}</svg></div>`;
+}
 
 export function overview(c: PageCtx): string {
   const { db, now } = c;
@@ -713,11 +870,12 @@ export function overview(c: PageCtx): string {
     "",
     t(c.lang, "overview"),
     `<p class="muted">${ico("bell")} ${L("weekLine", { sent: s, quiet: q, pct: s + q ? Math.round((100 * q) / (s + q)) : 0 })} · <a class="link" href="${b}/alerts">${L("viewAlerts")}</a></p>
+${dayChart(c)}
 <div class="pagehead"><h2 style="margin-top:8px">${L("whatHappened")}</h2><span class="muted">${L("last24h")}</span></div>
 ${happened
   .map((h) => {
     const href = h.k === "resolved" ? `${b}/findings/${h.id}` : `${b}/alerts/${h.id}`;
-    return `<a class="row" href="${href}"><div class="t">${fmtTime(h.ts, c)}</div><div class="b">${ico("bell", "bell")} <b>${h.k === "resolved" ? L("resolved") : L("alertSent")}:</b> ${esc(h.title)}<div class="s">${esc(h.container_name ?? "")} · ${esc(instanceName(c, c.config.instances[0]?.id ?? ""))}</div></div>${ico("chevronRight", "ch")}</a>`;
+    return `<a class="row" href="${href}"><div class="t">${fmtTime(h.ts, c)}</div><div class="b">${(() => { const nm = h.k === "resolved" ? parseNames(h.container_name) : [h.container_name]; return nm.filter(Boolean).length ? appIcons(c, nm) : ico("bell", "bell"); })()} <b>${h.k === "resolved" ? L("resolved") : L("alertSent")}:</b> ${esc(h.title)}<div class="s">${esc(h.container_name ?? "")} · ${esc(instanceName(c, c.config.instances[0]?.id ?? ""))}</div></div>${ico("chevronRight", "ch")}</a>`;
   })
   .join("") || `<p class="muted">—</p>`}
 ${nHappened ? `<p class="muted"><a class="link" href="${b}/alerts">${L("showAll", { n: nHappened })}</a></p>` : ""}
@@ -805,7 +963,7 @@ export function updates(c: PageCtx): string {
     "/updates",
     t(c.lang, "updates"),
     `<h1>${ico("refresh")} ${L("updates")}</h1><p class="muted">${L("updatesIntro")}</p>
-${rows.length ? `<table><tr><th>${L("when")}</th><th>${L("container")}</th><th></th><th></th></tr>${rows.map((r) => `<tr><td class="mono">${fmtTime(r.ts, c, true)}</td><td>${esc(r.container_name)} <span class="muted">@ ${esc(hn.get(r.host) ?? r.host)}</span></td><td><span class="chip ${r.origin === "dozzle" ? "" : "q"}">${esc(r.kind)} · ${esc(r.origin === "dozzle" ? "Dozzle" : "outside")}</span></td><td class="mono">${esc(r.before ?? "")} → ${esc(r.after ?? r.detail ?? "")}</td></tr>`).join("")}</table>` : `<div class="card">${L("noUpdates")}</div>`}`,
+${rows.length ? `<table><tr><th>${L("when")}</th><th>${L("container")}</th><th></th><th></th></tr>${rows.map((r) => `<tr><td class="mono">${fmtTime(r.ts, c, true)}</td><td>${appIcons(c, [r.container_name])}${esc(r.container_name)} <span class="muted">@ ${esc(hn.get(r.host) ?? r.host)}</span></td><td><span class="chip ${r.origin === "dozzle" ? "" : "q"}">${esc(r.kind)} · ${esc(r.origin === "dozzle" ? "Dozzle" : "outside")}</span></td><td class="mono">${esc(r.before ?? "")} → ${esc(r.after ?? r.detail ?? "")}</td></tr>`).join("")}</table>` : `<div class="card">${L("noUpdates")}</div>`}`,
   );
 }
 
@@ -823,7 +981,7 @@ export function alertsPage(c: PageCtx, tab: "alerts" | "events" | "muted"): stri
             return `<a class="find" href="${b}/alerts/${a.id}">
               <span class="dot ${sev}"></span>
               <div>
-                <h3>${esc(a.title)}</h3>
+                <h3>${a.container_name ? appIcons(c, [a.container_name]) : ""}${esc(a.title)}</h3>
                 ${a.summary ? `<p class="why">${esc(a.summary)}</p>` : ""}
                 <div class="meta"><span>${esc(a.status === "sent" ? t(c.lang, "alertSent") : a.status === "muted" ? t(c.lang, "muted") : `${t(c.lang, "suppressed")} · ${a.suppressed_reason}`)}</span><span>${esc(a.container_name ?? "")}</span><span>${L("eventsN", { n: a.event_count })}</span>${a.absorbed ? `<span>${a.absorbed} ${L("absorbed")}</span>` : ""}</div>
               </div>

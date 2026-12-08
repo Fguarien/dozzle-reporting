@@ -43,6 +43,8 @@ export interface Config {
   notifyChannel?: string;
   /** True when NOTIFY_URL is set. The URL itself is not kept on this object. */
   hubConfigured: boolean;
+  /** Directory holding stack-logos/ and app-tiles/ PNGs (read-only mount). */
+  assetsDir: string;
 }
 
 function env(name: string, def?: string): string | undefined {
@@ -109,5 +111,6 @@ export function loadConfig(): Config {
     litellmMcpUrl: env("LITELLM_MCP_URL"),
     notifyChannel: env("NOTIFY_CHANNEL"),
     hubConfigured: Boolean(env("NOTIFY_URL")),
+    assetsDir: env("ASSETS_DIR", "/app/assets")!,
   };
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { loadConfig, type Config } from "./config.ts";
@@ -394,6 +395,13 @@ async function main(): Promise<void> {
           return send(res, 405, "method not allowed");
         }
         if (req.method !== "GET") return send(res, 405, "method not allowed");
+        const lg = sub.match(/^\/logo\/([a-z0-9._-]{1,80})$/);
+        if (lg) {
+          const file = ui.logoFile(lg[1]!);
+          if (!file) return send(res, 404, "not found");
+          res.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff" });
+          return res.end(readFileSync(file));
+        }
         // Paths Dozzle's own UI builds from its "cloud URL" (now this site): keep them landing somewhere useful.
         if (sub === "/integrations/chat") return seeOther(`${cfg.basePath}/integrations?tab=chat`);
         if (sub === "/settings" || sub === "/link" || sub.startsWith("/integrations/")) return seeOther(`${cfg.basePath}/integrations`);
@@ -492,6 +500,7 @@ async function main(): Promise<void> {
     }
   });
 
+  log(`logos: ${ui.loadLogos(cfg.assetsDir)} file(s) from ${cfg.assetsDir}`);
   http.listen(cfg.port, () => log(`dozzle-reporting ${VERSION} listening on :${cfg.port} (${clients.size} instance(s))`));
 
   const stop = () => {
