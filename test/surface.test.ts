@@ -392,5 +392,20 @@ describe("host page and MCP catalogue", () => {
     expect(m).toContain("Nothing muted yet");
     expect(metricsPage(page(db))).toContain("Every container in this window has stopped.");
   });
+
+  it("alert detail: severity chip, evidence lines, events before and after", () => {
+    const db = openDb(":memory:");
+    const ins = db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,fingerprint,title,status,container_name,host,event_count) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+    const id = Number(ins.run(now - 3_600_000, now - 3_600_000, "main", "rule", "log", "warn", "fpx", "pg arrete", "sent", "caddy", "h1", 1).lastInsertRowid);
+    ins.run(now - 1_800_000, now - 1_800_000, "main", "rule", "log", "warn", "fpx", "pg arrete encore", "sent", "caddy", "h1", 1);
+    db.prepare("INSERT INTO log_lines(ts,instance_id,host,container_id,container_name,level,message) VALUES(?,?,?,?,?,?,?)").run(now - 3_600_500, "main", "h1", "c1", "caddy", "error", "FATAL: shutting down");
+    db.prepare("INSERT INTO events(ts,instance_id,container_id,container_name,host,name,level,detail) VALUES(?,?,?,?,?,?,?,?)").run(now - 3_601_000, "main", "c1", "caddy", "h1", "die", "warning", "{}");
+    const html = alertDetail(page(db), id);
+    expect(html).toContain("Warning");
+    expect(html).toContain("Evidence");
+    expect(html).toContain("FATAL: shutting down");
+    expect(html).toContain("Container event: die");
+    expect(html).toContain("Added after the alert was sent (1)");
+  });
 });
 

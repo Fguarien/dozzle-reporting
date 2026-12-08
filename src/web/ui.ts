@@ -104,6 +104,8 @@ a.row:hover{background:var(--hover)}a.row .ch{margin-left:auto;opacity:.3;flex:n
 .mc .kv{align-items:center;gap:14px}.mc .kv>div:first-child{min-width:110px}
 .pager{display:flex;justify-content:space-between;align-items:center;margin:14px 0}.pager a{display:inline-block;min-width:26px;text-align:center;padding:3px 6px;border:1px solid var(--line);border-radius:6px;margin-left:4px;text-decoration:none;color:inherit}.pager a.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 .empty{text-align:center;padding:28px 16px}.empty p{margin:6px auto 0;max-width:460px}
+.evlines{font:12.5px/1.7 ui-monospace,Menlo,monospace;overflow-x:auto;white-space:nowrap}.evlines .lv.error{color:var(--err)}.evlines .lv.warn,.evlines .lv.warning{color:var(--warn)}.evlines .lv.info{color:var(--ok)}
+.evdiv{border-top:1px solid var(--line);margin:10px 0 4px;padding-top:6px;font-size:12.5px}
 .evstrip{position:relative;height:26px;border-top:1px dashed var(--line);margin:4px 0}.evstrip .ev{position:absolute;top:4px;font-size:13px;color:#dc2626;transform:translateX(-50%)}
 .alertline{border-left:3px solid #dc2626;padding-left:8px;margin:8px 0;font-size:13.5px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px}.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
@@ -1192,6 +1194,22 @@ export function alertDetail(c: PageCtx, id: number, extra: { ask?: string; notic
     minute: "2-digit",
     hour12: c.lang !== "fr",
   });
+  const evLines = c.db
+    .prepare("SELECT ts, level, message FROM log_lines WHERE container_name=? AND ts<=? ORDER BY ts DESC LIMIT 10")
+    .all(String(a.container_name ?? ""), Number(a.ts) + 5000) as { ts: number; level: string; message: string }[];
+  const hostLabel = cont ? (hostNames(c.db).get(cont.host) ?? cont.host) : "";
+  const before = c.db
+    .prepare("SELECT ts, name, detail FROM events WHERE container_name=? AND ts BETWEEN ? AND ? AND name NOT IN ('start') ORDER BY ts")
+    .all(String(a.container_name ?? ""), Number(a.ts) - 5 * 60_000, Number(a.ts) + 60_000) as { ts: number; name: string; detail: string }[];
+  const after = c.db
+    .prepare("SELECT id, ts, title FROM alerts WHERE fingerprint=? AND ts>? ORDER BY ts LIMIT 20")
+    .all(String(a.fingerprint), Number(a.ts)) as { id: number; ts: number; title: string }[];
+  const sevKey: Key = a.level === "error" ? "sevCritical" : a.level === "warn" || a.level === "warning" ? "sevWarning" : "sevInfo";
+  const evRow = (when2: number, text: string, href?: string) => `<div class="evtrow"><span class="muted">${fmtTime(when2, c, true)}</span><span class="${href ? "" : ""}">${href ? `<a class="link" href="${href}">${esc(text)}</a>` : esc(text)}</span></div>`;
+  const evCard = evLines.length
+    ? `<h2>${ico("chart")} ${L("evidence")}</h2><div class="card evid"><div class="kv"><span><b>${esc(a.container_name ?? "")}</b> <span class="muted">${esc(hostLabel)}</span></span><a class="link" href="${logsHref}">${L("viewInLogs")}</a></div>
+<div class="evlines">${evLines.map((l) => `<div><span class="muted">${fmtTime(l.ts, c, true)}</span> <span class="lv ${esc(l.level)}">&#9679; ${esc(l.level)}</span> <span>${esc(l.message.slice(0, 400))}</span></div>`).join("")}</div></div>`
+    : "";
   const done = Boolean(invest?.text);
   const causeBody = done
     ? esc(invest?.text)
@@ -1218,7 +1236,7 @@ export function alertDetail(c: PageCtx, id: number, extra: { ask?: string; notic
     String(a.title ?? t(c.lang, "alerts")),
     `<a class="back" href="${b}/alerts">${ico("chevronRight")} ${L("backToAlerts")}</a>
 <div class="pagehead"><h1>${esc(a.title)}</h1>${actionBar(c, `${b}/alerts/${id}`, { fix: a.status !== "resolved", mute: true, ask: true, rating: Number(a.rating ?? 0) })}</div>
-<p class="muted">${esc(a.container_name ?? "")} / ${esc(when)}${a.status === "resolved" ? ` · ${L("markedFixed")}` : a.status === "muted" ? ` · ${L("muted")}` : ""}</p>
+<p class="muted"><span class="chip ${a.level === "error" ? "err" : "q"}">${L(sevKey)}</span> ${esc(a.container_name ?? "")} / ${esc(when)}${a.status === "resolved" ? ` · ${L("markedFixed")}` : a.status === "muted" ? ` · ${L("muted")}` : ""}</p>
 ${askBox(c, `${b}/alerts/${id}`, extra.ask, extra.notice)}
 ${a.summary ? `<p>${esc(a.summary)}</p>` : line && String(a.kind) === "log" ? `<p>${esc(line)}</p>` : ""}
 <div class="cause">
@@ -1227,10 +1245,12 @@ ${a.summary ? `<p>${esc(a.summary)}</p>` : line && String(a.kind) === "log" ? `<
   ${investigated ? `<p class="muted">${investigated}</p>` : ""}
   ${done ? "" : `<form method="post" action="${b}/alerts/${id}"><input type="hidden" name="action" value="investigate"><button class="ask" type="submit">${ico("search")} ${L("runInvestigation")}</button></form>`}
 </div>
+${evCard}
 <details class="evt"><summary>${L("whatChecked", { n: checks.length })}</summary>
 <ul>${checks.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>
 <h2>${L("events")} ${Number(a.event_count) || 1}</h2>
-<div class="evtrow"><span class="muted">${fmtTime(Number(a.ts), c)}</span><a class="link" href="${logsHref}">${esc(a.container_name ?? "")}</a><span>${esc(line || "—")}</span></div>
+${before.map((e) => evRow(e.ts, `Container event: ${e.name}`)).join("")}${evRow(Number(a.ts), line || "—", logsHref)}
+${after.length ? `<div class="muted evdiv">${L("addedAfter", { n: after.length })}</div>${after.map((x) => evRow(x.ts, x.title ?? "", `${b}/alerts/${x.id}`)).join("")}` : ""}
 <p class="muted"><a class="link" href="${metricsHref}">${L("viewMetrics")}</a></p>`,
   );
 }
