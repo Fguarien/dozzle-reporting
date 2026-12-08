@@ -32,6 +32,7 @@ export interface AlertRow {
   absorbed: number;
   event_count: number;
   sample: string | null;
+  rating?: number;
 }
 
 export interface AlertsOptions {
@@ -132,9 +133,11 @@ export class Alerts {
     if (this.isMuted(n.container.name, d.kind, d.pattern)) return insert("muted", "mute rule", null);
 
     // 3. A sent alert for the same problem is still the current incident → roll into it.
+    // A thumbs-down on this problem means "keep watching, interrupt me less": the incident window is 4x longer.
+    const down = this.db.prepare("SELECT 1 FROM alerts WHERE fingerprint=? AND rating=-1 LIMIT 1").get(fp) !== undefined;
     const prior = this.db
       .prepare("SELECT * FROM alerts WHERE fingerprint=? AND status='sent' AND last_ts >= ? ORDER BY id DESC LIMIT 1")
-      .get(fp, t - this.o.incidentMs) as AlertRow | undefined;
+      .get(fp, t - this.o.incidentMs * (down ? 4 : 1)) as AlertRow | undefined;
     if (prior) {
       this.db.prepare("UPDATE alerts SET absorbed=absorbed+1, last_ts=? WHERE id=?").run(t, prior.id);
       return insert("suppressed", "rolled into prior incident", prior.id);
@@ -176,6 +179,13 @@ export class Alerts {
       .run(this.o.now(), alertId, a.container_name, a.kind, patterns);
     this.db.prepare("UPDATE alerts SET status='muted' WHERE id=? AND status!='resolved'").run(alertId);
     return { kind: a.kind, container_name: a.container_name, patterns };
+  }
+
+  /** Thumbs up (1) / down (-1) / cleared (0) on one alert. Down widens the incident window for its pattern. */
+  rate(alertId: number, rating: number): boolean {
+    if (!this.get(alertId) || ![-1, 0, 1].includes(rating)) return false;
+    this.db.prepare("UPDATE alerts SET rating=? WHERE id=?").run(rating, alertId);
+    return true;
   }
 
   /** Operator marked the incident fixed: it leaves Overview and will not absorb new batches. */

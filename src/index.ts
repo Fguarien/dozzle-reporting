@@ -301,6 +301,12 @@ async function main(): Promise<void> {
               alerts.mute(id);
               return seeOther(`${cfg.basePath}/alerts/${id}`);
             }
+            if (action === "rate_up" || action === "rate_down") {
+              const want = action === "rate_up" ? 1 : -1;
+              // pressing the active thumb again clears it
+              alerts.rate(id, alerts.get(id)?.rating === want ? 0 : want);
+              return seeOther(`${cfg.basePath}/alerts/${id}`);
+            }
             if (action === "ask") {
               const a = alerts.get(id);
               const extra = a
@@ -388,6 +394,9 @@ async function main(): Promise<void> {
           return send(res, 405, "method not allowed");
         }
         if (req.method !== "GET") return send(res, 405, "method not allowed");
+        // Paths Dozzle's own UI builds from its "cloud URL" (now this site): keep them landing somewhere useful.
+        if (sub === "/integrations/chat") return seeOther(`${cfg.basePath}/integrations?tab=chat`);
+        if (sub === "/settings" || sub === "/link" || sub.startsWith("/integrations/")) return seeOther(`${cfg.basePath}/integrations`);
         let html: string | undefined;
         const m = sub.match(/^\/metrics\/([^/]+)\/([^/]+)\/([^/]+)$/);
         const fid = sub.match(/^\/findings\/(\d+)$/);

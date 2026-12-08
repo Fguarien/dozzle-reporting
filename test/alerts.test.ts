@@ -88,3 +88,22 @@ describe("Alerts triage", () => {
     expect(s.alerts.ingest("main", logN("timeout talking to redis")).status).toBe("sent");
   });
 });
+
+describe("rating", () => {
+  it("a thumbs-down on a pattern widens its incident window 4x", () => {
+    const db = openDb(":memory:");
+    let now = 1_000_000_000_000;
+    const a = new Alerts(db, { now: () => now, batchMs: 60_000, incidentMs: 3_600_000, maxPerHour: 99 });
+    const n = (): DozzleNotification => ({
+      id: "x", type: "log", container: { id: "c", name: "web", hostId: "h" },
+      log: { message: "boom 1", timestamp: now, level: "error" }, subscription: { id: 1, name: "r" }, timestamp: new Date(now).toISOString(),
+    });
+    const first = a.ingest("main", n());
+    expect(first.status).toBe("sent");
+    expect(a.rate(first.id, -1)).toBe(true);
+    // 2 h later: past the 1 h incident window, yet inside 4 h -> rolled in, not re-sent
+    now += 2 * 3_600_000;
+    expect(a.ingest("main", n()).status).toBe("suppressed");
+    expect(a.rate(first.id, 5)).toBe(false);
+  });
+});

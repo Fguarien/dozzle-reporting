@@ -220,10 +220,18 @@ CREATE TABLE IF NOT EXISTS log_cursor (
 );
 `;
 
+/** Add a column to a table created by an older release. No-op when it is already there. */
+function addColumn(db: Db, table: string, column: string, decl: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`);
+}
+
 export function openDb(path: string): Db {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;");
   db.exec(SCHEMA);
+  addColumn(db, "findings", "reopened", "INTEGER NOT NULL DEFAULT 0");
+  addColumn(db, "alerts", "rating", "INTEGER NOT NULL DEFAULT 0");
   return db;
 }
 

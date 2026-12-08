@@ -201,6 +201,7 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .actions form{display:inline}
 .actions a,.actions button{border:1px solid var(--line);border-radius:999px;padding:6px 12px;text-decoration:none;font-size:13px;background:var(--bg);color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .actions button.ask{background:#0d9488;border-color:#0d9488;color:#fff}
+.actions button.on{border-color:#0d9488;box-shadow:inset 0 0 0 1px #0d9488}
 .askbox{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;background:var(--panel)}
 .askbox textarea{width:100%;min-height:72px;margin:8px 0}
 .notice{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--chip)}
@@ -668,7 +669,7 @@ function findingRow(c: PageCtx, f: Record<string, string & number>, opts: { comp
   return `<a class="find" href="${c.config.basePath}/findings/${f.id}">
     <span class="dot ${esc(sev)}"></span>
     <div>
-      <h3>${esc(f.headline)}${fresh && f.status !== "resolved" ? `<span class="badge-new">${L("newError")}</span>` : ""}</h3>
+      <h3>${esc(f.headline)}${fresh && f.status !== "resolved" ? `<span class="badge-new">${L("newError")}</span>` : ""}${Number(f.reopened ?? 0) > 0 && f.status !== "resolved" ? `<span class="badge-new">${L("cameBack")}</span>` : ""}</h3>
       ${opts.compact ? "" : whyShort ? `<p class="why">${esc(whyShort)}</p>` : ""}
       ${f.fix ? `<p class="fix">${L("fix")}: ${esc(f.fix)}</p>` : ""}
       <div class="meta"><span>${seen}</span><span>${esc(names.join(", "))}</span><span>${esc(inst)}</span></div>
@@ -912,11 +913,11 @@ function parseSample(sample: string | null): { name: string; attrs: Record<strin
   return { name: "log", attrs: { message: sample.slice(0, 400) } };
 }
 
-function actionBar(c: PageCtx, actionUrl: string, opts: { fix?: boolean; mute?: boolean; ignore?: boolean; ask?: boolean }): string {
+function actionBar(c: PageCtx, actionUrl: string, opts: { fix?: boolean; mute?: boolean; ignore?: boolean; ask?: boolean; rating?: number }): string {
   const L = (k: Key) => esc(t(c.lang, k));
   const btn = (action: string, label: Key, icon: IconName, cls = "") =>
     `<form method="post" action="${actionUrl}"><input type="hidden" name="action" value="${action}"><button class="${cls}" type="submit">${ico(icon)} ${L(label)}</button></form>`;
-  return `<div class="actions">${opts.fix ? btn("fix", "markFixed", "check") : ""}${opts.ask ? btn("ask", "askAbout", "sparkles", "ask") : ""}${opts.mute ? btn("mute", "muteThese", "bellOff") : ""}${opts.ignore ? btn("ignore", "ignore", "filter") : ""}</div>`;
+  return `<div class="actions">${opts.fix ? btn("fix", "markFixed", "check") : ""}${opts.ask ? btn("ask", "askAbout", "sparkles", "ask") : ""}${opts.mute ? btn("mute", "muteThese", "bellOff") : ""}${opts.ignore ? btn("ignore", "ignore", "filter") : ""}${opts.rating !== undefined ? btn("rate_up", "rateUp", "thumbsUp", opts.rating === 1 ? "on" : "") + btn("rate_down", "rateDown", "thumbsDown", opts.rating === -1 ? "on" : "") : ""}</div>`;
 }
 
 function askBox(c: PageCtx, actionUrl: string, answer?: string, notice?: string): string {
@@ -1013,7 +1014,7 @@ export function alertDetail(c: PageCtx, id: number, extra: { ask?: string; notic
     "/alerts",
     String(a.title ?? t(c.lang, "alerts")),
     `<a class="back" href="${b}/alerts">${ico("chevronRight")} ${L("backToAlerts")}</a>
-<div class="pagehead"><h1>${esc(a.title)}</h1>${actionBar(c, `${b}/alerts/${id}`, { fix: a.status !== "resolved", mute: true, ask: true })}</div>
+<div class="pagehead"><h1>${esc(a.title)}</h1>${actionBar(c, `${b}/alerts/${id}`, { fix: a.status !== "resolved", mute: true, ask: true, rating: Number(a.rating ?? 0) })}</div>
 <p class="muted">${esc(a.container_name ?? "")} / ${esc(when)}${a.status === "resolved" ? ` · ${L("markedFixed")}` : a.status === "muted" ? ` · ${L("muted")}` : ""}</p>
 ${askBox(c, `${b}/alerts/${id}`, extra.ask, extra.notice)}
 ${a.summary ? `<p>${esc(a.summary)}</p>` : line && String(a.kind) === "log" ? `<p>${esc(line)}</p>` : ""}

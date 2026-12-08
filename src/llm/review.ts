@@ -169,6 +169,7 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
        VALUES(?,?,?,?,?,?,'open',?,?,?,?)
        ON CONFLICT(fingerprint) DO UPDATE SET updated=excluded.updated,last_seen=excluded.last_seen,severity=excluded.severity,
          status=CASE WHEN findings.status='resolved' THEN 'open' ELSE 'ongoing' END, resolved_at=NULL,
+         reopened=findings.reopened + CASE WHEN findings.status='resolved' THEN 1 ELSE 0 END,
          containers=excluded.containers,headline=excluded.headline,why=excluded.why,fix=excluded.fix`,
     ).run(now, now, now, instanceId, f.key, f.severity ?? "medium", JSON.stringify(f.containers ?? []), f.headline, f.why ?? null, f.fix ?? null);
   }
