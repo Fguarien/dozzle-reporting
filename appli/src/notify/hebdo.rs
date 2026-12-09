@@ -13,6 +13,7 @@
 //! - égalité de score : gravité, puis occurrences, puis activité la plus récente, puis clé (ordre alphabétique) : le résultat ne dépend
 //!   jamais de l'ordre des lignes en base ;
 //! - rien dans la fenêtre → pas d'envoi.
+//!
 //! Il part par le même canal que le rapport quotidien (`notifier`, sourdine globale comprise) et se planifie dans la boucle du service.
 
 use crate::horloge::iso;

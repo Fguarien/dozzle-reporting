@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::store::open_db;
+use crate::u2_oracle::{attendus, en_objet, entier, entrees, liste, semer, texte};
 
 use serde_json::{json, Value};
 
