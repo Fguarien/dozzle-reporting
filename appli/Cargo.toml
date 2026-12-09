@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 description = "Port Rust de dozzle-reporting (ticket 4216) : squelette de la phase 1"
+build = "build.rs"
 
 # Phase 1 : uniquement des crates déjà au Cargo.lock de parc-tools, versions exactes.
 # serde_json : corps JSON. HTTP (serveur ET client), HMAC, base64url, scrypt : à la main.
