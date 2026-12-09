@@ -125,8 +125,7 @@ fn servir(mut flux: TcpStream, reponse: &dyn Fn(&str) -> (u16, String), requetes
     let mut acc: Vec<u8> = vec![];
     let mut tampon = [0u8; 8192];
     loop {
-        loop {
-            let Some(h) = acc.windows(4).position(|w| w == b"\r\n\r\n") else { break };
+        while let Some(h) = acc.windows(4).position(|w| w == b"\r\n\r\n") {
             let tete = String::from_utf8_lossy(&acc[..h]).into_owned();
             let longueur = tete.to_ascii_lowercase().lines().find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse::<usize>().ok())).unwrap_or(0);
             if acc.len() < h + 4 + longueur {
