@@ -443,6 +443,26 @@ impl<'a> Alerts<'a> {
         self.une(&format!("SELECT {COLS} FROM alerts WHERE id=?"), &[Val::Int(id)])
     }
 
+    /// `list` du TS (outil `history_get_alerts`) : les plus récentes d'abord ; `source` est une sous-chaîne (`LIKE`).
+    pub fn list(&self, de: f64, a: f64, source: Option<&str>, level: Option<&str>, status: Option<&str>, limite: i64) -> Result<Vec<AlertRow>, String> {
+        let mut w = vec!["ts >= ?", "ts <= ?"];
+        let mut p = vec![Val::Real(de), Val::Real(a)];
+        if let Some(s) = source {
+            w.push("source LIKE ?");
+            p.push(Val::Text(format!("%{s}%")));
+        }
+        if let Some(l) = level {
+            w.push("level = ?");
+            p.push(Val::Text(l.to_string()));
+        }
+        if let Some(s) = status {
+            w.push("status = ?");
+            p.push(Val::Text(s.to_string()));
+        }
+        p.push(Val::Int(limite));
+        self.db.requete(&format!("SELECT {COLS} FROM alerts WHERE {} ORDER BY ts DESC LIMIT ?", w.join(" AND ")), &p)?.iter().map(|l| AlertRow::depuis(l)).collect()
+    }
+
     /// Enregistre une notification de Dozzle et la trie. Rend la ligne et `true` quand l'alerte part (`onSent` du TS).
     pub fn ingest(&self, instance: &str, n: &J, now: i64) -> Result<(AlertRow, bool), String> {
         let d = describe(n)?;
