@@ -191,6 +191,55 @@ fn ecrire(v: &J, o: &mut String) {
     }
 }
 
+fn champs_ordonnes(champs: &[(String, J)]) -> Vec<&(String, J)> {
+    let mut indices: Vec<(u64, &(String, J))> = champs.iter().filter_map(|c| cle_indice(&c.0).map(|n| (n, c))).collect();
+    indices.sort_by_key(|(n, _)| *n);
+    indices.into_iter().map(|(_, c)| c).chain(champs.iter().filter(|c| cle_indice(&c.0).is_none())).collect()
+}
+
+fn ecrire_indente(v: &J, pas: usize, niveau: usize, o: &mut String) {
+    let marge = |n: usize, o: &mut String| {
+        o.push('\n');
+        o.push_str(&" ".repeat(pas * n));
+    };
+    match v {
+        J::Arr(a) if !a.is_empty() => {
+            o.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    o.push(',');
+                }
+                marge(niveau + 1, o);
+                ecrire_indente(x, pas, niveau + 1, o);
+            }
+            marge(niveau, o);
+            o.push(']');
+        }
+        J::Obj(c) if !c.is_empty() => {
+            o.push('{');
+            for (i, (k, x)) in champs_ordonnes(c).into_iter().map(|c| (&c.0, &c.1)).enumerate() {
+                if i > 0 {
+                    o.push(',');
+                }
+                marge(niveau + 1, o);
+                guillemets(k, o);
+                o.push_str(": ");
+                ecrire_indente(x, pas, niveau + 1, o);
+            }
+            marge(niveau, o);
+            o.push('}');
+        }
+        autre => ecrire(autre, o),
+    }
+}
+
+/// `JSON.stringify(v, null, pas)`.
+pub fn indente(v: &J, pas: usize) -> String {
+    let mut o = String::new();
+    ecrire_indente(v, pas, 0, &mut o);
+    o
+}
+
 /// `JSON.stringify(v)`.
 pub fn chaine(v: &J) -> String {
     let mut o = String::new();

@@ -183,6 +183,8 @@ pub fn requete_undici(methode: &str, url: &str, entetes: &[(String, String)], co
     req.push_str("accept-language: *\r\nsec-fetch-mode: cors\r\nuser-agent: node\r\naccept-encoding: gzip, deflate\r\n");
     if let Some(c) = corps {
         req.push_str(&format!("content-length: {}\r\n", c.len()));
+    } else if matches!(methode, "POST" | "PUT" | "PATCH") {
+        req.push_str("content-length: 0\r\n");
     }
     req.push_str("\r\n");
     let mut sortie = &flux;

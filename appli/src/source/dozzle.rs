@@ -130,7 +130,7 @@ impl Dozzle {
         Ok(r)
     }
 
-    fn poster_mcp(&mut self, corps: &Value) -> Result<(Option<String>, Option<Value>), ErrDozzle> {
+    fn poster_mcp(&mut self, corps: &str) -> Result<(Option<String>, Option<Value>), ErrDozzle> {
         let mut h = vec![("Content-Type".to_string(), "application/json".to_string()), ("Accept".to_string(), "application/json, text/event-stream".to_string())];
         if let Some(s) = &self.session {
             h.push(("Mcp-Session-Id".into(), s.clone()));
@@ -138,7 +138,7 @@ impl Dozzle {
         if let Some(t) = &self.jeton_mcp {
             h.push(("Authorization".into(), format!("Bearer {t}")));
         }
-        let r = self.requete("POST", "/api/mcp", &h, Some(corps.to_string().as_bytes()))?;
+        let r = self.requete("POST", "/api/mcp", &h, Some(corps.as_bytes()))?;
         let brut = r.texte();
         if !(200..300).contains(&r.code) {
             return Err(ErrDozzle { statut: r.code, message: format!("native MCP {} {}", r.code, coupe(&brut, 200)) });
@@ -156,19 +156,24 @@ impl Dozzle {
 
     fn initialiser(&mut self) -> Result<(), ErrDozzle> {
         self.session = None;
-        let (sid, _) = self.poster_mcp(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"dozzle-reporting","version":"0.1.0"}}}))?;
+        let (sid, _) = self.poster_mcp(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"dozzle-reporting","version":"0.1.0"}}}"#)?;
         self.session = sid;
-        self.poster_mcp(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))?;
+        self.poster_mcp(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)?;
         self.mcp_initialise = true;
         Ok(())
     }
 
     /// `nativeTool` : un outil du MCP natif de Dozzle ; rend le texte du résultat.
     pub fn outil(&mut self, nom: &str, args: &Value) -> Result<String, ErrDozzle> {
+        self.outil_ordonne(nom, &args.to_string())
+    }
+
+    /// Même appel, arguments déjà écrits (l'ordre des clés est celui de l'appelant : le TS écrit `host`, `container_id`, `limit`, ...).
+    pub fn outil_ordonne(&mut self, nom: &str, args: &str) -> Result<String, ErrDozzle> {
         if !self.mcp_initialise {
             self.initialiser()?;
         }
-        let appel = json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":nom,"arguments":args}});
+        let appel = format!(r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":{},"arguments":{args}}}}}"#, Value::String(nom.to_string()));
         let (_, msg) = match self.poster_mcp(&appel) {
             Err(e) if e.statut == 400 || e.statut == 404 => {
                 self.initialiser()?;
@@ -185,6 +190,18 @@ impl Dozzle {
             return Err(ErrDozzle { statut: 500, message: texte });
         }
         Ok(texte)
+    }
+
+    /// Le TS lance jusqu'à 8 lectures de journaux À LA FOIS (`mapLimit(…, 8, …)`) : aucune n'a encore de session MCP, chacune fait donc sa
+    /// propre poignée de main (écart 27). On l'imite : `k` poignées de main avant les `k` appels (écart sans effet sur les réponses).
+    pub fn amorcer_concurrent(&mut self, k: usize) {
+        if !self.mcp_initialise {
+            for _ in 0..k {
+                if self.initialiser().is_err() {
+                    break;
+                }
+            }
+        }
     }
 
     /// Liste des conteneurs, étiquettes comprises (spike du 2026-12-09 : ~0,5 Mo, ~0,5 s, ne passe pas par le flux d'événements).
@@ -213,6 +230,68 @@ impl Dozzle {
             return Ok(None);
         }
         crate::jsjson::lire(&t).map(Some).map_err(transport)
+    }
+
+    /// `version()` du TS : texte de `/api/version`, balises retirées.
+    pub fn version_texte(&mut self) -> Result<String, ErrDozzle> {
+        let r = self.requete("GET", "/api/version", &[], None)?;
+        let t = r.texte();
+        let mut o = String::new();
+        let mut dedans = false;
+        let mut brut = String::new();
+        for c in t.chars() {
+            match (dedans, c) {
+                (false, '<') => {
+                    brut.push(c);
+                    dedans = true;
+                }
+                (true, '>') => {
+                    dedans = false;
+                    brut.clear();
+                }
+                (true, _) => brut.push(c),
+                (false, _) => o.push(c),
+            }
+        }
+        // `<[^>]+>` : un « < » jamais refermé reste du texte.
+        o.push_str(&brut);
+        Ok(o.trim_matches(crate::auth::espace_js).to_string())
+    }
+
+    /// `hosts()` du TS : le tableau `"hosts":[...]` de la page d'accueil (aucun point d'accès JSON).
+    pub fn hotes(&mut self) -> Result<Vec<crate::jsjson::J>, ErrDozzle> {
+        let r = self.requete("GET", "/", &[], None)?;
+        let html = r.texte();
+        let Some(at) = html.find("\"hosts\":[") else { return Ok(Vec::new()) };
+        let debut = at + "\"hosts\":".len();
+        let (mut profondeur, mut chaine, mut esc) = (0i32, false, false);
+        for (i, c) in html[debut..].char_indices() {
+            if chaine {
+                if esc {
+                    esc = false;
+                } else if c == '\\' {
+                    esc = true;
+                } else if c == '"' {
+                    chaine = false;
+                }
+                continue;
+            }
+            match c {
+                '"' => chaine = true,
+                '[' | '{' => profondeur += 1,
+                ']' | '}' => {
+                    profondeur -= 1;
+                    if profondeur == 0 {
+                        return match crate::jsjson::lire(&html[debut..debut + i + 1]).map_err(transport)? {
+                            crate::jsjson::J::Arr(a) => Ok(a),
+                            _ => Ok(Vec::new()),
+                        };
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(Vec::new())
     }
 
     /// `inspect` ponctuel (code de sortie d'un conteneur qui vient de mourir).

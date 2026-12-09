@@ -41,6 +41,13 @@
 //! 24. Hub en `http://` seulement (une URL `https://` donne « notify failed: fetch failed ») ; les redirections ne sont pas suivies.
 //! 25. EXTENSION 4317 : résumé hebdomadaire du problème principal (règle dans `notify/hebdo.rs`, planifié par `notify/planif.rs`, lundi à
 //!     `REVIEW_HOUR` locale) ; aucun oracle TS, tests de spécification et mutant inverse.
+//! 26. U3 : `rpc_find_containers` (et `trouver`) lit la liste par `list_containers` du MCP natif de Dozzle, comme le collecteur, et non
+//!     par le flux `/api/events/stream` du TS (qui rallume le StatsCollector de Dozzle). Seule trace de plus côté Dozzle : la poignée de main MCP.
+//! 27. U3 : `search_logs` interroge les conteneurs un par un (le TS : 8 à la fois). Les poignées de main sont imitées (`amorcer_concurrent`) ;
+//!     l'ORDRE des requêtes n'est pas comparé par l'oracle pour cet outil. Un horodatage invalide (`NaN`) rend le comparateur du tri
+//!     incohérent : V8 range alors par insertion dichotomique, imitée ici (exacte pour moins de 64 lignes, ordre non garanti au-delà).
+//! 28. U3 : `Date.parse` : seules les formes ISO 8601 (`AAAA[-MM[-JJ]][T| ]HH:MM[:SS[.fff]][Z|±HH:MM]`) sont reconnues ; les formes de l'ancien
+//!     analyseur de V8 (« Jan 14 2027 », `2027/01/14`, `2027-1-4`) donnent « invalide » ici, une date valide là-bas.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -48,6 +55,7 @@
 mod alerts;
 mod jsjson;
 mod notify;
+mod sha256;
 mod tz;
 mod webhook;
 #[cfg(test)]
@@ -93,6 +101,9 @@ fn statique(web_dir: &str, relatif: &str) -> Reponse {
 fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete) -> Reponse {
     if let Some(e) = etat {
         if let Some(rep) = webhook::traiter(e, r, horloge::maintenant_ms(), &journal) {
+            return rep;
+        }
+        if let Some(rep) = MCP.get().and_then(|m| m.traiter(e, r, horloge::maintenant_ms())) {
             return rep;
         }
     }
@@ -193,6 +204,26 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     let secret = cfg.webhook_secret.as_ref().map(|s| s.0.clone());
     let public = format!("{}{}", cfg.public_url, cfg.base_path);
 
+    // Serveur MCP (unité 3) : mêmes outils que le TS, sur la même base que le webhook.
+    {
+        let lire = |k: &str| env(k).filter(|v| !v.is_empty());
+        let mut dz = source::dozzle::Dozzle::new(&cfg.dozzle_url, source::dozzle::Auth::depuis_env(env), lire("DOZZLE_MCP_TOKEN"), std::time::Duration::from_secs(20));
+        dz.undici = true;
+        let r = mcp::Rt {
+            fuseau: zone.clone(),
+            instance: cfg.instance_id.clone(),
+            instance_nom: env("DOZZLE_INSTANCE_NAME").unwrap_or_else(|| cfg.dozzle_url.clone()),
+            instance_url: cfg.dozzle_url.trim_end_matches('/').to_string(),
+            allow_actions: cfg.allow_actions,
+            llm: lire("LLM_BASE_URL").is_some(),
+            webhook_secret: secret.clone(),
+            webhook_base: cfg.webhook_base_url.clone(),
+            mcp_token: lire("MCP_TOKEN"),
+            base_path: cfg.base_path.clone(),
+        };
+        let _ = MCP.set(mcp::Mcp::new(r, dz));
+    }
+
     // onSent : mail puis hub, sur un fil à part (le TS ne fait pas attendre la réponse au webhook). Le résumé LLM de l'alerte est
     // l'unité 4 (écart 22) : le corps est l'échantillon brut, comme le TS sans `LLM_BASE_URL`.
     let envoi = {
@@ -251,6 +282,7 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     Ok(std::sync::Arc::new(webhook::Etat { db: std::sync::Mutex::new(db), secret, instance: cfg.instance_id.clone(), options: alerts::Options::default(), envoi: Box::new(envoi) }))
 }
 
+static MCP: std::sync::OnceLock<mcp::Mcp> = std::sync::OnceLock::new();
 static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Vrai tant que le fil du collecteur n'a pas vidé son bucket de sortie.
 static COLLECTEUR_ACTIF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
