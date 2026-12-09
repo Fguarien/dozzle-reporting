@@ -424,3 +424,5 @@ const ROLL: &str = "INSERT INTO metric_roll(ts,instance_id,container_id,containe
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ts;

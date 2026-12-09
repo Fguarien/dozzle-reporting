@@ -5,4 +5,5 @@ pub mod boucle;
 pub mod client;
 pub mod cycle;
 pub mod dozzle;
+pub mod logs;
 pub mod prometheus;
