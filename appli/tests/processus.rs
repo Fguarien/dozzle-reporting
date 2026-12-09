@@ -9,9 +9,13 @@ fn get(port: u16, chemin: &str) -> Option<String> {
     let mut s = TcpStream::connect(("127.0.0.1", port)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
     write!(s, "GET {chemin} HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n").ok()?;
-    let mut o = String::new();
-    s.read_to_string(&mut o).ok()?;
-    Some(o)
+    // la lecture peut finir en erreur (fermeture brutale du pair) APRÈS la réponse : on garde ce qui est arrivé
+    let mut o = Vec::new();
+    let _ = s.read_to_end(&mut o);
+    if o.is_empty() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&o).into_owned())
 }
 
 #[test]
@@ -30,7 +34,7 @@ fn journal_d_acces_et_arret_sur_sigterm() {
         assert!(debut.elapsed() < Duration::from_secs(10), "le binaire n'écoute pas");
         std::thread::sleep(Duration::from_millis(50));
     }
-    let r = get(port, "/inconnu?secret=1").expect("réponse");
+    let r = get(port, "/inconnu?secret=1").expect("réponse du serveur");
     assert!(r.starts_with("HTTP/1.1 404"), "{r}");
     // `kill` du système (aucun appel C dans le test).
     let st = Command::new("kill").arg("-TERM").arg(enfant.id().to_string()).status().expect("kill");
