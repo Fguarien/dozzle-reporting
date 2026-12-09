@@ -24,6 +24,52 @@ pub fn maintenant_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
 }
 
+fn jours_depuis_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let ere = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    ere * 146_097 + doe - 719_468
+}
+
+/// `Date.parse` pour les dates RFC 3339 que Dozzle émet (`2026-12-09T10:00:00.123456789Z`, `+01:00`) ; `None` = NaN.
+/// Les décimales au-delà de la milliseconde sont tronquées (V8 aussi).
+pub fn parse_iso(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let n = |i: usize, l: usize| -> Option<i64> { s.get(i..i + l)?.parse::<i64>().ok().filter(|_| s.as_bytes()[i..i + l].iter().all(u8::is_ascii_digit)) };
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b' ') || b[13] != b':' || b[16] != b':' {
+        return None;
+    }
+    let (y, mo, d, h, mi, se) = (n(0, 4)?, n(5, 2)?, n(8, 2)?, n(11, 2)?, n(14, 2)?, n(17, 2)?);
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 24 || mi > 59 || se > 59 {
+        return None;
+    }
+    let mut i = 19;
+    let mut ms = 0;
+    if b[i] == b'.' {
+        let debut = i + 1;
+        i = debut;
+        while i < b.len() && b[i].is_ascii_digit() {
+            i += 1;
+        }
+        let f = &s[debut..i];
+        if f.is_empty() {
+            return None;
+        }
+        ms = format!("{:0<3}", &f[..f.len().min(3)]).parse::<i64>().ok()?;
+    }
+    let decalage = match &s[i..] {
+        "Z" => 0,
+        z if z.len() == 6 && (z.starts_with('+') || z.starts_with('-')) && z.as_bytes()[3] == b':' => {
+            let t = z[1..3].parse::<i64>().ok()? * 60 + z[4..6].parse::<i64>().ok()?;
+            if z.starts_with('+') { t } else { -t }
+        }
+        _ => return None,
+    };
+    Some(((jours_depuis_civil(y, mo, d) * 24 + h) * 60 + mi - decalage) * 60_000 + se * 1000 + ms)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -34,5 +80,8 @@ mod tests {
         assert_eq!(iso(1_794_927_540_123), "2026-11-17T14:59:00.123Z");
         assert_eq!(iso(951_782_400_000), "2000-02-29T00:00:00.000Z");
         assert_eq!(iso(-1), "1969-12-31T23:59:59.999Z");
+        assert_eq!(parse_iso("2026-11-17T14:59:00.123456789Z"), Some(1_794_927_540_123));
+        assert_eq!(parse_iso("2026-11-17T15:59:00+01:00"), Some(1_794_927_540_000));
+        assert_eq!(parse_iso("pas une date"), None);
     }
 }
