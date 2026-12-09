@@ -3,6 +3,7 @@
 //! - liste de Dozzle (`list_containers{include_labels}`, ~0,5 Mo) toutes les `pas_liste_s` (60 s par défaut) → événements dérivés + `containers-changed` ;
 //! - Prometheus toutes les `pas_metriques_s` (30 s) : `query_range` depuis le dernier échantillon vu jusqu'à `maintenant - DECALAGE_S`
 //!   (un scrape tardif d'un autre hôte n'est jamais sauté), pas `pas_echantillon_s` (15 s) ;
+//! - logs (D3, `logs.rs`) toutes les `pas_logs_s` (60 s) ;
 //! - `maybe_flush` chaque tour (le TS : chaque seconde) ; `prune` toutes les heures (rétention).
 //!
 //! Écart 14 (reprise) : après une coupure, le port RATTRAPE depuis Prometheus, au plus `RATTRAPAGE_MAX_S` (30 min) en arrière ; le TS
@@ -26,6 +27,9 @@ pub struct Reglages {
     pub pas_liste_s: i64,
     pub pas_metriques_s: i64,
     pub pas_echantillon_s: i64,
+    /// Ingestion des logs (D3) : cadence en secondes (0 = désactivée) et rang minimum global (1 = tout, comme le TS).
+    pub pas_logs_s: i64,
+    pub logs_niveau_min: u8,
     pub retention_jours: i64,
     /// `instance` Prometheus → identifiant d'hôte de Dozzle (utile seulement quand un même nom de conteneur existe sur deux hôtes).
     pub hote_par_instance: HashMap<String, String>,
@@ -33,7 +37,7 @@ pub struct Reglages {
 
 impl Default for Reglages {
     fn default() -> Self {
-        Reglages { pas_liste_s: 60, pas_metriques_s: 30, pas_echantillon_s: 15, retention_jours: 30, hote_par_instance: HashMap::new() }
+        Reglages { pas_liste_s: 60, pas_metriques_s: 30, pas_echantillon_s: 15, pas_logs_s: 60, logs_niveau_min: 1, retention_jours: 30, hote_par_instance: HashMap::new() }
     }
 }
 
@@ -48,6 +52,7 @@ pub struct Boucle {
     dernier_echantillon_s: i64,
     prochaine_liste: i64,
     prochaines_metriques: i64,
+    prochaines_logs: i64,
     prochain_prune: i64,
     en_panne: HashMap<&'static str, bool>,
 }
@@ -77,6 +82,7 @@ impl Boucle {
             dernier_echantillon_s: depart,
             prochaine_liste: now_ms,
             prochaines_metriques: now_ms,
+            prochaines_logs: now_ms + 5_000,
             prochain_prune: now_ms + 3_600_000,
             en_panne: HashMap::new(),
         }
@@ -136,6 +142,15 @@ impl Boucle {
             let r = self.passe_metriques(db, now);
             self.rapport("prometheus", &r);
             self.prochaines_metriques = now + self.reglages.pas_metriques_s * 1000;
+        }
+        if self.reglages.pas_logs_s > 0 && now >= self.prochaines_logs {
+            let r = super::logs::passe(db, &self.collecteur, &mut self.dozzle, now, self.reglages.retention_jours, self.reglages.logs_niveau_min).map(|b| {
+                for e in b.erreurs {
+                    eprintln!("{e}");
+                }
+            });
+            self.rapport("logs", &r);
+            self.prochaines_logs = now + self.reglages.pas_logs_s * 1000;
         }
         let r = self.collecteur.maybe_flush(db, now);
         self.rapport("base", &r);
