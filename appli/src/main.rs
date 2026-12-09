@@ -14,11 +14,21 @@
 //!  4. Un substitut UTF-16 isolé (tronquage `slice(0, n)` au milieu d'un emoji : 200 pour le journal, 500 pour les logs) est écrit
 //!     U+FFFD : une `String` Rust ne peut pas en porter. C'est aussi ce que node écrit sur stdout ; l'oracle est normalisé par
 //!     `toWellFormed()` dans le cas, jamais dans le port.
-//!  5. Arrêt : SIGTERM/SIGINT sortent en code 0 sous 100 ms (le TS ferme ses serveurs, sort au plus tard à 2 s) ; SQLite est
+//!  5. Arrêt : SIGTERM/SIGINT sortent en code 0 sous 100 ms (2 s au plus quand un collecteur vide son bucket en cours) (le TS ferme ses serveurs, sort au plus tard à 2 s) ; SQLite est
 //!     transactionnel, rien à vider.
 //!  6. `config_json` (table containers) : clés triées, le TS garde l'ordre d'insertion de Dozzle ; même JSON, comparé comme tel.
 //!  7. `update-host` (rafraîchissement des hôtes) appartient à la source de données, pas au cœur du collecteur.
 //!  8. EXTENSION 4317 : label `dozzle.reporting.niveau` (debug/info, warn, error, off) ; aucun oracle TS, tests de spécification.
+//!  9. Métriques : un échantillon `query_range` par pas de 15 s alimente le cœur (moyenne et pic sur 30 s calculés par lui), pas `avg_over_time`.
+//! 10. Mémoire en % : limite cAdvisor nulle (sans limite) = 0 %, Dozzle la rapportait à la mémoire de l'hôte.
+//! 11. Session MCP de Dozzle : une seule initialisation (le TS ré-initialise à chaque appel quand Dozzle ne rend pas d'`Mcp-Session-Id`).
+//! 12. Au plus 25 `inspect` par passe de liste ; au-delà `die` sans code de sortie.
+//! 13. Un conteneur qui disparaît de la liste sans état non-`running` intermédiaire n'émet pas d'événement ; `containers-changed` le retire.
+//! 14. Reprise : après une coupure, rattrapage depuis Prometheus (30 min au plus) ; le TS perdait les échantillons de la coupure.
+//! 15. `parseSse` (flux SSE de Dozzle) sans objet : le flux n'est jamais ouvert.
+//! 16. Logs : l'outil MCP rend les N plus récentes lignes ; le port remonte sur 3 pages au plus, le reste plus ancien est perdu (le TS paginait du plus ancien).
+//! 17. Logs : lecture séquentielle, cadence 60 s (le TS : 4 en parallèle, 2 s).
+//! 18. Logs : une ligne sans horodatage lisible est ignorée.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -94,6 +104,28 @@ fn main() {
         }
     };
     println!("dozzle-reporting {} (squelette) écoute sur :{}", env!("CARGO_PKG_VERSION"), cfg.port);
+    // Collecteur : seulement si PROMETHEUS_URL est posée. Sa base est la sienne (un fil, une connexion SQLite).
+    let collecteur = match source::depuis_env(&env, &cfg, horloge::maintenant_ms()) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("fatal: {e}");
+            std::process::exit(1);
+        }
+    };
+    if let Some(mut b) = collecteur {
+        let base = match store::open_db(&cfg.db_path) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("fatal: {e}");
+                std::process::exit(1);
+            }
+        };
+        COLLECTEUR_ACTIF.store(true, std::sync::atomic::Ordering::SeqCst);
+        std::thread::spawn(move || {
+            b.executer(&base, &ARRET, &horloge::maintenant_ms, &std::thread::sleep);
+            COLLECTEUR_ACTIF.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
     let cfg = std::sync::Arc::new(cfg);
     arret_propre();
     for flux in ecoute.incoming().flatten() {
@@ -113,6 +145,8 @@ fn main() {
 }
 
 static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Vrai tant que le fil du collecteur n'a pas vidé son bucket de sortie.
+static COLLECTEUR_ACTIF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 extern "C" fn sur_signal(_: i32) {
     ARRET.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -132,6 +166,13 @@ fn arret_propre() {
     }
     std::thread::spawn(|| {
         while !ARRET.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        // Le collecteur vide son bucket (au plus 2 s) avant la sortie.
+        for _ in 0..20 {
+            if !COLLECTEUR_ACTIF.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         println!("{} stopping", horloge::iso(horloge::maintenant_ms()));
