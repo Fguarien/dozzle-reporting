@@ -588,6 +588,7 @@ impl Appel<'_> {
         let mut trouves: Vec<(f64, String)> = Vec::new();
         let mut erreurs: Vec<String> = Vec::new();
         let mut dz = self.dz();
+        dz.amorcer_concurrent(cibles.iter().take(plafond).filter(|c| c.instance == self.m.r.instance).count().min(8));
         for c in cibles.iter().take(plafond) {
             if c.instance != self.m.r.instance {
                 continue;

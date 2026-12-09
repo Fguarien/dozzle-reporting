@@ -431,6 +431,11 @@ fn rejouer() -> (usize, Vec<String>) {
         let mut vu: Vec<String> = faux.journal.lock().map(|g| g.iter().map(|s| masque(s)).collect()).unwrap_or_default();
         let mut attendu_j: Vec<String> = att["journal"].as_array().map(|a| a.iter().map(|s| s.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
         // Recherche dans les journaux de plusieurs conteneurs : le TS en interroge 8 à la fois, le port un par un (ordre non comparé).
+        // `rpc_find_containers` : le TS lit la liste par le flux d'événements (`/api/events/stream`, hors journal) ; le port la lit par
+        // `list_containers` du MCP natif (écart 26, ménage dockerd) : la poignée de main MCP est la seule trace de plus.
+        if String::from_utf8_lossy(&req.corps).contains("\"rpc_find_containers\"") {
+            vu.retain(|r| !(r.contains("\"method\":\"initialize\"") || r.contains("notifications/initialized")));
+        }
         if corps_recherche(&req) {
             vu.sort();
             attendu_j.sort();

@@ -192,6 +192,18 @@ impl Dozzle {
         Ok(texte)
     }
 
+    /// Le TS lance jusqu'à 8 lectures de journaux À LA FOIS (`mapLimit(…, 8, …)`) : aucune n'a encore de session MCP, chacune fait donc sa
+    /// propre poignée de main (écart 27). On l'imite : `k` poignées de main avant les `k` appels (écart sans effet sur les réponses).
+    pub fn amorcer_concurrent(&mut self, k: usize) {
+        if !self.mcp_initialise {
+            for _ in 0..k {
+                if self.initialiser().is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
     /// Liste des conteneurs, étiquettes comprises (spike du 2026-12-09 : ~0,5 Mo, ~0,5 s, ne passe pas par le flux d'événements).
     pub fn liste_conteneurs(&mut self) -> Result<Vec<Value>, ErrDozzle> {
         let t = self.outil("list_containers", &json!({"include_labels": true}))?;
