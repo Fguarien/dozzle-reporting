@@ -51,7 +51,7 @@ pub fn lire_matrice(texte: &str) -> Result<Vec<Serie>, String> {
             .map(|vs| {
                 vs.iter()
                     .filter_map(|p| {
-                        let t = p.first()?.as_f64()?;
+                        let t = p.get(0)?.as_f64()?;
                         let x: f64 = p.get(1)?.as_str()?.parse().ok()?;
                         x.is_finite().then_some((t, x))
                     })
