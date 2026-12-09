@@ -31,6 +31,7 @@ mod horloge;
 mod http;
 mod llm;
 mod mcp;
+mod source;
 mod store;
 mod ui;
 
