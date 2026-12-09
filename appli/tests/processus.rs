@@ -5,6 +5,10 @@ use std::net::TcpStream;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+extern "C" {
+    fn kill(pid: i32, sig: i32) -> i32;
+}
+
 fn get(port: u16, chemin: &str) -> Option<String> {
     let mut s = TcpStream::connect(("127.0.0.1", port)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
@@ -36,9 +40,9 @@ fn journal_d_acces_et_arret_sur_sigterm() {
     }
     let r = get(port, "/inconnu?secret=1").expect("réponse du serveur");
     assert!(r.starts_with("HTTP/1.1 404"), "{r}");
-    // `kill` du système (aucun appel C dans le test).
-    let st = Command::new("kill").arg("-TERM").arg(enfant.id().to_string()).status().expect("kill");
-    assert!(st.success());
+    // SAFETY: `kill` (libc) avec le pid d'un enfant vivant que ce test a lancé et qu'il n'a pas encore attendu.
+    let rc = unsafe { kill(i32::try_from(enfant.id()).expect("pid"), 15) };
+    assert_eq!(rc, 0, "kill -TERM");
     let fin = Instant::now();
     let code = loop {
         if let Some(c) = enfant.try_wait().expect("try_wait") {
