@@ -1,7 +1,7 @@
 //! Les 27 outils MCP (port de `src/mcp/tools.ts`) : mêmes requêtes SQL, mêmes textes. Un outil rend un texte et un drapeau d'erreur ;
 //! une exception du TS (`throw`) devient « <outil> failed: <message> ».
 
-use super::fmt::{fmt_bytes, fmt_temps, fmt_time, iso_ms, pad_end, parse_time, pct, to_fixed, H};
+use super::fmt::{fmt_bytes, fmt_temps, fmt_time, iso_ms, pad_end, parse_time, pct, H};
 use super::zod::Args;
 use super::Mcp;
 use crate::alerts::{tranche16, Alerts};
