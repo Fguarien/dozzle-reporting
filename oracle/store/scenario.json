@@ -1,0 +1,28 @@
+{"now": 1794927600000,
+ "lines": [
+  {"instance_id":"main","host":"local","container_id":"c1","container_name":"tailscale-dns","ts":1794927540000,"level":"info","message":"[INFO] A IN www.google.com"},
+  {"instance_id":"main","host":"local","container_id":"c1","container_name":"tailscale-dns","ts":1794927570000,"level":"info","message":"second line"},
+  {"instance_id":"main","host":"local","container_id":"c1","container_name":"tailscale-dns","ts":1794927570000,"level":"info","message":"second line"},
+  {"instance_id":"main","host":"h2","container_id":"a","container_name":"nginx","ts":1794927000000,"level":"fatal","message":"boom 100% sure_thing \\ back"},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":1794926000000,"level":"WARNING","message":"ok"},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":1794925000000,"level":"trace","message":"İstanbul KELVIN K ǅ"},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":1794924000000,"level":"???","message":"niveau inconnu"},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":0,"level":"info","message":"ts zero ignoré"},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":1794923000000,"level":"info","message":""},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":1794922000000,"level":"error","message":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bbbbbbbbbb"},
+  {"instance_id":"main","host":"h2","container_id":"b","container_name":"caddy","ts":1794921000000,"level":"error","message":"émoji 😀 fin"}
+ ],
+ "queries": [
+  {"limit":1},
+  {"limit":50},
+  {"limit":50,"container":"nginx","levels":["error"]},
+  {"limit":50,"text":"100%"},
+  {"limit":50,"text":"nope"},
+  {"limit":50,"text":"_"},
+  {"limit":50,"text":"\\"},
+  {"limit":50,"text":"ISTANBUL"},
+  {"limit":3,"levels":["warn","error"],"container":"caddy"},
+  {"limit":50,"from":1794922000000,"to":1794926000000},
+  {"limit":50,"from":1794927600000,"to":1794900000000},
+  {"limit":50,"text":"aaa","levels":["error","err"]}
+ ]}

@@ -129,3 +129,82 @@ fn contrat_4318_la_sonde_lit_une_base_creee_par_le_port() {
     drop(db);
     nettoyer(&p);
 }
+
+mod logindex_oracle {
+    use super::super::logindex::*;
+    use super::super::*;
+    use serde_json::{json, Value};
+
+    fn lignes(sc: &Value) -> Vec<StoredLine> {
+        let t = |l: &Value, k: &str| l[k].as_str().unwrap_or("").to_string();
+        sc["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| StoredLine {
+                instance_id: t(l, "instance_id"),
+                host: t(l, "host"),
+                container_id: t(l, "container_id"),
+                container_name: t(l, "container_name"),
+                ts: l["ts"].as_i64().unwrap(),
+                level: t(l, "level"),
+                message: t(l, "message"),
+            })
+            .collect()
+    }
+
+    fn requete(q: &Value, now: i64) -> LogQuery {
+        LogQuery {
+            container: q["container"].as_str().map(str::to_string),
+            levels: q["levels"].as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()).unwrap_or_default(),
+            text: q["text"].as_str().map(str::to_string),
+            from: q["from"].as_i64(),
+            to: q["to"].as_i64(),
+            now,
+            limit: q["limit"].as_i64().unwrap(),
+        }
+    }
+
+    fn en_json(r: &LogQueryResult) -> Value {
+        json!({
+            "rows": r.rows.iter().map(|x| json!({"ts": x.ts, "level": x.level, "container": x.container, "message": x.message})).collect::<Vec<_>>(),
+            "total": r.total, "from": r.from, "to": r.to, "bars": r.bars,
+        })
+    }
+
+    /// Scénario rejoué sur l'ANCIEN TS (conteneur jetable, `oracle/store/attendu.json`) puis sur le port : identiques.
+    #[test]
+    fn index_des_logs_identique_a_l_ancien_ts() {
+        let sc: Value = serde_json::from_str(include_str!("../../../oracle/store/scenario.json")).unwrap();
+        let attendu: Value = serde_json::from_str(include_str!("../../../oracle/store/attendu.json")).unwrap();
+        let db = open_db(":memory:").unwrap();
+        let ls = lignes(&sc);
+        assert_eq!(insert_lines(&db, &ls).unwrap(), attendu["inserted"].as_i64().unwrap());
+        assert_eq!(insert_lines(&db, &ls[..1]).unwrap(), attendu["again"].as_i64().unwrap());
+        let now = sc["now"].as_i64().unwrap();
+        let qs = sc["queries"].as_array().unwrap();
+        assert_eq!(qs.len(), attendu["queries"].as_array().unwrap().len());
+        for (i, q) in qs.iter().enumerate() {
+            let r = query_logs(&db, &requete(q, now)).unwrap();
+            assert_eq!(en_json(&r), attendu["queries"][i], "requête {i} : {q}");
+        }
+        let msgs: Vec<Value> = db
+            .requete("SELECT message FROM log_lines ORDER BY ts, message", &[])
+            .unwrap()
+            .into_iter()
+            .map(|l| json!(l[0].texte().unwrap()))
+            .collect();
+        assert_eq!(Value::Array(msgs), attendu["messages"]);
+    }
+
+    #[test]
+    fn prune_purge_hors_retention() {
+        let db = open_db(":memory:").unwrap();
+        let now = 2_000_000_000_000_i64;
+        let vieux = now - 40 * 86_400_000;
+        db.requete("INSERT INTO log_lines(ts,instance_id,host,container_id,container_name,level,message) VALUES(?, 'i','h','c','n','info','m')", &[Val::Int(vieux)]).unwrap();
+        db.requete("INSERT INTO log_lines(ts,instance_id,host,container_id,container_name,level,message) VALUES(?, 'i','h','c','n','info','m')", &[Val::Int(now)]).unwrap();
+        prune(&db, 30, now).unwrap();
+        assert_eq!(db.requete("SELECT count(*) FROM log_lines", &[]).unwrap()[0][0].entier(), Some(1));
+    }
+}
