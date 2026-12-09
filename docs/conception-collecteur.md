@@ -34,3 +34,12 @@ Manque connu de cette source : pas de code de sortie ni d'événement `oom` dans
 ## État de l'unité U1 (2026-12-09 soir)
 Livré : cœur du collecteur (PR 8, oracle `handle()` rejoué sur le TS, 25 messages, 6 tables comparées ; mutants : 1 test rouge) et filtre par label (PR 10, 4 tests de spécification, mutants : 4 rouges), écarts 6 à 8.
 Reste de U1 : les deux sources (client HTTP Prometheus `query_range` → `container-stat` ; client MCP de Dozzle avec ses modes d'auth `none`/`forward-proxy`/`simple` → `containers-changed`), la boucle (cadence, reprise après coupure, arrêt), l'ingestion des logs (D3) et les 12 tests TS à reprendre un à un.
+
+## État de l'unité U1 (2026-12-09 nuit) — TERMINÉE
+
+Livré, CI verte, fusionné dans `port-rust` : PR 8 (cœur), PR 10 (label 4317), PR 13 (client HTTP, Prometheus, client MCP de Dozzle, cycle de vie, boucle), PR 15 (ingestion des logs D3, 12 tests TS repris un à un), PR 17 (câblage dans `main`, écarts 9 à 18). 82 tests au total.
+Preuves : oracle `handle()` rejoué sur le TS (25 messages, 6 tables) ; sources testées contre des faux serveurs qui journalisent la requête à l'octet ; mutants inverses vérifiés en CI : 4 mutants → 6 tests rouges (sources), 5 mutants effectifs → 10 rouges (logs, collecteur ; un 6e mutant, la garde « liste vide » de `containers-changed`, est ÉQUIVALENT : `retire_missing` ignore déjà une liste vide).
+Mesuré le 2026-12-09 (lecture seule) : `list_containers` rend un tableau JSON (texte de l'outil), pas d'`Mcp-Session-Id` ; `get_container_logs` rend les N lignes les PLUS RÉCENTES de la fenêtre + `(showing the newest N of M entries…)`.
+À mesurer à la bascule (U8, A/B `dockerd`, valeur à battre 57,9 % d'un cœur) : que `list_containers{include_labels:true}` ne rallume pas le StatsCollector ; la perte de l'écart 16 ; le niveau plancher des logs (`LOGS_NIVEAU_MIN`, défaut `info` = tout).
+Variables nouvelles (aucune dans le TS) : `PROMETHEUS_URL` (sans elle, le binaire reste le squelette), `PROM_INSTANCE_HOSTS`, `LOGS_INTERVAL_S`, `LOGS_NIVEAU_MIN`.
+Reste : U2 (alertes, triage, dispatcher, SMTP, hub, résumé hebdomadaire 4317), puis U3 à U8.
