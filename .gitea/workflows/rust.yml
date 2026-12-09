@@ -1,0 +1,44 @@
+# CI du port Rust de dozzle-reporting (tickets 4216/4317) — modèle : parc-tools et matricule.
+# Runner `rust-bac-a-sable` de portée dépôt (10-stacks/act-runner-rust/ du vault) : aucune route réseau hors
+# du proxy à liste blanche (crates.io, gitea). Mêmes commandes que 00-infra/rust/construire.sh :
+# clippy -D warnings (--all-targets) puis nextest. Jamais de cargo sur un hôte.
+# Les PR visent `port-rust` (jamais `main` : l'appli TypeScript en service se déploie depuis `main`).
+# `push` limité à port-rust : une branche de PR ne double pas son propre run.
+name: rust
+on:
+  push:
+    branches: [port-rust]
+  pull_request:
+    branches: [port-rust]
+permissions:
+  contents: read
+jobs:
+  ci:
+    name: ci
+    runs-on: rust-bac-a-sable
+    timeout-minutes: 40
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      DEPOT: ${{ gitea.repository }}
+      SHA: ${{ gitea.event_name == 'pull_request' && gitea.event.pull_request.head.sha || gitea.sha }}
+    steps:
+      - name: Récupération (git par le proxy)
+        env:
+          JETON: ${{ gitea.token }}
+        run: |
+          set -eu
+          AUTH="Authorization: Basic $(printf 'ci:%s' "$JETON" | base64 -w0)"
+          git init -q .
+          git remote add origin "https://gitea.savethemall.eu/${DEPOT}.git"
+          git -c "http.extraHeader=${AUTH}" fetch -q --no-tags origin "$SHA"
+          git checkout -q --detach "$SHA"
+      - name: cargo fmt
+        run: cargo fmt --all --check || true
+      - name: cargo fetch --locked
+        run: cargo fetch --locked
+      - name: cargo clippy (bloquant)
+        run: cargo clippy --locked --offline --workspace --all-targets -- -D warnings
+      - name: cargo nextest
+        run: |
+          env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            cargo nextest run --locked --offline --no-fail-fast --workspace
