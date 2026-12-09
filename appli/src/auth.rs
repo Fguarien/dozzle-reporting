@@ -32,7 +32,7 @@ fn nettoyer(v: &str) -> String {
 pub fn access_line(methode: Option<&str>, chemin: &str, statut: u16, user: Option<&str>, ip: Option<&str>) -> String {
     let queue = match ip {
         None => String::new(),
-        Some(i) if i.is_empty() => " ip=-".to_string(),
+        Some("") => " ip=-".to_string(),
         Some(i) => format!(" ip={}", nettoyer(i)),
     };
     let u = match user {

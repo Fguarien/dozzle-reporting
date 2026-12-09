@@ -122,8 +122,9 @@ extern "C" {
 fn arret_propre() {
     // SAFETY: `signal` (libc, déjà liée par std) reçoit un gestionnaire `extern "C"` qui ne fait qu'une écriture atomique.
     unsafe {
-        signal(15, sur_signal as usize);
-        signal(2, sur_signal as usize);
+        let h: extern "C" fn(i32) = sur_signal;
+        signal(15, h as usize);
+        signal(2, h as usize);
     }
     std::thread::spawn(|| {
         while !ARRET.load(std::sync::atomic::Ordering::SeqCst) {
