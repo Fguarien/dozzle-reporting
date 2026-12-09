@@ -41,6 +41,13 @@
 //! 24. Hub en `http://` seulement (une URL `https://` donne « notify failed: fetch failed ») ; les redirections ne sont pas suivies.
 //! 25. EXTENSION 4317 : résumé hebdomadaire du problème principal (règle dans `notify/hebdo.rs`, planifié par `notify/planif.rs`, lundi à
 //!     `REVIEW_HOUR` locale) ; aucun oracle TS, tests de spécification et mutant inverse.
+//! 26. U3 : `rpc_find_containers` (et `trouver`) lit la liste par `list_containers` du MCP natif de Dozzle, comme le collecteur, et non
+//!     par le flux `/api/events/stream` du TS (qui rallume le StatsCollector de Dozzle). Seule trace de plus côté Dozzle : la poignée de main MCP.
+//! 27. U3 : `search_logs` interroge les conteneurs un par un (le TS : 8 à la fois). Les poignées de main sont imitées (`amorcer_concurrent`) ;
+//!     l'ORDRE des requêtes n'est pas comparé par l'oracle pour cet outil. Un horodatage invalide (`NaN`) rend le comparateur du tri
+//!     incohérent : V8 range alors par insertion dichotomique, imitée ici (exacte pour moins de 64 lignes, ordre non garanti au-delà).
+//! 28. U3 : `Date.parse` : seules les formes ISO 8601 (`AAAA[-MM[-JJ]][T| ]HH:MM[:SS[.fff]][Z|±HH:MM]`) sont reconnues ; les formes de l'ancien
+//!     analyseur de V8 (« Jan 14 2027 », `2027/01/14`, `2027-1-4`) donnent « invalide » ici, une date valide là-bas.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
