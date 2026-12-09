@@ -426,7 +426,7 @@ fn rejouer() -> (usize, Vec<String>) {
             ecart.push(format!("type {:?} attendu {}", ctype, att["ctype"]));
         }
         if att["corps"].as_str() != Some(corps.as_str()) {
-            ecart.push(format!("corps :\n   obtenu  {}\n   attendu {}", corps.chars().take(600).collect::<String>(), att["corps"].as_str().unwrap_or("").chars().take(600).collect::<String>()));
+            ecart.push(format!("corps :\n   obtenu  {}\n   attendu {}", corps.chars().take(900).collect::<String>(), att["corps"].as_str().unwrap_or("").chars().take(900).collect::<String>()));
         }
         let mut vu: Vec<String> = faux.journal.lock().map(|g| g.iter().map(|s| masque(s)).collect()).unwrap_or_default();
         let mut attendu_j: Vec<String> = att["journal"].as_array().map(|a| a.iter().map(|s| s.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
@@ -436,7 +436,9 @@ fn rejouer() -> (usize, Vec<String>) {
             attendu_j.sort();
         }
         if vu != attendu_j {
-            ecart.push(format!("requêtes vers Dozzle :\n   obtenu  {vu:?}\n   attendu {attendu_j:?}"));
+            let i = vu.iter().zip(&attendu_j).position(|(a, b)| a != b).unwrap_or(vu.len().min(attendu_j.len()));
+            let court = |v: &[String]| v.get(i).map_or("(rien)".to_string(), |x| x.chars().take(700).collect::<String>().replace("\r\n", "|"));
+            ecart.push(format!("requêtes vers Dozzle : {} obtenues, {} attendues, 1re différence au rang {i} :\n   obtenu  {}\n   attendu {}", vu.len(), attendu_j.len(), court(&vu), court(&attendu_j)));
         }
         let d = etat.db.lock().unwrap_or_else(|p| p.into_inner());
         for t in ["findings", "mute_rules", "alerts", "changes", "mcp_calls", "api_tokens", "kv"] {
@@ -461,5 +463,5 @@ fn corps_recherche(req: &Requete) -> bool {
 fn oracle_276_cas_identiques_a_l_ancien_serveur() {
     let (n, ecarts) = rejouer();
     assert_eq!(n, 276, "nombre de cas de l'oracle");
-    assert!(ecarts.is_empty(), "{} cas sur {n} diffèrent de l'ancien serveur :\n{}", ecarts.len(), ecarts.iter().take(8).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(ecarts.is_empty(), "{} cas sur {n} diffèrent de l'ancien serveur :\n{}", ecarts.len(), ecarts.iter().take(30).cloned().collect::<Vec<_>>().join("\n"));
 }
