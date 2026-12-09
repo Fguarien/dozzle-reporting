@@ -21,3 +21,16 @@
 
 ## État
 Mesure faite, conception écrite. **Aucune ligne de collecteur n'est encore portée** : 333 lignes de `collector.ts` + `ghosts` + leurs 12 tests restent à porter avec leur oracle (unité U1 suivante). Décisions qui reviennent à Fred : le nom du label (point 3) ; le choix A/B s'il impose de recréer cAdvisor sur six hôtes.
+
+## Spike du 2026-12-09 (soir) — la liste de Dozzle rend les labels : voie B retenue pour 4317
+
+Décision de Fred (2026-12-09) : label `dozzle.reporting.niveau`, lu dans la liste des conteneurs de Dozzle d'abord, cAdvisor en repli seulement (et alors retour à Fred avant de toucher aux 6 hôtes).
+Mesure, lecture seule, depuis le conteneur du TS en service (`DozzleClient.nativeTool`, MCP natif de Dozzle `/api/mcp`) :
+- `list_containers` sans argument : 395 conteneurs, 105 117 octets, 251 ms, champs `id name image state health host created`, **pas de `labels`** ;
+- `list_containers` avec `include_labels: true` : 395 conteneurs, 493 442 octets, 558 ms, champ `labels` présent (`com.docker.compose.config-hash`, `com.docker.compose.image`…).
+Donc la voie B est possible **sans le flux SSE** : la source du collecteur appelle `list_containers{include_labels:true}` (~0,5 Mo par passe : cadence de l'ordre de la minute, pas de la seconde) et le traduit en messages `containers-changed` pour le cœur (U1, fait). Reste à vérifier à la bascule (U8, A/B `dockerd`) que cet appel ne rallume pas le StatsCollector de Dozzle (il appelle `ListAllContainers`, pas `SubscribeEvents`, d'après les sources de Dozzle).
+Manque connu de cette source : pas de code de sortie ni d'événement `oom` dans la liste ; ils viennent d'un diff d'état (`running` → `exited`) puis d'un `inspect` ponctuel ou de `container_oom_events_total` (cAdvisor). Le cœur reçoit alors un `container-event` synthétisé.
+
+## État de l'unité U1 (2026-12-09 soir)
+Livré : cœur du collecteur (PR 8, oracle `handle()` rejoué sur le TS, 25 messages, 6 tables comparées ; mutants : 1 test rouge) et filtre par label (PR 10, 4 tests de spécification, mutants : 4 rouges), écarts 6 à 8.
+Reste de U1 : les deux sources (client HTTP Prometheus `query_range` → `container-stat` ; client MCP de Dozzle avec ses modes d'auth `none`/`forward-proxy`/`simple` → `containers-changed`), la boucle (cadence, reprise après coupure, arrêt), l'ingestion des logs (D3) et les 12 tests TS à reprendre un à un.
