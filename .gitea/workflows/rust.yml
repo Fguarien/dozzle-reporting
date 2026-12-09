@@ -32,8 +32,8 @@ jobs:
           git remote add origin "https://gitea.savethemall.eu/${DEPOT}.git"
           git -c "http.extraHeader=${AUTH}" fetch -q --no-tags origin "$SHA"
           git checkout -q --detach "$SHA"
-      - name: cargo fmt
-        run: cargo fmt --all --check || true
+      - name: empreintes de l'amalgame SQLite
+        run: cd appli/vendor && sha256sum -c SHA256SUMS
       - name: cargo fetch --locked
         run: cargo fetch --locked
       - name: cargo clippy (bloquant)

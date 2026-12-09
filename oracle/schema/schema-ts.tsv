@@ -1,0 +1,184 @@
+M	index	alerts_fp	alerts	CREATE INDEX alerts_fp ON alerts(fingerprint, ts)
+M	index	alerts_ts	alerts	CREATE INDEX alerts_ts ON alerts(ts)
+M	index	changes_name	changes	CREATE INDEX changes_name ON changes(container_name, ts)
+M	index	changes_ts	changes	CREATE INDEX changes_ts ON changes(ts)
+M	index	containers_name	containers	CREATE INDEX containers_name ON containers(name)
+M	index	events_name	events	CREATE INDEX events_name ON events(container_name, ts)
+M	index	events_ts	events	CREATE INDEX events_ts ON events(ts)
+M	index	log_lines_dedup	log_lines	CREATE UNIQUE INDEX log_lines_dedup ON log_lines(instance_id, container_id, ts, message)
+M	index	log_lines_name	log_lines	CREATE INDEX log_lines_name ON log_lines(container_name, ts)
+M	index	log_lines_ts	log_lines	CREATE INDEX log_lines_ts ON log_lines(ts)
+M	index	mcp_calls_ts	mcp_calls	CREATE INDEX mcp_calls_ts ON mcp_calls(ts)
+M	index	metric_roll_ts	metric_roll	CREATE INDEX metric_roll_ts ON metric_roll(ts)
+M	index	metrics_name	metrics	CREATE INDEX metrics_name ON metrics(container_name, ts)
+M	index	metrics_ts	metrics	CREATE INDEX metrics_ts ON metrics(ts)
+M	table	alerts	alerts	CREATE TABLE alerts ( id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, last_ts INTEGER NOT NULL, instance_id TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, level TEXT NOT NULL, container_name TEXT, host TEXT, fingerprint TEXT NOT NULL, title TEXT, summary TEXT, status TEXT NOT NULL, suppressed_reason TEXT, parent_id INTEGER, absorbed INTEGER NOT NULL DEFAULT 0, event_count INTEGER NOT NULL DEFAULT 1, sample TEXT , rating INTEGER NOT NULL DEFAULT 0)
+M	table	api_tokens	api_tokens	CREATE TABLE api_tokens ( id INTEGER PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, last_used INTEGER, calls INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0 )
+M	table	changes	changes	CREATE TABLE changes ( rowid INTEGER PRIMARY KEY, ts INTEGER NOT NULL, instance_id TEXT NOT NULL, host TEXT, container_id TEXT, container_name TEXT NOT NULL, kind TEXT NOT NULL, origin TEXT, before TEXT, after TEXT, detail TEXT )
+M	table	containers	containers	CREATE TABLE containers ( instance_id TEXT NOT NULL, id TEXT NOT NULL, host TEXT NOT NULL, name TEXT NOT NULL, image TEXT, image_id TEXT, state TEXT, health TEXT, config_hash TEXT, config_json TEXT, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, PRIMARY KEY (instance_id, id) )
+M	table	events	events	CREATE TABLE events ( rowid INTEGER PRIMARY KEY, ts INTEGER NOT NULL, instance_id TEXT NOT NULL, host TEXT, container_id TEXT, container_name TEXT, name TEXT NOT NULL, level TEXT NOT NULL, detail TEXT )
+M	table	findings	findings	CREATE TABLE findings ( id INTEGER PRIMARY KEY, created INTEGER NOT NULL, updated INTEGER NOT NULL, last_seen INTEGER NOT NULL, resolved_at INTEGER, instance_id TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE, severity TEXT NOT NULL, status TEXT NOT NULL, containers TEXT NOT NULL, headline TEXT NOT NULL, why TEXT, fix TEXT, ignored INTEGER NOT NULL DEFAULT 0 , reopened INTEGER NOT NULL DEFAULT 0, rating INTEGER NOT NULL DEFAULT 0)
+M	table	hosts	hosts	CREATE TABLE hosts ( instance_id TEXT NOT NULL, id TEXT NOT NULL, name TEXT, json TEXT, last_seen INTEGER NOT NULL, PRIMARY KEY (instance_id, id) )
+M	table	kv	kv	CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)
+M	table	live_metrics	live_metrics	CREATE TABLE live_metrics ( instance_id TEXT NOT NULL, container_id TEXT NOT NULL, container_name TEXT NOT NULL, host TEXT NOT NULL, ts INTEGER NOT NULL, cpu REAL NOT NULL, cpu_max REAL NOT NULL, mem REAL NOT NULL, mem_pct REAL NOT NULL, net_rx REAL NOT NULL, net_tx REAL NOT NULL, disk_r REAL NOT NULL, disk_w REAL NOT NULL, PRIMARY KEY (instance_id, container_id) )
+M	table	log_cursor	log_cursor	CREATE TABLE log_cursor ( instance_id TEXT NOT NULL, container_id TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (instance_id, container_id) )
+M	table	log_lines	log_lines	CREATE TABLE log_lines ( id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, instance_id TEXT NOT NULL, host TEXT NOT NULL, container_id TEXT NOT NULL, container_name TEXT NOT NULL, level TEXT NOT NULL, message TEXT NOT NULL )
+M	table	log_volume	log_volume	CREATE TABLE log_volume ( bucket INTEGER NOT NULL, container_name TEXT NOT NULL, level TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (bucket, container_name, level) )
+M	table	mcp_calls	mcp_calls	CREATE TABLE mcp_calls ( id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, token_name TEXT NOT NULL, tool TEXT NOT NULL, ms INTEGER NOT NULL )
+M	table	metric_roll	metric_roll	CREATE TABLE metric_roll ( ts INTEGER NOT NULL, instance_id TEXT NOT NULL, container_id TEXT NOT NULL, container_name TEXT NOT NULL, host TEXT NOT NULL, cpu_avg REAL, cpu_max REAL, mem_avg REAL, mem_max REAL, mem_pct_avg REAL, net_rx REAL, net_tx REAL, disk_r REAL, disk_w REAL, samples INTEGER NOT NULL, PRIMARY KEY (ts, instance_id, container_id) )
+M	table	metrics	metrics	CREATE TABLE metrics ( ts INTEGER NOT NULL, instance_id TEXT NOT NULL, container_id TEXT NOT NULL, container_name TEXT NOT NULL, host TEXT, cpu_avg REAL, cpu_max REAL, mem_avg REAL, mem_max REAL, mem_pct_avg REAL, mem_pct_max REAL, net_rx_bps REAL, net_tx_bps REAL, disk_r_bps REAL, disk_w_bps REAL, samples INTEGER NOT NULL, PRIMARY KEY (instance_id, container_id, ts) )
+M	table	mute_rules	mute_rules	CREATE TABLE mute_rules ( id INTEGER PRIMARY KEY, created INTEGER NOT NULL, alert_id INTEGER NOT NULL UNIQUE, container_name TEXT, kind TEXT NOT NULL, patterns TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1 )
+C	alerts	0	id	INTEGER	0		1
+C	alerts	1	ts	INTEGER	1		0
+C	alerts	2	last_ts	INTEGER	1		0
+C	alerts	3	instance_id	TEXT	1		0
+C	alerts	4	source	TEXT	1		0
+C	alerts	5	kind	TEXT	1		0
+C	alerts	6	level	TEXT	1		0
+C	alerts	7	container_name	TEXT	0		0
+C	alerts	8	host	TEXT	0		0
+C	alerts	9	fingerprint	TEXT	1		0
+C	alerts	10	title	TEXT	0		0
+C	alerts	11	summary	TEXT	0		0
+C	alerts	12	status	TEXT	1		0
+C	alerts	13	suppressed_reason	TEXT	0		0
+C	alerts	14	parent_id	INTEGER	0		0
+C	alerts	15	absorbed	INTEGER	1	0	0
+C	alerts	16	event_count	INTEGER	1	1	0
+C	alerts	17	sample	TEXT	0		0
+C	alerts	18	rating	INTEGER	1	0	0
+C	api_tokens	0	id	INTEGER	0		1
+C	api_tokens	1	name	TEXT	1		0
+C	api_tokens	2	prefix	TEXT	1		0
+C	api_tokens	3	hash	TEXT	1		0
+C	api_tokens	4	created	INTEGER	1		0
+C	api_tokens	5	last_used	INTEGER	0		0
+C	api_tokens	6	calls	INTEGER	1	0	0
+C	api_tokens	7	revoked	INTEGER	1	0	0
+C	changes	0	rowid	INTEGER	0		1
+C	changes	1	ts	INTEGER	1		0
+C	changes	2	instance_id	TEXT	1		0
+C	changes	3	host	TEXT	0		0
+C	changes	4	container_id	TEXT	0		0
+C	changes	5	container_name	TEXT	1		0
+C	changes	6	kind	TEXT	1		0
+C	changes	7	origin	TEXT	0		0
+C	changes	8	before	TEXT	0		0
+C	changes	9	after	TEXT	0		0
+C	changes	10	detail	TEXT	0		0
+C	containers	0	instance_id	TEXT	1		1
+C	containers	1	id	TEXT	1		2
+C	containers	2	host	TEXT	1		0
+C	containers	3	name	TEXT	1		0
+C	containers	4	image	TEXT	0		0
+C	containers	5	image_id	TEXT	0		0
+C	containers	6	state	TEXT	0		0
+C	containers	7	health	TEXT	0		0
+C	containers	8	config_hash	TEXT	0		0
+C	containers	9	config_json	TEXT	0		0
+C	containers	10	first_seen	INTEGER	1		0
+C	containers	11	last_seen	INTEGER	1		0
+C	events	0	rowid	INTEGER	0		1
+C	events	1	ts	INTEGER	1		0
+C	events	2	instance_id	TEXT	1		0
+C	events	3	host	TEXT	0		0
+C	events	4	container_id	TEXT	0		0
+C	events	5	container_name	TEXT	0		0
+C	events	6	name	TEXT	1		0
+C	events	7	level	TEXT	1		0
+C	events	8	detail	TEXT	0		0
+C	findings	0	id	INTEGER	0		1
+C	findings	1	created	INTEGER	1		0
+C	findings	2	updated	INTEGER	1		0
+C	findings	3	last_seen	INTEGER	1		0
+C	findings	4	resolved_at	INTEGER	0		0
+C	findings	5	instance_id	TEXT	1		0
+C	findings	6	fingerprint	TEXT	1		0
+C	findings	7	severity	TEXT	1		0
+C	findings	8	status	TEXT	1		0
+C	findings	9	containers	TEXT	1		0
+C	findings	10	headline	TEXT	1		0
+C	findings	11	why	TEXT	0		0
+C	findings	12	fix	TEXT	0		0
+C	findings	13	ignored	INTEGER	1	0	0
+C	findings	14	reopened	INTEGER	1	0	0
+C	findings	15	rating	INTEGER	1	0	0
+C	hosts	0	instance_id	TEXT	1		1
+C	hosts	1	id	TEXT	1		2
+C	hosts	2	name	TEXT	0		0
+C	hosts	3	json	TEXT	0		0
+C	hosts	4	last_seen	INTEGER	1		0
+C	kv	0	k	TEXT	0		1
+C	kv	1	v	TEXT	1		0
+C	live_metrics	0	instance_id	TEXT	1		1
+C	live_metrics	1	container_id	TEXT	1		2
+C	live_metrics	2	container_name	TEXT	1		0
+C	live_metrics	3	host	TEXT	1		0
+C	live_metrics	4	ts	INTEGER	1		0
+C	live_metrics	5	cpu	REAL	1		0
+C	live_metrics	6	cpu_max	REAL	1		0
+C	live_metrics	7	mem	REAL	1		0
+C	live_metrics	8	mem_pct	REAL	1		0
+C	live_metrics	9	net_rx	REAL	1		0
+C	live_metrics	10	net_tx	REAL	1		0
+C	live_metrics	11	disk_r	REAL	1		0
+C	live_metrics	12	disk_w	REAL	1		0
+C	log_cursor	0	instance_id	TEXT	1		1
+C	log_cursor	1	container_id	TEXT	1		2
+C	log_cursor	2	ts	INTEGER	1		0
+C	log_lines	0	id	INTEGER	0		1
+C	log_lines	1	ts	INTEGER	1		0
+C	log_lines	2	instance_id	TEXT	1		0
+C	log_lines	3	host	TEXT	1		0
+C	log_lines	4	container_id	TEXT	1		0
+C	log_lines	5	container_name	TEXT	1		0
+C	log_lines	6	level	TEXT	1		0
+C	log_lines	7	message	TEXT	1		0
+C	log_volume	0	bucket	INTEGER	1		1
+C	log_volume	1	container_name	TEXT	1		2
+C	log_volume	2	level	TEXT	1		3
+C	log_volume	3	n	INTEGER	1		0
+C	mcp_calls	0	id	INTEGER	0		1
+C	mcp_calls	1	ts	INTEGER	1		0
+C	mcp_calls	2	token_name	TEXT	1		0
+C	mcp_calls	3	tool	TEXT	1		0
+C	mcp_calls	4	ms	INTEGER	1		0
+C	metric_roll	0	ts	INTEGER	1		1
+C	metric_roll	1	instance_id	TEXT	1		2
+C	metric_roll	2	container_id	TEXT	1		3
+C	metric_roll	3	container_name	TEXT	1		0
+C	metric_roll	4	host	TEXT	1		0
+C	metric_roll	5	cpu_avg	REAL	0		0
+C	metric_roll	6	cpu_max	REAL	0		0
+C	metric_roll	7	mem_avg	REAL	0		0
+C	metric_roll	8	mem_max	REAL	0		0
+C	metric_roll	9	mem_pct_avg	REAL	0		0
+C	metric_roll	10	net_rx	REAL	0		0
+C	metric_roll	11	net_tx	REAL	0		0
+C	metric_roll	12	disk_r	REAL	0		0
+C	metric_roll	13	disk_w	REAL	0		0
+C	metric_roll	14	samples	INTEGER	1		0
+C	metrics	0	ts	INTEGER	1		3
+C	metrics	1	instance_id	TEXT	1		1
+C	metrics	2	container_id	TEXT	1		2
+C	metrics	3	container_name	TEXT	1		0
+C	metrics	4	host	TEXT	0		0
+C	metrics	5	cpu_avg	REAL	0		0
+C	metrics	6	cpu_max	REAL	0		0
+C	metrics	7	mem_avg	REAL	0		0
+C	metrics	8	mem_max	REAL	0		0
+C	metrics	9	mem_pct_avg	REAL	0		0
+C	metrics	10	mem_pct_max	REAL	0		0
+C	metrics	11	net_rx_bps	REAL	0		0
+C	metrics	12	net_tx_bps	REAL	0		0
+C	metrics	13	disk_r_bps	REAL	0		0
+C	metrics	14	disk_w_bps	REAL	0		0
+C	metrics	15	samples	INTEGER	1		0
+C	mute_rules	0	id	INTEGER	0		1
+C	mute_rules	1	created	INTEGER	1		0
+C	mute_rules	2	alert_id	INTEGER	1		0
+C	mute_rules	3	container_name	TEXT	0		0
+C	mute_rules	4	kind	TEXT	1		0
+C	mute_rules	5	patterns	TEXT	1		0
+C	mute_rules	6	active	INTEGER	1	1	0
+P	wal
