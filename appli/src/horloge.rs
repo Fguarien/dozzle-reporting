@@ -1,7 +1,7 @@
 //! Horodatage ISO 8601 UTC à la milliseconde (`new Date().toISOString()`), sans crate.
 
 /// Jours depuis 1970-01-01 vers (année, mois, jour) — algorithme « civil_from_days » de H. Hinnant.
-fn civil(jours: i64) -> (i64, i64, i64) {
+pub(crate) fn civil(jours: i64) -> (i64, i64, i64) {
     let z = jours + 719_468;
     let ere = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -24,7 +24,7 @@ pub fn maintenant_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
 }
 
-fn jours_depuis_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn jours_depuis_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let ere = y.div_euclid(400);
     let yoe = y.rem_euclid(400);

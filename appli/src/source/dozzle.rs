@@ -57,6 +57,8 @@ pub struct Dozzle {
     pub jeton_mcp: Option<String>,
     pub delai: Duration,
     cookie: Option<String>,
+    /// Vrai : les requêtes sont écrites comme le `fetch` de Node (octets comparés à l'oracle, unité 2) ; faux : client du collecteur.
+    pub undici: bool,
     mcp_initialise: bool,
     session: Option<String>,
 }
@@ -67,7 +69,7 @@ fn coupe(s: &str, n: usize) -> String {
 
 impl Dozzle {
     pub fn new(url: &str, auth: Auth, jeton_mcp: Option<String>, delai: Duration) -> Dozzle {
-        Dozzle { url: url.trim_end_matches('/').to_string(), auth, jeton_mcp, delai, cookie: None, mcp_initialise: false, session: None }
+        Dozzle { url: url.trim_end_matches('/').to_string(), auth, jeton_mcp, delai, cookie: None, undici: false, mcp_initialise: false, session: None }
     }
 
     fn connexion(&mut self) -> Result<(), ErrDozzle> {
@@ -107,15 +109,23 @@ impl Dozzle {
         Ok(h)
     }
 
+    fn envoyer(&self, methode: &str, url: &str, h: &[(String, String)], corps: Option<&[u8]>) -> Result<Rep, String> {
+        if self.undici {
+            client::requete_undici(methode, url, h, corps, self.delai)
+        } else {
+            client::requete(methode, url, h, corps, self.delai)
+        }
+    }
+
     /// `request` du TS : en mode `simple`, un 401 jette le cookie et recommence une fois.
     pub fn requete(&mut self, methode: &str, chemin: &str, supp: &[(String, String)], corps: Option<&[u8]>) -> Result<Rep, ErrDozzle> {
         let url = format!("{}{chemin}", self.url);
         let h = self.entetes(supp)?;
-        let r = client::requete(methode, &url, &h, corps, self.delai).map_err(transport)?;
+        let r = self.envoyer(methode, &url, &h, corps).map_err(transport)?;
         if r.code == 401 && matches!(self.auth, Auth::Simple { .. }) {
             self.cookie = None;
             let h = self.entetes(supp)?;
-            return client::requete(methode, &url, &h, corps, self.delai).map_err(transport);
+            return self.envoyer(methode, &url, &h, corps).map_err(transport);
         }
         Ok(r)
     }
@@ -185,6 +195,24 @@ impl Dozzle {
             Value::Array(a) => Ok(a),
             _ => Err(transport("list_containers : tableau attendu".into())),
         }
+    }
+
+    /// `json()` du TS : requête JSON (`Accept` puis `Content-Type`), erreur `<méthode> <chemin> → <code> <début du corps>` si le statut n'est
+    /// pas 2xx ; corps vide → `None`. La réponse est lue par `jsjson` (ordre des clés conservé).
+    pub fn json(&mut self, methode: &str, chemin: &str, corps: Option<&str>) -> Result<Option<crate::jsjson::J>, ErrDozzle> {
+        let mut h = vec![("Accept".to_string(), "application/json".to_string())];
+        if corps.is_some() {
+            h.push(("Content-Type".into(), "application/json".into()));
+        }
+        let r = self.requete(methode, chemin, &h, corps.map(str::as_bytes))?;
+        let t = r.texte();
+        if !(200..300).contains(&r.code) {
+            return Err(ErrDozzle { statut: r.code, message: format!("{methode} {chemin} → {} {}", r.code, crate::alerts::tranche16(&t, 300)) });
+        }
+        if t.is_empty() {
+            return Ok(None);
+        }
+        crate::jsjson::lire(&t).map(Some).map_err(transport)
     }
 
     /// `inspect` ponctuel (code de sortie d'un conteneur qui vient de mourir).

@@ -1,0 +1,69 @@
+//! Notifications (U2) : SMTP à la main, hub, sourdine globale, dispatcher Dozzle, rapport quotidien, résumé hebdomadaire.
+
+pub mod digest;
+pub mod dispatcher;
+pub mod hebdo;
+pub mod hub;
+pub mod mute;
+pub mod planif;
+pub mod smtp;
+
+#[cfg(test)]
+mod tests;
+
+use crate::alerts::tranche16;
+use crate::store::Db;
+
+/// Les canaux de sortie, lus de l'environnement au démarrage (le TS relit `process.env` à chaque envoi : écart 22, personne ne
+/// modifie l'environnement d'un processus en marche).
+#[derive(Debug, Clone, Default)]
+pub struct Canaux {
+    /// (hôte, port, expéditeur) : `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_FROM`.
+    pub smtp: Option<(String, u16, String)>,
+    pub destinataire: Option<String>,
+    pub hub: Option<hub::Hub>,
+}
+
+impl Canaux {
+    pub fn depuis_env(env: &dyn Fn(&str) -> Option<String>) -> Result<Canaux, String> {
+        let lire = |n: &str| env(n).filter(|v| !v.is_empty());
+        let smtp = match (lire("SMTP_HOST"), lire("SMTP_FROM")) {
+            (Some(h), Some(f)) => {
+                let port = match lire("SMTP_PORT") {
+                    None => 587,
+                    Some(p) => p.parse::<u16>().map_err(|_| format!("SMTP_PORT n'est pas un port : {p:?}"))?,
+                };
+                Some((h, port, f))
+            }
+            _ => None,
+        };
+        let hub = lire("NOTIFY_URL").map(|url| hub::Hub { url, jeton: lire("NOTIFY_TOKEN"), json: env("NOTIFY_FORMAT").as_deref() == Some("json"), canal: env("NOTIFY_CHANNEL").unwrap_or_else(|| "general".into()) });
+        Ok(Canaux { smtp, destinataire: lire("NOTIFY_EMAIL"), hub })
+    }
+}
+
+/// `notify()` du TS : une sourdine globale saute le mail ET le hub ; le mail d'abord, puis le hub. Un échec se journalise, jamais plus.
+pub fn notifier(db: &Db, c: &Canaux, titre: &str, corps: &str, now: i64, log: &dyn Fn(&str)) {
+    match mute::is_muted(db, now) {
+        Ok(true) => return,
+        Ok(false) => {}
+        Err(e) => {
+            log(&format!("mute lookup failed: {e}"));
+            return;
+        }
+    }
+    if let (Some((hote, port, de)), Some(a)) = (&c.smtp, &c.destinataire) {
+        let sujet = tranche16(titre, 200);
+        let texte = tranche16(corps, 4000);
+        let m = smtp::Message { hote, port: *port, de, a, sujet: &sujet, texte: &texte, delai_ms: 10_000 };
+        if let Err(e) = smtp::envoyer(&m, now) {
+            log(&format!("mail failed: {e}"));
+        }
+    }
+    let Some(h) = &c.hub else { return };
+    match hub::poster(h, titre, corps) {
+        Ok(code) if !(200..300).contains(&code) => log(&format!("notify answered {code}")),
+        Ok(_) => {}
+        Err(e) => log(&format!("notify failed: {e}")),
+    }
+}
