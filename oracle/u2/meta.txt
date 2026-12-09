@@ -1,0 +1,6 @@
+oracle de l'unité 2 : alertes, triage, notifications (ticket 4216)
+source : ancien TS, image dozzle-reporting:local (314168145aba) de vm-docker, /app/dist
+exécution : docker run --rm --network none --read-only --tmpfs /tmp --tmpfs /app/dist/_x --entrypoint node -i ... --input-type=module
+horloge : Date figée à 1800000000000 (2027-01-15T08:00:00Z) ; Alerts reçoit `now` par option ; faux SMTP et faux HTTP sur 127.0.0.1 dans le conteneur
+passes : 2, sorties IDENTIQUES (aucun bruit) ; le programme de session reste dans le scratchpad, jamais versionné (docs/recapture-oracle.md)
+entrees.json = entrées (ordre des clés significatif) ; attendus.json = sorties de l'ancien. Les ports des faux serveurs sont masqués (<HUB>, <DOZZLE>), rien d'autre.

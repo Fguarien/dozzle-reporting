@@ -29,11 +29,29 @@
 //! 16. Logs : l'outil MCP rend les N plus récentes lignes ; le port remonte sur 3 pages au plus, le reste plus ancien est perdu (le TS paginait du plus ancien).
 //! 17. Logs : lecture séquentielle, cadence 60 s (le TS : 4 en parallèle, 2 s).
 //! 18. Logs : une ligne sans horodatage lisible est ignorée.
+//! 19. Fuseaux (U2) : les fichiers TZif sont lus dans `ZONEINFO_DIR` (défaut `/usr/share/zoneinfo`) ; Node embarque ICU. L'image finale du
+//!     port devra fournir `tzdata` (à traiter en U8) ; fuseau introuvable = UTC et une ligne de journal.
+//! 20. `muteDeadline("tomorrow")` : les deux défauts du TS sont REPRODUITS (décalage mesuré à `now`, pas à minuit ; millisecondes de `now`
+//!     ajoutées à l'échéance). Le texte d'une erreur de connexion SMTP (`connect ...`) est celui du système, pas celui de Node.
+//! 21. Les requêtes sortantes vers le hub et vers Dozzle (dispatcher) sont écrites comme le `fetch` de Node (mêmes octets, mêmes en-têtes dans
+//!     le même ordre) ; le banc ne masque que le port de la ligne `host:` (`<HUB>`, `<DOZZLE>`), il change à chaque essai.
+//! 22. Les variables des canaux (`SMTP_*`, `NOTIFY_*`) sont lues au démarrage, le TS les relit à chaque envoi. Le résumé LLM de l'alerte
+//!     (`summarizeAlert`) est l'unité 4 : en attendant, le corps de la notification est l'échantillon brut (le TS sans `LLM_BASE_URL`).
+//! 23. Une seule instance Dozzle (`DOZZLE_INSTANCE_ID`, « main ») ; `DOZZLE_INSTANCES` n'est pas porté.
+//! 24. Hub en `http://` seulement (une URL `https://` donne « notify failed: fetch failed ») ; les redirections ne sont pas suivies.
+//! 25. EXTENSION 4317 : résumé hebdomadaire du problème principal (règle dans `notify/hebdo.rs`, planifié par `notify/planif.rs`, lundi à
+//!     `REVIEW_HOUR` locale) ; aucun oracle TS, tests de spécification et mutant inverse.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
 
 mod alerts;
+mod jsjson;
+mod notify;
+mod tz;
+mod webhook;
+#[cfg(test)]
+mod u2_oracle;
 mod auth;
 mod collector;
 mod config;
@@ -72,7 +90,12 @@ fn statique(web_dir: &str, relatif: &str) -> Reponse {
     }
 }
 
-fn traiter(cfg: &config::Config, r: &Requete) -> Reponse {
+fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete) -> Reponse {
+    if let Some(e) = etat {
+        if let Some(rep) = webhook::traiter(e, r, horloge::maintenant_ms(), &journal) {
+            return rep;
+        }
+    }
     if r.chemin == "/healthz" {
         // Phase 1 : pas encore de collecteur ; le champ `collectors` reste à 0.
         let corps = serde_json::json!({ "ok": true, "collectors": 0, "version": env!("CARGO_PKG_VERSION") }).to_string();
@@ -127,13 +150,21 @@ fn main() {
         });
     }
     let cfg = std::sync::Arc::new(cfg);
+    let etat = match demarrer_services(&cfg, &env) {
+        Ok(e) => Some(e),
+        Err(m) => {
+            eprintln!("fatal: {m}");
+            std::process::exit(1);
+        }
+    };
     arret_propre();
     for flux in ecoute.incoming().flatten() {
         let cfg = cfg.clone();
+        let etat = etat.clone();
         let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
             http::servir(flux, &|r| {
-                let rep = traiter(&cfg, r);
+                let rep = traiter(&cfg, etat.as_deref(), r);
                 if r.chemin != "/healthz" {
                     let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, None, Some(&pair));
                     println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
@@ -142,6 +173,82 @@ fn main() {
             })
         });
     }
+}
+
+/// Ligne de journal horodatée, comme `log()` du TS.
+fn journal(m: &str) {
+    println!("{} {m}", horloge::iso(horloge::maintenant_ms()));
+}
+
+/// Unité 2 : état du webhook, envoi des notifications quand une alerte part, dispatcher Dozzle (au démarrage, en fond), planificateur
+/// du rapport quotidien et du résumé du lundi (boucle d'une minute, aucun timer externe).
+fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) -> Option<String>) -> Result<std::sync::Arc<webhook::Etat>, String> {
+    use std::sync::atomic::Ordering;
+    let canaux = notify::Canaux::depuis_env(env)?;
+    let db = store::open_db(&cfg.db_path)?;
+    let zone = tz::Fuseau::charger(&cfg.timezone, &cfg.zoneinfo_dir).unwrap_or_else(|e| {
+        journal(&format!("timezone {}: {e} ; UTC utilisé", cfg.timezone));
+        tz::Fuseau::utc()
+    });
+    let secret = cfg.webhook_secret.as_ref().map(|s| s.0.clone());
+    let public = format!("{}{}", cfg.public_url, cfg.base_path);
+
+    // onSent : mail puis hub, sur un fil à part (le TS ne fait pas attendre la réponse au webhook). Le résumé LLM de l'alerte est
+    // l'unité 4 (écart 22) : le corps est l'échantillon brut, comme le TS sans `LLM_BASE_URL`.
+    let envoi = {
+        let (canaux, chemin) = (canaux.clone(), cfg.db_path.clone());
+        move |a: &alerts::AlertRow| {
+            let (a, canaux, chemin, public) = (a.clone(), canaux.clone(), chemin.clone(), public.clone());
+            std::thread::spawn(move || {
+                let titre = a.title.clone().unwrap_or_else(|| "alert".into());
+                journal(&format!("alert #{} sent: {titre}", a.id));
+                match store::Db::ouvrir(&chemin) {
+                    Ok(d) => notify::notifier(&d, &canaux, &titre, &format!("{}\n\n{public}/alerts", a.sample.clone().unwrap_or_default()), horloge::maintenant_ms(), &journal),
+                    Err(e) => journal(&format!("notify failed: {e}")),
+                }
+            });
+        }
+    };
+
+    // Dispatcher : aligné au démarrage ; un échec se journalise et ne bloque pas le service.
+    {
+        let (c, auth, secret) = (cfg.clone(), source::dozzle::Auth::depuis_env(env), secret.clone());
+        std::thread::spawn(move || {
+            let Ok(d) = store::Db::ouvrir(&c.db_path) else { return };
+            let mut dz = source::dozzle::Dozzle::new(&c.dozzle_url, auth, None, std::time::Duration::from_secs(20));
+            dz.undici = true;
+            if let Err(m) = notify::dispatcher::ensure(&d, secret.as_deref(), &mut dz, &c.instance_id, &c.webhook_base_url, &journal) {
+                journal(&format!("dispatcher {}: {m}", c.instance_id));
+            }
+        });
+    }
+
+    // Planificateur : une fois par minute, à REVIEW_HOUR locale.
+    {
+        let (c, canaux) = (cfg.clone(), canaux.clone());
+        std::thread::spawn(move || {
+            let Ok(d) = store::Db::ouvrir(&c.db_path) else { return };
+            loop {
+                for _ in 0..600 {
+                    if ARRET.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                let now = horloge::maintenant_ms();
+                match notify::planif::tick(&d, &zone, i64::from(c.review_hour), &c.langue, now) {
+                    Ok(v) => {
+                        for (sujet, texte) in v {
+                            notify::notifier(&d, &canaux, &sujet, &texte, horloge::maintenant_ms(), &journal);
+                        }
+                    }
+                    Err(m) => journal(&format!("planification: {m}")),
+                }
+            }
+        });
+    }
+
+    Ok(std::sync::Arc::new(webhook::Etat { db: std::sync::Mutex::new(db), secret, instance: cfg.instance_id.clone(), options: alerts::Options::default(), envoi: Box::new(envoi) }))
 }
 
 static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -194,7 +301,7 @@ mod tests {
 
     #[test]
     fn healthz_repond_json() {
-        let r = traiter(&cfg(), &get("/healthz"));
+        let r = traiter(&cfg(), None, &get("/healthz"));
         assert_eq!(r.code, 200);
         assert!(String::from_utf8_lossy(&r.corps).contains("\"ok\":true"));
     }

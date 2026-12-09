@@ -9,6 +9,16 @@ fn lire(env: &dyn Fn(&str) -> Option<String>, nom: &str) -> Option<String> {
     env(nom).filter(|v| !v.is_empty())
 }
 
+/// Une valeur secrète : jamais imprimée par `Debug`.
+#[derive(Clone, PartialEq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Secret(***)")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub dozzle_url: String,
@@ -27,6 +37,16 @@ pub struct Config {
     /// SESSION_SECRET, OIDC_BREAKGLASS_HASH) sont lues au besoin, jamais gardées dans un journal.
     pub mcp_token_pose: bool,
     pub webhook_secret_pose: bool,
+    /// `WEBHOOK_SECRET` : jeton porteur attendu sur le webhook, et envoyé à Dozzle dans l'en-tête du dispatcher.
+    pub webhook_secret: Option<Secret>,
+    /// `DOZZLE_INSTANCE_ID` (« main ») : la seule instance (écart 23).
+    pub instance_id: String,
+    /// `WEBHOOK_BASE_URL` (défaut `http://localhost:<PORT>`), sans `/` final.
+    pub webhook_base_url: String,
+    /// `LLM_LANGUAGE == "fr"` → `fr`, sinon `en` (langue des rapports).
+    pub langue: String,
+    /// `ZONEINFO_DIR` (défaut `/usr/share/zoneinfo`) : fichiers TZif des fuseaux (écart 19).
+    pub zoneinfo_dir: String,
 }
 
 impl Config {
@@ -54,6 +74,11 @@ impl Config {
             assets_dir: lire(env, "ASSETS_DIR").unwrap_or_else(|| "/app/assets".into()),
             mcp_token_pose: lire(env, "MCP_TOKEN").is_some(),
             webhook_secret_pose: lire(env, "WEBHOOK_SECRET").is_some(),
+            webhook_secret: lire(env, "WEBHOOK_SECRET").map(Secret),
+            instance_id: lire(env, "DOZZLE_INSTANCE_ID").unwrap_or_else(|| "main".into()),
+            webhook_base_url: lire(env, "WEBHOOK_BASE_URL").unwrap_or_else(|| format!("http://localhost:{port}")).trim_end_matches('/').to_string(),
+            langue: if lire(env, "LLM_LANGUAGE").as_deref() == Some("fr") { "fr".into() } else { "en".into() },
+            zoneinfo_dir: lire(env, "ZONEINFO_DIR").unwrap_or_else(|| "/usr/share/zoneinfo".into()),
         })
     }
 }
@@ -80,6 +105,15 @@ mod tests {
         let c = Config::depuis(&env_de(&[("DOZZLE_URL", "http://d"), ("PORT", ""), ("ALLOW_ACTIONS", "false")])).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(c.port, 8095);
         assert!(!c.allow_actions);
+    }
+
+    #[test]
+    fn reglages_de_l_unite_2() {
+        let c = Config::depuis(&env_de(&[("DOZZLE_URL", "http://d"), ("WEBHOOK_SECRET", "s3"), ("LLM_LANGUAGE", "fr"), ("WEBHOOK_BASE_URL", "http://10.234.1.43:8295/")])).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((c.instance_id.as_str(), c.webhook_base_url.as_str(), c.langue.as_str()), ("main", "http://10.234.1.43:8295", "fr"));
+        assert_eq!(format!("{:?}", c.webhook_secret), "Some(Secret(***))");
+        let d = Config::depuis(&env_de(&[("DOZZLE_URL", "http://d")])).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((d.webhook_base_url.as_str(), d.langue.as_str(), d.webhook_secret.is_none()), ("http://localhost:8095", "en", true));
     }
 
     #[test]

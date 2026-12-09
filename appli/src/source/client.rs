@@ -122,6 +122,77 @@ pub fn requete(methode: &str, url: &str, entetes: &[(String, String)], corps: Op
     analyser(&brut)
 }
 
+/// Lit UNE réponse HTTP sur une connexion qui reste ouverte (`keep-alive`) : jusqu'à la fin annoncée par `Content-Length`,
+/// par le découpage `chunked` ou par la fermeture quand rien n'est annoncé.
+fn lire_une_reponse(mut flux: &TcpStream) -> Result<Vec<u8>, String> {
+    let mut brut: Vec<u8> = Vec::new();
+    let mut tampon = [0u8; 16_384];
+    loop {
+        let n = flux.read(&mut tampon).map_err(|e| format!("lecture : {e}"))?;
+        if n == 0 {
+            return Ok(brut);
+        }
+        brut.extend_from_slice(&tampon[..n]);
+        if brut.len() > CORPS_MAX {
+            return Err("réponse trop grosse".into());
+        }
+        let Some(sep) = brut.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+        let tete = String::from_utf8_lossy(&brut[..sep]).to_ascii_lowercase();
+        let corps = brut.len() - (sep + 4);
+        let code = tete.split(' ').nth(1).and_then(|c| c.parse::<u16>().ok()).unwrap_or(0);
+        if code == 204 || code == 304 || (100..200).contains(&code) {
+            return Ok(brut);
+        }
+        if tete.contains("transfer-encoding: chunked") {
+            if brut.ends_with(b"0\r\n\r\n") {
+                return Ok(brut);
+            }
+        } else if let Some(l) = tete.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse::<usize>().ok()) {
+            if corps >= l {
+                return Ok(brut);
+            }
+        }
+    }
+}
+
+/// Même requête que [`requete`], écrite comme le `fetch` de Node (undici) l'écrit : `host`, `connection: keep-alive`, les
+/// en-têtes de l'appelant dans leur ordre, puis ceux que undici ajoute (`content-type` d'un corps texte, `accept`, `accept-language`,
+/// `sec-fetch-mode`, `user-agent`, `accept-encoding`, `content-length`). L'oracle de l'unité 2 enregistre ces octets : un faux serveur
+/// du banc les compare tels quels (écart 21 : seul le port de la ligne `host` est masqué, il change à chaque essai).
+pub fn requete_undici(methode: &str, url: &str, entetes: &[(String, String)], corps: Option<&[u8]>, delai: Duration) -> Result<Rep, String> {
+    let (hote, chemin) = decouper(url)?;
+    if entetes.iter().any(|(k, v)| k.contains(['\r', '\n']) || v.contains(['\r', '\n'])) {
+        return Err("en-tête avec saut de ligne refusé".into());
+    }
+    let adr = hote.to_socket_addrs().map_err(|e| format!("résolution de {hote} : {e}"))?.next().ok_or_else(|| format!("{hote} : aucune adresse"))?;
+    let flux = TcpStream::connect_timeout(&adr, delai).map_err(|e| format!("connexion à {hote} : {e}"))?;
+    flux.set_read_timeout(Some(delai)).map_err(|e| e.to_string())?;
+    flux.set_write_timeout(Some(delai)).map_err(|e| e.to_string())?;
+    let autorite = hote.strip_suffix(":80").unwrap_or(&hote);
+    let a = |n: &str| entetes.iter().any(|(k, _)| k.eq_ignore_ascii_case(n));
+    let mut req = format!("{methode} {chemin} HTTP/1.1\r\nhost: {autorite}\r\nconnection: keep-alive\r\n");
+    for (k, v) in entetes {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    if corps.is_some() && !a("content-type") {
+        req.push_str("content-type: text/plain;charset=UTF-8\r\n");
+    }
+    if !a("accept") {
+        req.push_str("accept: */*\r\n");
+    }
+    req.push_str("accept-language: *\r\nsec-fetch-mode: cors\r\nuser-agent: node\r\naccept-encoding: gzip, deflate\r\n");
+    if let Some(c) = corps {
+        req.push_str(&format!("content-length: {}\r\n", c.len()));
+    }
+    req.push_str("\r\n");
+    let mut sortie = &flux;
+    sortie.write_all(req.as_bytes()).map_err(|e| format!("écriture : {e}"))?;
+    if let Some(c) = corps {
+        sortie.write_all(c).map_err(|e| format!("écriture du corps : {e}"))?;
+    }
+    analyser(&lire_une_reponse(&flux)?)
+}
+
 #[cfg(test)]
 pub mod tests {
     use super::*;
