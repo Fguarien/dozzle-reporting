@@ -66,7 +66,32 @@ fn tete(x: &str, n: usize) -> String {
     x.chars().take(n).collect()
 }
 
+/// Rang d'un niveau d'événement (`info` 1, `warning` 2, `error` 3).
+fn rang_evenement(n: &str) -> u8 {
+    match n {
+        "error" => 3,
+        "warning" => 2,
+        _ => 1,
+    }
+}
+
+/// Valeur du label `dozzle.reporting.niveau` en rang minimum : `debug`/`info` 1, `warn`/`warning` 2, `error` 3, `off` 4 (tout ignorer).
+/// Valeur absente ou inconnue : 1 (rien n'est filtré : un label mal écrit ne doit pas faire taire un conteneur).
+pub fn niveau_min_du_label(v: Option<&str>) -> u8 {
+    match v.map(str::trim).map(str::to_lowercase).as_deref() {
+        Some("warn" | "warning") => 2,
+        Some("error") => 3,
+        Some("off") => 4,
+        _ => 1,
+    }
+}
+
 impl Collecteur {
+    /// Rang minimum posé par le label du conteneur connu (4317, filtre à la source) ; 1 si inconnu.
+    pub fn niveau_min(&self, id: &str) -> u8 {
+        niveau_min_du_label(self.known.get(id).and_then(|c| c.get("labels")).and_then(|l| l.get(LABEL_NIVEAU)).and_then(Value::as_str))
+    }
+
     pub fn new(instance: &str, bucket_seconds: i64, now: i64) -> Collecteur {
         let mut c = Collecteur { instance: instance.into(), bucket_ms: bucket_seconds * 1000, bucket_start: 0, acc: Vec::new(), known: HashMap::new(), dernier_message: 0 };
         c.bucket_start = c.plancher(now);
@@ -103,6 +128,9 @@ impl Collecteur {
                 let h = s(&p, "health").unwrap_or("");
                 let c = self.known.get(id).cloned();
                 let niveau = if h == "unhealthy" { "warning" } else { "info" };
+                if rang_evenement(niveau) < self.niveau_min(id) || self.niveau_min(id) >= 4 {
+                    return Ok(());
+                }
                 let mut d = Map::new();
                 d.insert("healthStatus".into(), json!(h));
                 self.insert_event(db, now, c.as_ref().and_then(|c| s(c, "host")), id, c.as_ref().and_then(|c| s(c, "name")), "health_status", niveau, &d)?;
@@ -129,7 +157,8 @@ impl Collecteur {
             )?;
             r.first().map(|l| (l[1].texte().map(str::to_string), l[2].texte().map(str::to_string), l[3].texte().map(str::to_string)))
         };
-        if let Some((prev_image, prev_image_id, prev_hash)) = prev {
+        let rang_c = niveau_min_du_label(c.get("labels").and_then(|l| l.get(LABEL_NIVEAU)).and_then(Value::as_str));
+        if let Some((prev_image, prev_image_id, prev_hash)) = prev.filter(|_| rang_c < 4) {
             let changed_id = matches!((&prev_image_id, &image_id), (Some(a), Some(b)) if !a.is_empty() && !b.is_empty() && a != b);
             if prev_image.as_deref() != image || changed_id {
                 let av = |img: &str, id: &Option<String>| format!("{img}{}", id.as_ref().filter(|x| !x.is_empty()).map(|x| format!("@{}", tete(x, 19))).unwrap_or_default());
@@ -237,8 +266,12 @@ impl Collecteur {
         if let Some(x) = attr("image") {
             d.insert("image".into(), json!(x));
         }
-        self.insert_event(db, ts, host, id, name.as_deref(), nom_ev, niveau, &d)?;
-        if let Some(n) = name.as_deref() {
+        // 4317 : filtre à la source par label (extension). L'état (die/destroy/start) suit toujours, rien n'est écrit sous le niveau.
+        let garde = rang_evenement(niveau) >= self.niveau_min(id) && self.niveau_min(id) < 4;
+        if garde {
+            self.insert_event(db, ts, host, id, name.as_deref(), nom_ev, niveau, &d)?;
+        }
+        if let Some(n) = name.as_deref().filter(|_| garde) {
             if nom_ev == "die" {
                 let det = format!("exit code {}", attr("exitCode").unwrap_or("?"));
                 self.insert_change(db, ts, (id, n, host), "exit", None, None, None, Some(&det))?;
