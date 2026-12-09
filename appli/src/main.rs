@@ -4,6 +4,18 @@
 //! statiques du frontend (`web/static`). Le reste du périmètre est décrit dans `docs/inventaire.md`
 //! et ordonné dans `docs/plan-de-port.md`. Aucun écart assumé n'est encore posé : ils seront
 //! numérotés ICI, en tête de ce fichier, au fil des unités (règle du parc : un écart non nommé est un bug).
+//!
+//! ÉCARTS ASSUMÉS (numérotés ; un écart non nommé est un bug)
+//!  1. `build.rs` appelle `cc` et `ar` directement : pas de crate `cc` (aucune ligne de plus au Cargo.lock).
+//!  2. L'ordre des ex æquo de `ts` dans la page Logs n'est pas un contrat (le TS les rend dans un ordre indéterminé, bruit
+//!     d'ordre mesuré sur le cas `logs`) : tri par `ts DESC` seul, comme le TS, sans départage.
+//!  3. Journal d'accès : `ip=` est l'adresse du pair TCP tant que `clientIp` (X-Forwarded-For de confiance) n'est pas porté (U6) ;
+//!     `user=` vaut `-` tant que l'auth n'est pas portée.
+//!  4. Un substitut UTF-16 isolé (tronquage `slice(0, n)` au milieu d'un emoji : 200 pour le journal, 500 pour les logs) est écrit
+//!     U+FFFD : une `String` Rust ne peut pas en porter. C'est aussi ce que node écrit sur stdout ; l'oracle est normalisé par
+//!     `toWellFormed()` dans le cas, jamais dans le port.
+//!  5. Arrêt : SIGTERM/SIGINT sortent en code 0 sous 100 ms (le TS ferme ses serveurs, sort au plus tard à 2 s) ; SQLite est
+//!     transactionnel, rien à vider.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -12,6 +24,7 @@ mod alerts;
 mod auth;
 mod collector;
 mod config;
+mod horloge;
 mod http;
 mod llm;
 mod mcp;
@@ -78,10 +91,47 @@ fn main() {
     };
     println!("dozzle-reporting {} (squelette) écoute sur :{}", env!("CARGO_PKG_VERSION"), cfg.port);
     let cfg = std::sync::Arc::new(cfg);
+    arret_propre();
     for flux in ecoute.incoming().flatten() {
         let cfg = cfg.clone();
-        std::thread::spawn(move || http::servir(flux, &|r| traiter(&cfg, r)));
+        let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+        std::thread::spawn(move || {
+            http::servir(flux, &|r| {
+                let rep = traiter(&cfg, r);
+                if r.chemin != "/healthz" {
+                    let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, None, Some(&pair));
+                    println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
+                }
+                rep
+            })
+        });
     }
+}
+
+static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+extern "C" fn sur_signal(_: i32) {
+    ARRET.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+extern "C" {
+    fn signal(signum: i32, handler: usize) -> usize;
+}
+
+/// SIGTERM/SIGINT : un fil guette le drapeau posé par le gestionnaire (seule opération sûre dans un gestionnaire) puis sort à 0.
+fn arret_propre() {
+    // SAFETY: `signal` (libc, déjà liée par std) reçoit un gestionnaire `extern "C"` qui ne fait qu'une écriture atomique.
+    unsafe {
+        signal(15, sur_signal as usize);
+        signal(2, sur_signal as usize);
+    }
+    std::thread::spawn(|| {
+        while !ARRET.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        println!("{} stopping", horloge::iso(horloge::maintenant_ms()));
+        std::process::exit(0);
+    });
 }
 
 #[cfg(test)]

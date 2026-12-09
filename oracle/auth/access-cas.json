@@ -1,0 +1,8 @@
+[
+ {"method":"GET","path":"/reporting/","status":200,"user":"fred@x","ip":"10.0.0.1"},
+ {"method":null,"path":"/a b\tc\r\nd","status":404,"user":null,"ip":""},
+ {"method":"POST","path":"/x","status":500,"user":"a b","ip":null},
+ {"method":"GET","path":"/ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp","status":200,"user":"u","ip":"::1"},
+ {"method":"GET","path":"/é😀 z w\u0085v﻿u","status":302,"user":"é　f","ip":"1.2.3.4 5"},
+ {"method":"GET","path":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀zz","status":200,"user":"u","ip":"i"}
+]

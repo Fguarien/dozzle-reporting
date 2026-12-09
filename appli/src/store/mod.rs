@@ -21,6 +21,7 @@ extern "C" {
     fn sqlite3_open_v2(f: *const c_char, db: *mut *mut Sqlite3, flags: c_int, vfs: *const c_char) -> c_int;
     fn sqlite3_close(db: *mut Sqlite3) -> c_int;
     fn sqlite3_errmsg(db: *mut Sqlite3) -> *const c_char;
+    fn sqlite3_changes(db: *mut Sqlite3) -> c_int;
     fn sqlite3_busy_timeout(db: *mut Sqlite3, ms: c_int) -> c_int;
     fn sqlite3_prepare_v2(db: *mut Sqlite3, sql: *const c_char, n: c_int, st: *mut *mut Stmt, tail: *mut *const c_char) -> c_int;
     fn sqlite3_step(st: *mut Stmt) -> c_int;
@@ -202,6 +203,12 @@ impl Db {
         }
     }
 
+    /// Lignes touchées par la dernière instruction INSERT/UPDATE/DELETE (`info.changes` de node:sqlite).
+    pub fn changes(&self) -> i64 {
+        // SAFETY: `raw` est une connexion ouverte.
+        i64::from(unsafe { sqlite3_changes(self.raw) })
+    }
+
     /// Plusieurs instructions sans paramètre (équivalent de `db.exec` de node:sqlite).
     pub fn exec(&self, sql: &str) -> Result<(), String> {
         let mut reste = sql.to_string();
@@ -257,6 +264,28 @@ pub fn kv_set(db: &Db, k: &str, v: &str) -> Result<(), String> {
         &[Val::Text(k.into()), Val::Text(v.into())],
     )
     .map(|_| ())
+}
+
+pub mod logindex;
+
+/// Port de `prune` (db.ts) : purge hors rétention. Mêmes tables, mêmes bornes, même ordre.
+pub fn prune(db: &Db, retention_jours: i64, now: i64) -> Result<(), String> {
+    let cut = now - retention_jours * 86_400_000;
+    let p = [Val::Int(cut)];
+    for sql in [
+        "DELETE FROM metrics WHERE ts < ?",
+        "DELETE FROM events WHERE ts < ?",
+        "DELETE FROM changes WHERE ts < ?",
+        "DELETE FROM alerts WHERE last_ts < ?",
+        "DELETE FROM findings WHERE status='resolved' AND resolved_at < ?",
+        "DELETE FROM metric_roll WHERE ts < ?",
+    ] {
+        db.requete(sql, &p)?;
+    }
+    db.requete("DELETE FROM mcp_calls WHERE ts < ?", &[Val::Int(now - 7 * 86_400_000)])?;
+    db.requete("DELETE FROM log_lines WHERE ts < ?", &p)?;
+    db.requete("DELETE FROM log_volume WHERE bucket < ?", &p)?;
+    Ok(())
 }
 
 #[cfg(test)]
