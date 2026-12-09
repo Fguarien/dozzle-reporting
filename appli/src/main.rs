@@ -16,6 +16,9 @@
 //!     `toWellFormed()` dans le cas, jamais dans le port.
 //!  5. Arrêt : SIGTERM/SIGINT sortent en code 0 sous 100 ms (le TS ferme ses serveurs, sort au plus tard à 2 s) ; SQLite est
 //!     transactionnel, rien à vider.
+//!  6. `config_json` (table containers) : clés triées, le TS garde l'ordre d'insertion de Dozzle ; même JSON, comparé comme tel.
+//!  7. `update-host` (rafraîchissement des hôtes) appartient à la source de données, pas au cœur du collecteur.
+//!  8. EXTENSION 4317 : label `dozzle.reporting.niveau` (debug/info, warn, error, off) ; aucun oracle TS, tests de spécification.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
