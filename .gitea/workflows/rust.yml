@@ -53,6 +53,8 @@ jobs:
       - name: banc-capture (dépôt en artefact)
         run: |
           set -eu
+          P=$(printf '%s' "$ACTIONS_RUNTIME_TOKEN" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#P} % 4 )) -ne 0 ]; do P="${P}="; done
+          echo "claims: $(printf '%s' "$P" | base64 -d 2>/dev/null | head -c 400) / GITHUB_RUN_ID=${GITHUB_RUN_ID:-} RUN_NUMBER=${GITHUB_RUN_NUMBER:-}"
           BIN=target/release/banc-capture
           N=$(stat -c %s "$BIN")
           BASE="${ACTIONS_RUNTIME_URL}_apis/pipelines/workflows/${GITHUB_RUN_ID}/artifacts"
