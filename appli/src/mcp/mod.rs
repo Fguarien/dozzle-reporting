@@ -40,7 +40,7 @@ pub struct Rt {
 pub struct Mcp {
     pub r: Rt,
     pub dz: Mutex<Dozzle>,
-    outils: Vec<Outil>,
+    pub(crate) outils: Vec<Outil>,
 }
 
 fn json_rep(code: u16, corps: String) -> Reponse {

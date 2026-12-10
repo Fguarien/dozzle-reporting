@@ -88,6 +88,8 @@
 //!     directe le délai « en N ms » vaut la durée réelle (`Env::horloge`) ; sous l'oracle (horloge figée) il vaut 0, comme l'ancien sous libfaketime.
 //! 49. U5b : `Dozzle::logs_newest` garde `ts` entier (l'ancien le gardait flottant) ; une ligne dont `ts` est un booléen `true` vaut 1 comme `Number(true)`, une chaîne hexadécimale n'est pas lue.
 //!     L'axe du volume en français (`fr-BE`) écrit mois et jour sur deux chiffres (`05/01`), en anglais sans zéro (`1/5`) : vérifié par l'oracle en janvier, septembre et décembre.
+//! 50. U5c : `GET /findings/<id>` appelle `ensure_fix` sans la course de 45 s de l'ancien (`Promise.race`) ; la durée est bornée par le délai HTTP du client LLM. Une borne `id` hors des entiers sûrs de JS est lue comme `Number()` puis tronquée.
+//!     `Env.mcp` donne aux pages le serveur MCP (outil `search_logs` appelé par le détail d'un constat, arguments validés comme par l'ancien `callTool`). U5c livre `/findings`, `/findings/<id>` et leurs POST (fix, ignore, rate_up, rate_down, ask) et le `ask` d'une métrique ; `integrations` reste à faire.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -168,7 +170,7 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now:
         }
     }
     if let (Some(e), Some(i)) = (etat, UI.get()) {
-        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, horloge: Some(&crate::horloge::maintenant_ms), log: &journal, dz: MCP.get().map(|m| &m.dz), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, horloge: Some(&crate::horloge::maintenant_ms), log: &journal, dz: MCP.get().map(|m| &m.dz), mcp: MCP.get(), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
         if let Some(rep) = pages::servir(&env, r) {
             return rep;
         }
