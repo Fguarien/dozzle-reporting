@@ -156,7 +156,7 @@ fn les_cas_de_l_ancien_sont_rejoues_a_l_octet() {
 fn le_comparateur_voit_un_octet_de_difference() {
     let attendus: Vec<Value> = serde_json::from_str(include_str!("../../../oracle/u5/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
     let mut copie = attendus.clone();
-    let corps = copie[0]["corps"].as_str().unwrap_or("").replacen("<h1>", "<h2>", 1);
+    let corps = copie[0]["corps"].as_str().unwrap_or("").replacen("<div", "<dip", 1);
     copie[0]["corps"] = json!(corps);
     assert_eq!(ecarts(&copie, &attendus).len(), 1);
     assert!(ecarts(&attendus, &attendus).is_empty());

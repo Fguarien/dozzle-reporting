@@ -60,3 +60,55 @@ pub fn repondre(corps: &str, logs: &Value) -> Rep {
         _ => rep(202, "text/plain", String::new(), None),
     }
 }
+
+fn decoder(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut o = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'+' => o.push(b' '),
+            b'%' if b.get(i + 1..i + 3).is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit)) => {
+                o.push(u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("0"), 16).unwrap_or(0));
+                i += 2;
+            }
+            c => o.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&o).into_owned()
+}
+
+/// `POST /api/containers/logs` (formulaire) : les plus récentes lignes (`min`) du conteneur `hôte/id`, une ligne JSON `{"m","ts","l"}` chacune.
+/// L'ingestion de l'ancien (champ `maxStart`) ne reçoit RIEN : sa base ne porte que les semis. Les lignes de `logs` portent `ts` (ms).
+pub fn journal_http(formulaire: &str, logs: &Value) -> String {
+    let champs: Vec<(String, String)> = formulaire.split('&').filter(|p| !p.is_empty()).map(|p| {
+        let (k, v) = p.split_once('=').unwrap_or((p, ""));
+        (decoder(k), decoder(v))
+    }).collect();
+    let un = |k: &str| champs.iter().find(|(c, _)| c == k).map(|(_, v)| v.as_str());
+    if un("maxStart").is_some() {
+        return String::new();
+    }
+    let cid = un("container").and_then(|c| c.rsplit('/').next()).unwrap_or("");
+    let niveaux: Vec<&str> = champs.iter().filter(|(k, _)| k == "levels").map(|(_, v)| v.as_str()).collect();
+    let filtre = un("filter").map(str::to_lowercase);
+    let mut lignes: Vec<&Value> = logs
+        .get(cid)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|l| {
+            let ts = l.get("timestamp").and_then(Value::as_str).unwrap_or("");
+            un("from").is_none_or(|d| ts >= d)
+                && un("to").is_none_or(|f| ts <= f)
+                && (niveaux.is_empty() || niveaux.contains(&l.get("level").and_then(Value::as_str).unwrap_or("")))
+                && filtre.as_deref().is_none_or(|q| l.get("message").and_then(Value::as_str).unwrap_or("").to_lowercase().contains(q))
+        })
+        .collect();
+    let n: usize = un("min").and_then(|m| m.parse().ok()).unwrap_or(lignes.len());
+    let debut = lignes.len().saturating_sub(n);
+    lignes.drain(..debut);
+    lignes.iter().map(|l| json!({"m": l.get("message"), "ts": l.get("ts"), "l": l.get("level")}).to_string()).collect::<Vec<_>>().join("\n")
+}

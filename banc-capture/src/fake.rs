@@ -190,6 +190,8 @@ pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64, logs: Value) -> Result<Faux
                 ("GET", "/api/version") => repondre(f, 200, "text/plain", &[], "v11.6.0"),
                 // `duree_flux_s == 0` : faux Dozzle SANS flux d'événements (U5) — l'ancien collecteur n'écrit rien, la base ne porte que ce que les cas sèment.
                 ("GET", "/api/events/stream") if duree_flux_s > 0 => flux_evenements(f, arret, duree_flux_s),
+                // Sans flux : l'ingestion de l'ancien ne reçoit rien, la lecture « les plus récentes » rend les lignes de `dozzle_logs`.
+                ("POST", "/api/containers/logs") if sans_flux => repondre(f, 200, "application/x-ndjson", &[], &crate::faux_mcp::journal_http(&r.corps, &logs)),
                 ("POST", "/api/containers/logs") => {
                     let msgs = ["connection refused to 10.0.0.5:5432", "retrying in 5s", "listening on :8080"];
                     let niveaux = ["error", "warn", "info"];

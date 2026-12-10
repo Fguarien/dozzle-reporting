@@ -5,6 +5,8 @@
 mod actions;
 mod alertes;
 pub mod journaux;
+mod graphes;
+mod synthese;
 #[cfg(test)]
 mod oracle;
 pub mod texte;
@@ -19,6 +21,7 @@ use texte::{ico, t, Lang};
 
 // Registre des gabarits : un fichier réel par nom, embarqué à la compilation (`web/templates/<nom>.html`).
 const GABARITS: &[(&str, &str)] = &[
+    ("a_corriger_vide", include_str!("../../../web/templates/a_corriger_vide.html")),
     ("action_barre", include_str!("../../../web/templates/action_barre.html")),
     ("action_bouton", include_str!("../../../web/templates/action_bouton.html")),
     ("alerte_absente", include_str!("../../../web/templates/alerte_absente.html")),
@@ -33,23 +36,34 @@ const GABARITS: &[(&str, &str)] = &[
     ("app_ini", include_str!("../../../web/templates/app_ini.html")),
     ("apps", include_str!("../../../web/templates/apps.html")),
     ("apres_sep", include_str!("../../../web/templates/apres_sep.html")),
-    ("askbox_form", include_str!("../../../web/templates/askbox_form.html")),
+    ("arrive_ligne", include_str!("../../../web/templates/arrive_ligne.html")),
+    ("arrive_plus", include_str!("../../../web/templates/arrive_plus.html")),
+    ("arrive_vide", include_str!("../../../web/templates/arrive_vide.html")),
+    ("ask_page", include_str!("../../../web/templates/ask_page.html")),
     ("askbox", include_str!("../../../web/templates/askbox.html")),
+    ("askbox_form", include_str!("../../../web/templates/askbox_form.html")),
     ("askbox_notice", include_str!("../../../web/templates/askbox_notice.html")),
     ("askbox_reponse", include_str!("../../../web/templates/askbox_reponse.html")),
     ("askbox_sans_llm", include_str!("../../../web/templates/askbox_sans_llm.html")),
-    ("ask_page", include_str!("../../../web/templates/ask_page.html")),
     ("avatar", include_str!("../../../web/templates/avatar.html")),
+    ("badge_nouveau", include_str!("../../../web/templates/badge_nouveau.html")),
     ("barre_alertes", include_str!("../../../web/templates/barre_alertes.html")),
     ("barre_evenements", include_str!("../../../web/templates/barre_evenements.html")),
     ("evcard", include_str!("../../../web/templates/evcard.html")),
     ("evcard_ligne", include_str!("../../../web/templates/evcard_ligne.html")),
     ("evenement_ligne", include_str!("../../../web/templates/evenement_ligne.html")),
-    ("evenements_hist", include_str!("../../../web/templates/evenements_hist.html")),
     ("evenements", include_str!("../../../web/templates/evenements.html")),
+    ("evenements_hist", include_str!("../../../web/templates/evenements_hist.html")),
     ("evenements_vide", include_str!("../../../web/templates/evenements_vide.html")),
     ("evrow", include_str!("../../../web/templates/evrow.html")),
     ("evrow_lien", include_str!("../../../web/templates/evrow_lien.html")),
+    ("graphe_barre", include_str!("../../../web/templates/graphe_barre.html")),
+    ("graphe_fenetre", include_str!("../../../web/templates/graphe_fenetre.html")),
+    ("graphe_hit", include_str!("../../../web/templates/graphe_hit.html")),
+    ("graphe_jour", include_str!("../../../web/templates/graphe_jour.html")),
+    ("graphe_legende", include_str!("../../../web/templates/graphe_legende.html")),
+    ("graphe_pin", include_str!("../../../web/templates/graphe_pin.html")),
+    ("graphe_tick", include_str!("../../../web/templates/graphe_tick.html")),
     ("icone", include_str!("../../../web/templates/icone.html")),
     ("invest_form", include_str!("../../../web/templates/invest_form.html")),
     ("invest_quand", include_str!("../../../web/templates/invest_quand.html")),
@@ -67,7 +81,23 @@ const GABARITS: &[(&str, &str)] = &[
     ("sourdine_ligne", include_str!("../../../web/templates/sourdine_ligne.html")),
     ("sourdines_table", include_str!("../../../web/templates/sourdines_table.html")),
     ("sourdines_vide", include_str!("../../../web/templates/sourdines_vide.html")),
+    ("spark_hit", include_str!("../../../web/templates/spark_hit.html")),
+    ("spark_hits", include_str!("../../../web/templates/spark_hits.html")),
+    ("spark_svg", include_str!("../../../web/templates/spark_svg.html")),
+    ("spark_vide", include_str!("../../../web/templates/spark_vide.html")),
     ("tip", include_str!("../../../web/templates/tip.html")),
+    ("tip_x", include_str!("../../../web/templates/tip_x.html")),
+    ("tip_y", include_str!("../../../web/templates/tip_y.html")),
+    ("top_ligne", include_str!("../../../web/templates/top_ligne.html")),
+    ("trouvaille_dernier", include_str!("../../../web/templates/trouvaille_dernier.html")),
+    ("trouvaille_fix", include_str!("../../../web/templates/trouvaille_fix.html")),
+    ("trouvaille_ligne", include_str!("../../../web/templates/trouvaille_ligne.html")),
+    ("trouvaille_why", include_str!("../../../web/templates/trouvaille_why.html")),
+    ("updates_ligne", include_str!("../../../web/templates/updates_ligne.html")),
+    ("updates_page", include_str!("../../../web/templates/updates_page.html")),
+    ("updates_table", include_str!("../../../web/templates/updates_table.html")),
+    ("updates_vide", include_str!("../../../web/templates/updates_vide.html")),
+    ("vue_ensemble", include_str!("../../../web/templates/vue_ensemble.html")),
 ];
 
 /// Rend le gabarit `nom` : valeurs échappées, sauf les clés en `_html`. Un seul `\n` final (fin de fichier) est retiré.
@@ -451,6 +481,8 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         "/alerts/events" => Some(alertes::page_alertes(&page, "events")),
         "/alerts/muted" => Some(alertes::page_alertes(&page, "muted")),
         "/ask" => Some(alertes::page_ask(&page, None, None)),
+        "" => Some(synthese::page_vue_ensemble(&page)),
+        "/updates" => Some(synthese::page_updates(&page)),
         s => {
             let id = s.strip_prefix("/alerts/").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             id.map(|n| alertes::page_detail(&page, n.parse::<f64>().map_or(i64::MAX, |f| f as i64), None, None))
