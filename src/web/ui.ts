@@ -7,6 +7,15 @@ import { ico, type IconName } from "./icons.ts";
 import type { LogHit, LogNote } from "./logfetch.ts";
 import { findingGroups, findingEvidence } from "../store/logindex.ts";
 
+/** Bouton de langue = drapeau de la langue CIBLE (règle de Frédéric, 2026-12-10, toutes les applis ;
+ *  même dessin que 00-infra/design-system/i18n.js du vault). */
+export function drapeauLangue(courante: string): string {
+  return courante === "fr"
+    ? '<svg viewBox="0 0 60 40" width="22" height="15" aria-hidden="true" focusable="false"><rect width="60" height="40" fill="#012169"/><path d="M0,0L60,40M60,0L0,40" stroke="#fff" stroke-width="8"/><path d="M0,0L60,40M60,0L0,40" stroke="#c8102e" stroke-width="3"/><path d="M30,0v40M0,20h60" stroke="#fff" stroke-width="12"/><path d="M30,0v40M0,20h60" stroke="#c8102e" stroke-width="7"/></svg>'
+    : '<svg viewBox="0 0 3 2" width="22" height="15" aria-hidden="true" focusable="false"><rect width="1" height="2" fill="#002395"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ed2939"/><rect x=".02" y=".02" width="2.96" height="1.96" fill="none" stroke="#000" stroke-opacity=".25" stroke-width=".04"/></svg>';
+}
+
+
 /** HTML escaping for every interpolated value. */
 export function esc(v: unknown): string {
   return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -391,7 +400,7 @@ export function layout(c: PageCtx, active: string, title: string, body: string):
   <a class="iconbtn" href="${b}" title="${L("brand")}">${ico("cloud")}</a>
   <a class="iconbtn" href="/settings" title="${L("viewerSettings")}">${ico("cog")}</a>
   <a class="iconbtn" href="${b}/ask" title="${L("askAbout")}">${ico("sparkles")}</a>
-  <button class="iconbtn" type="button" onclick="cycleLang()" title="${c.lang === "fr" ? "English" : "Français"}">${c.lang.toUpperCase()}</button>
+  <button class="iconbtn" type="button" onclick="cycleLang()" title="${c.lang === "fr" ? "Passer en anglais" : "Switch to French"}" aria-label="${c.lang === "fr" ? "Passer en anglais" : "Switch to French"}">${drapeauLangue(c.lang)}</button>
   <button class="iconbtn" type="button" id="themebtn" onclick="cycleTheme()" title="${L("theme")}">${ico("sun")}</button>
   ${c.user ? `<a class="avatar" href="${b}/auth/logout" title="${esc(c.user)} · ${L("signOut")}">${esc(initials(c.user))}</a>` : ""}
 </header>
