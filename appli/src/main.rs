@@ -90,6 +90,13 @@
 //!     L'axe du volume en français (`fr-BE`) écrit mois et jour sur deux chiffres (`05/01`), en anglais sans zéro (`1/5`) : vérifié par l'oracle en janvier, septembre et décembre.
 //! 50. U5c : `GET /findings/<id>` appelle `ensure_fix` sans la course de 45 s de l'ancien (`Promise.race`) ; la durée est bornée par le délai HTTP du client LLM. Une borne `id` hors des entiers sûrs de JS est lue comme `Number()` puis tronquée.
 //!     `Env.mcp` donne aux pages le serveur MCP (outil `search_logs` appelé par le détail d'un constat, arguments validés comme par l'ancien `callTool`). U5c livre `/findings`, `/findings/<id>` et leurs POST (fix, ignore, rate_up, rate_down, ask) et le `ask` d'une métrique ; `integrations` reste à faire.
+//! 51. U5c (fin) : le secret d'un jeton MCP frappé (`dz_` + 32 octets base64url, tirés de `/dev/urandom` comme `randomBytes`) est ALÉATOIRE : masque nommé `JETON_MCP`
+//!     (`<JETON_MCP>` et `<PREFIXE_JETON_MCP>` pour le préfixe de 11 caractères de la liste), appliqué par `banc-capture u5` aux pages de l'ancien et par `pages/oracle.rs`
+//!     au port. Les cas d'oracle rejoués (261) n'ouvrent JAMAIS la page qui montre le secret (POST `create_token` valide en fin de liste, aucun GET ensuite) : le masque est
+//!     écrit et testé, il attend une recapture avec un `banc-capture` reconstruit ; le chemin « jeton montré une fois puis effacé » est un test de spécification du port.
+//! 52. U5c (fin) : l'ancien tourne dans l'oracle SANS courriel, hub ni URL MCP posés : les branches « posées » de la page `integrations` (courriel `ON`, trois cartes de chat,
+//!     URL MCP et ligne LiteLLM) ne sont couvertes que par le test de spécification `reglages_poses_et_jeton_montre_une_fois`. `Config` gagne `smtp`, `notify_email`,
+//!     `mcp_advertise_url`, `litellm_mcp_url`, `notify_channel`, `hub_configured` (l'URL du hub n'est jamais gardée).
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]

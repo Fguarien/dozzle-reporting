@@ -1,0 +1,19 @@
+<h2>{{serveur}}</h2>
+<div class="card"><pre>{{url}}</pre>
+{{litellm_html}}
+<p class="muted">{{litellm_note}}</p></div>
+<h2>{{creer}}</h2>
+<form method="post" action="{{base_html}}/integrations?tab=mcp" class="filters"><input name="name" placeholder="{{nom_jeton}}" maxlength="40" required><input type="hidden" name="action" value="create_token"><button>{{creer}}</button></form>
+{{erreur_html}}
+{{frais_html}}
+<h2>{{apps}} {{n}}</h2>
+<table class="logtbl"><tr><th>{{nom_jeton}}</th><th>{{dernier}}</th><th>{{cree}}</th><th></th></tr>
+{{lignes_html}}
+</table>
+<h2>{{appels}}</h2>
+<table class="logtbl"><tr><th>{{quand}}</th><th>{{nom_jeton}}</th><th>tool</th><th>ms</th></tr>
+{{appels_html}}
+</table>
+<h2>{{installation}}</h2>
+<ol><li>{{s1}}</li><li>{{s2}}</li><li>{{s3}}</li></ol>
+{{outils_html}}

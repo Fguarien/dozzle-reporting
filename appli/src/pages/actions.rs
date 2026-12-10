@@ -178,6 +178,11 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &
             _ => {}
         }
     }
+    if sub == "/integrations" {
+        if let Some(rep) = super::integrations::poster(env, action, form) {
+            return rep;
+        }
+    }
     if let Some(rep) = super::trouvailles::poster(env, lang, user.clone(), sub, action, question) {
         return rep;
     }

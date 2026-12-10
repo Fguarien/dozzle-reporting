@@ -8,6 +8,7 @@ pub mod journaux;
 mod logs;
 mod trouvailles;
 mod graphes;
+mod integrations;
 mod synthese;
 #[cfg(test)]
 mod oracle;
@@ -86,6 +87,28 @@ const GABARITS: &[(&str, &str)] = &[
     ("instance_carte", include_str!("../../../web/templates/instance_carte.html")),
     ("instance_hote", include_str!("../../../web/templates/instance_hote.html")),
     ("instances_page", include_str!("../../../web/templates/instances_page.html")),
+    ("integ_appel_aucun", include_str!("../../../web/templates/integ_appel_aucun.html")),
+    ("integ_appel_ligne", include_str!("../../../web/templates/integ_appel_ligne.html")),
+    ("integ_chat_carte", include_str!("../../../web/templates/integ_chat_carte.html")),
+    ("integ_chat_sans", include_str!("../../../web/templates/integ_chat_sans.html")),
+    ("integ_chat_via", include_str!("../../../web/templates/integ_chat_via.html")),
+    ("integ_jeton_aucun", include_str!("../../../web/templates/integ_jeton_aucun.html")),
+    ("integ_jeton_erreur", include_str!("../../../web/templates/integ_jeton_erreur.html")),
+    ("integ_jeton_frais", include_str!("../../../web/templates/integ_jeton_frais.html")),
+    ("integ_jeton_ligne", include_str!("../../../web/templates/integ_jeton_ligne.html")),
+    ("integ_litellm", include_str!("../../../web/templates/integ_litellm.html")),
+    ("integ_mcp", include_str!("../../../web/templates/integ_mcp.html")),
+    ("integ_mute_actif", include_str!("../../../web/templates/integ_mute_actif.html")),
+    ("integ_mute_choix", include_str!("../../../web/templates/integ_mute_choix.html")),
+    ("integ_notif", include_str!("../../../web/templates/integ_notif.html")),
+    ("integ_outil", include_str!("../../../web/templates/integ_outil.html")),
+    ("integ_outil_famille", include_str!("../../../web/templates/integ_outil_famille.html")),
+    ("integ_outil_live", include_str!("../../../web/templates/integ_outil_live.html")),
+    ("integ_outil_params", include_str!("../../../web/templates/integ_outil_params.html")),
+    ("integ_outil_sans", include_str!("../../../web/templates/integ_outil_sans.html")),
+    ("integ_outils", include_str!("../../../web/templates/integ_outils.html")),
+    ("integ_page", include_str!("../../../web/templates/integ_page.html")),
+    ("integ_param", include_str!("../../../web/templates/integ_param.html")),
     ("invest_form", include_str!("../../../web/templates/invest_form.html")),
     ("invest_quand", include_str!("../../../web/templates/invest_quand.html")),
     ("layout", include_str!("../../../web/templates/layout.html")),
@@ -590,6 +613,7 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
             _ => return Some(erreur_interne(env, chemin)),
         },
         "/findings" => Some(trouvailles::page_trouvailles(&page)),
+        "/integrations" => Some(integrations::page(&page)),
         "/instances" => Some(synthese::page_instances(&page, version.as_deref())),
         "/updates" => Some(synthese::page_updates(&page)),
         s => {

@@ -142,11 +142,31 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         let rep: Reponse = servir(&env, &r).unwrap_or_else(|| Reponse::texte(404, "not found"));
         let corps = String::from_utf8_lossy(&rep.corps).to_string();
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
+        let corps = masque_jeton(&corps);
         let hdr: Vec<Value> = ENTETES.iter().filter_map(|k| rep.entetes.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| json!([k, v]))).collect();
         let journal: Vec<String> = faux.journal().into_iter().skip(avant).collect();
         sortie.push(json!({"id": chaine(c, "id"), "statut": rep.code, "entetes": hdr, "corps": corps, "llm": journal}));
     }
     sortie
+}
+
+/// Masque nommé `JETON_MCP` (écart 51) : le secret d'un jeton MCP frappé (`dz_` + 43 caractères base64url) est ALÉATOIRE, il ne peut pas être comparé à l'octet.
+/// Il devient `<JETON_MCP>`, et son préfixe de 11 caractères (affiché dans la liste des jetons) `<PREFIXE_JETON_MCP>`. Rien d'autre n'est masqué ;
+/// le même masque est appliqué par `banc-capture u5` aux pages de l'ancien (`masque_jeton`).
+pub fn masque_jeton(corps: &str) -> String {
+    let octets = corps.as_bytes();
+    let mut i = 0;
+    while let Some(d) = corps[i..].find("dz_") {
+        let debut = i + d;
+        let fin = debut + 3 + 43;
+        let valide = fin <= octets.len() && octets[debut + 3..fin].iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_') && !octets.get(fin).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_');
+        if valide {
+            let (secret, prefixe) = (&corps[debut..fin], &corps[debut..debut + 11]);
+            return corps.replace(secret, "<JETON_MCP>").replace(prefixe, "<PREFIXE_JETON_MCP>");
+        }
+        i = debut + 3;
+    }
+    corps.to_string()
 }
 
 /// Compare le port à l'oracle ; rend la liste des écarts (« id : champ »).
@@ -207,4 +227,16 @@ fn le_comparateur_voit_un_octet_de_difference() {
     copie[0]["corps"] = json!(corps);
     assert_eq!(ecarts(&copie, &attendus).len(), 1);
     assert!(ecarts(&attendus, &attendus).is_empty());
+}
+
+#[test]
+fn le_masque_de_jeton_ne_touche_que_le_secret_et_son_prefixe() {
+    let secret = format!("dz_{}", "AbC-_9".repeat(7) + "Z");
+    assert_eq!(secret.len(), 46);
+    let page = format!("<div class=\"notice secret\">{secret}</div><td>{}…</td><td>dz_aaaaaaaa…</td>", &secret[..11]);
+    assert_eq!(masque_jeton(&page), "<div class=\"notice secret\"><JETON_MCP></div><td><PREFIXE_JETON_MCP>…</td><td>dz_aaaaaaaa…</td>");
+    let court = "<td>dz_aaaaaaaa…</td> dz_ dz_xx";
+    assert_eq!(masque_jeton(court), court);
+    let trop_long = format!("{secret}Q");
+    assert_eq!(masque_jeton(&trop_long), trop_long, "43 caractères exactement");
 }

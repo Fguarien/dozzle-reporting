@@ -51,6 +51,26 @@ pub struct Config {
     pub zoneinfo_dir: String,
     /// Présent seulement quand `LLM_BASE_URL` est posée (unité 4).
     pub llm: Option<crate::llm::Llm>,
+    /// `SMTP_HOST` ET `SMTP_FROM` posées (relais SMTP simple) ; absent sinon.
+    pub smtp: Option<Smtp>,
+    /// `NOTIFY_EMAIL` : destinataire des alertes.
+    pub notify_email: Option<String>,
+    /// `MCP_ADVERTISE_URL` : l'URL que les clients collent (jamais le site public).
+    pub mcp_advertise_url: Option<String>,
+    /// `LITELLM_MCP_URL`.
+    pub litellm_mcp_url: Option<String>,
+    /// `NOTIFY_CHANNEL`.
+    pub notify_channel: Option<String>,
+    /// `NOTIFY_URL` posée : l'URL elle-même n'est jamais gardée ici (la page n'affiche que « configuré »).
+    pub hub_configured: bool,
+}
+
+/// Relais SMTP de `config.ts` (`smtp`). Le port illisible vaut 587 ici : `notify::Canaux` refuse déjà au démarrage une valeur invalide.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Smtp {
+    pub host: String,
+    pub port: u16,
+    pub from: String,
 }
 
 impl Config {
@@ -85,6 +105,15 @@ impl Config {
             langue: if lire(env, "LLM_LANGUAGE").as_deref() == Some("fr") { "fr".into() } else { "en".into() },
             zoneinfo_dir: lire(env, "ZONEINFO_DIR").unwrap_or_else(|| "/usr/share/zoneinfo".into()),
             llm: crate::llm::Llm::depuis(env),
+            smtp: match (lire(env, "SMTP_HOST"), lire(env, "SMTP_FROM")) {
+                (Some(host), Some(from)) => Some(Smtp { host, port: lire(env, "SMTP_PORT").and_then(|p| p.parse().ok()).unwrap_or(587), from }),
+                _ => None,
+            },
+            notify_email: lire(env, "NOTIFY_EMAIL"),
+            mcp_advertise_url: lire(env, "MCP_ADVERTISE_URL"),
+            litellm_mcp_url: lire(env, "LITELLM_MCP_URL"),
+            notify_channel: lire(env, "NOTIFY_CHANNEL"),
+            hub_configured: lire(env, "NOTIFY_URL").is_some(),
         })
     }
 }
@@ -120,6 +149,27 @@ mod tests {
         assert_eq!(format!("{:?}", c.webhook_secret), "Some(Secret(***))");
         let d = Config::depuis(&env_de(&[("DOZZLE_URL", "http://d")])).unwrap_or_else(|e| panic!("{e}"));
         assert_eq!((d.webhook_base_url.as_str(), d.langue.as_str(), d.webhook_secret.is_none()), ("http://localhost:8095", "en", true));
+    }
+
+    #[test]
+    fn reglages_de_l_integration() {
+        let c = Config::depuis(&env_de(&[
+            ("DOZZLE_URL", "http://d"),
+            ("SMTP_HOST", "smtp"),
+            ("SMTP_FROM", "a@b"),
+            ("NOTIFY_EMAIL", "n@b"),
+            ("MCP_ADVERTISE_URL", "http://m/mcp"),
+            ("LITELLM_MCP_URL", "http://l/mcp"),
+            ("NOTIFY_CHANNEL", "ops"),
+            ("NOTIFY_URL", "http://hub/secret"),
+        ]))
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.smtp, Some(Smtp { host: "smtp".into(), port: 587, from: "a@b".into() }));
+        assert_eq!((c.notify_email.as_deref(), c.mcp_advertise_url.as_deref(), c.litellm_mcp_url.as_deref(), c.notify_channel.as_deref(), c.hub_configured), (Some("n@b"), Some("http://m/mcp"), Some("http://l/mcp"), Some("ops"), true));
+        let d = Config::depuis(&env_de(&[("DOZZLE_URL", "http://d"), ("SMTP_HOST", "smtp"), ("SMTP_PORT", "2525")])).unwrap_or_else(|e| panic!("{e}"));
+        assert!(d.smtp.is_none() && !d.hub_configured, "SMTP_FROM manque : pas de relais");
+        let e = Config::depuis(&env_de(&[("DOZZLE_URL", "http://d"), ("SMTP_HOST", "s"), ("SMTP_FROM", "f"), ("SMTP_PORT", "2525")])).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(e.smtp.map(|s| s.port), Some(2525));
     }
 
     #[test]
