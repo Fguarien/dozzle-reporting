@@ -7,9 +7,33 @@ fn texte(v: Option<&Val>) -> Option<String> {
 }
 
 pub fn digest_text(db: &Db, lang: &str, now: i64) -> Result<Option<(String, String)>, String> {
+    digest_text_avec(db, lang, now, false)
+}
+
+/// Empreintes d'alertes « connues » (ligne 19 de la parité Cloud, écart 62) : sorties sur au moins 3 jours distincts dans les 14 jours qui précèdent les dernières 24 h.
+fn empreintes_connues(db: &Db, now: i64) -> Result<std::collections::HashSet<String>, String> {
+    let mut par: std::collections::BTreeMap<String, Vec<i64>> = std::collections::BTreeMap::new();
+    for r in db.requete("SELECT fingerprint, ts FROM alerts WHERE ts>=? AND ts<? AND status='sent'", &[Val::Int(now - 15 * 86_400_000), Val::Int(now - 86_400_000)])? {
+        par.entry(texte(r.first()).unwrap_or_default()).or_default().push(r.get(1).and_then(Val::entier).unwrap_or(0));
+    }
+    Ok(par.into_iter().filter(|(_, ts)| crate::pages::extensions::connue(ts, now)).map(|(f, _)| f).collect())
+}
+
+/// `nouveau_seulement` (`DIGEST_NOUVEAU_SEULEMENT`, ligne 19) : les alertes d'une empreinte connue et les constats ouverts depuis plus de 24 h restent muets ; seules les
+/// nouveautés sortent, et rien ne part quand il n'y en a pas. Sans l'interrupteur, le rapport est celui de l'ancien, octet pour octet.
+pub fn digest_text_avec(db: &Db, lang: &str, now: i64, nouveau_seulement: bool) -> Result<Option<(String, String)>, String> {
     let depuis = [Val::Int(now - 86_400_000)];
-    let alertes = db.requete("SELECT title, container_name FROM alerts WHERE ts>=? AND status='sent' ORDER BY ts DESC LIMIT 20", &depuis)?;
-    let constats = db.requete("SELECT headline, severity, fix FROM findings WHERE status IN ('open','ongoing') AND ignored=0 ORDER BY updated DESC LIMIT 12", &[])?;
+    let alertes = db.requete("SELECT title, container_name, fingerprint FROM alerts WHERE ts>=? AND status='sent' ORDER BY ts DESC LIMIT 20", &depuis)?;
+    let constats = db.requete("SELECT headline, severity, fix, created FROM findings WHERE status IN ('open','ongoing') AND ignored=0 ORDER BY updated DESC LIMIT 12", &[])?;
+    let (alertes, constats) = if nouveau_seulement {
+        let connues = empreintes_connues(db, now)?;
+        (
+            alertes.into_iter().filter(|a| !connues.contains(&texte(a.get(2)).unwrap_or_default())).collect::<Vec<_>>(),
+            constats.into_iter().filter(|f| f.get(3).and_then(Val::entier).unwrap_or(0) >= now - 86_400_000).collect::<Vec<_>>(),
+        )
+    } else {
+        (alertes, constats)
+    };
     let mises_a_jour = db.requete("SELECT count(DISTINCT container_name) n FROM changes WHERE kind='image' AND ts>=?", &depuis)?.first().and_then(|l| l.first()).and_then(Val::entier).unwrap_or(0);
     let revenus = db.requete("SELECT headline FROM findings WHERE reopened>0 AND status IN ('open','ongoing') AND ignored=0 AND updated>=? ORDER BY updated DESC LIMIT 5", &depuis)?;
     if alertes.is_empty() && constats.is_empty() && mises_a_jour == 0 && revenus.is_empty() {

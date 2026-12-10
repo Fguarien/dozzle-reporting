@@ -37,6 +37,8 @@ pub struct Config {
     /// SESSION_SECRET, OIDC_BREAKGLASS_HASH) sont lues au besoin, jamais gardées dans un journal.
     pub mcp_token_pose: bool,
     pub webhook_secret_pose: bool,
+    /// `DIGEST_NOUVEAU_SEULEMENT` (écart 62, ligne 19 de la parité Cloud) : le rapport quotidien ne dit que les nouveautés.
+    pub digest_nouveau_seulement: bool,
     /// `WEBHOOK_SECRET` : jeton porteur attendu sur le webhook, et envoyé à Dozzle dans l'en-tête du dispatcher.
     pub webhook_secret: Option<Secret>,
     /// `DOZZLE_INSTANCE_ID` (« main ») : la seule instance (écart 23).
@@ -98,6 +100,7 @@ impl Config {
             assets_dir: lire(env, "ASSETS_DIR").unwrap_or_else(|| "/app/assets".into()),
             mcp_token_pose: lire(env, "MCP_TOKEN").is_some(),
             webhook_secret_pose: lire(env, "WEBHOOK_SECRET").is_some(),
+            digest_nouveau_seulement: matches!(lire(env, "DIGEST_NOUVEAU_SEULEMENT").as_deref(), Some("1" | "true")),
             webhook_secret: lire(env, "WEBHOOK_SECRET").map(Secret),
             instance_id: lire(env, "DOZZLE_INSTANCE_ID").unwrap_or_else(|| "main".into()),
             instance_nom: lire(env, "DOZZLE_INSTANCE_NAME").or_else(|| lire(env, "DOZZLE_URL")).unwrap_or_default(),

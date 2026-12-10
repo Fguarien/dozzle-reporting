@@ -20,6 +20,11 @@ pub fn revue_due(db: &Db, z: &Fuseau, review_hour: i64, now: i64) -> Result<bool
 
 /// Ce qu'il faut envoyer maintenant : (sujet, texte), dans l'ordre.
 pub fn tick(db: &Db, z: &Fuseau, review_hour: i64, lang: &str, now: i64) -> Result<Vec<(String, String)>, String> {
+    tick_avec(db, z, review_hour, lang, now, false)
+}
+
+/// Comme [`tick`], avec `DIGEST_NOUVEAU_SEULEMENT` (ligne 19 de la parité Cloud, écart 62).
+pub fn tick_avec(db: &Db, z: &Fuseau, review_hour: i64, lang: &str, now: i64, nouveau_seulement: bool) -> Result<Vec<(String, String)>, String> {
     let (heure, jour, semaine) = z.parties(now);
     let mut a_envoyer = vec![];
     if heure != review_hour {
@@ -27,7 +32,7 @@ pub fn tick(db: &Db, z: &Fuseau, review_hour: i64, lang: &str, now: i64) -> Resu
     }
     if kv_get(db, "digest:last")?.as_deref() != Some(jour.as_str()) {
         kv_set(db, "digest:last", &jour)?;
-        if let Some(d) = digest::digest_text(db, lang, now)? {
+        if let Some(d) = digest::digest_text_avec(db, lang, now, nouveau_seulement)? {
             a_envoyer.push(d);
         }
     }
