@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn le_faux_dozzle_sert_version_hotes_et_journalise() -> Result<(), String> {
-        let f = dozzle(1, 1_796_000_000_000)?;
+        let f = dozzle(1, 1_796_000_000_000, Value::Null)?;
         let a = format!("127.0.0.1:{}", f.port);
         assert_eq!(client::requete(&a, "GET", "/api/version", &[], b"")?.corps, b"v11.6.0");
         let page = client::requete(&a, "GET", "/", &[], b"")?;

@@ -53,7 +53,7 @@ pub fn grouper(lang: Lang, n: i64) -> String {
     let brut = n.unsigned_abs().to_string();
     let mut o = String::new();
     for (i, c) in brut.chars().enumerate() {
-        if i > 0 && (brut.len() - i) % 3 == 0 {
+        if i > 0 && (brut.len() - i).is_multiple_of(3) {
             o.push(sep);
         }
         o.push(c);
