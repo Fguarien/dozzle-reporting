@@ -71,7 +71,7 @@ mod tests {
         semer(&db, 4, &format!("'{long}'"));
         let (_, fr) = digest_text(&db, "fr", 10).unwrap_or_else(|e| panic!("{e}")).unwrap_or_default();
         assert!(fr.contains("- [high] Erreur 1\n  Comment corriger : Relancer le conteneur web-1\n"), "{fr}");
-        assert!(fr.contains("- [high] Erreur 2\n- [high] Erreur 3\n"), "pas de ligne sans correctif : {fr}");
+        assert!(fr.contains("- [high] Erreur 3\n- [high] Erreur 2\n- [high] Erreur 1\n"), "pas de ligne sans correctif (du plus récent au plus ancien) : {fr}");
         assert!(fr.contains(&format!("  Comment corriger : {}\n", "x".repeat(240))), "{fr}");
         assert!(!fr.contains(&"x".repeat(241)));
         let (_, en) = digest_text(&db, "en", 10).unwrap_or_else(|e| panic!("{e}")).unwrap_or_default();
