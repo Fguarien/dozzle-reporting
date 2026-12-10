@@ -357,7 +357,7 @@ pub fn est_detail(sub: &str) -> Option<i64> {
 }
 
 /// `GET /findings/<id>` : les journaux en direct quand l'index n'en a pas (`search_logs`), puis le correctif généré une fois s'il manque (`ensureFix`), puis la page.
-pub fn servir_detail(env: &Env, r: &crate::http::Requete, lang: Lang, user: Option<String>, id: i64) -> Reponse {
+pub fn servir_detail(env: &Env, r: &crate::http::Requete, lang: Lang, user: Option<String>, secours: bool, id: i64) -> Reponse {
     let (noms, ligne, groupes_vides) = {
         let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
         let l = db.requete("SELECT id, headline, why, fix, containers FROM findings WHERE id=?", &[Val::Int(id)]).unwrap_or_default().into_iter().next();
@@ -398,12 +398,12 @@ pub fn servir_detail(env: &Env, r: &crate::http::Requete, lang: Lang, user: Opti
         }
     }
     let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
-    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: super::url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
+    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: super::url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
     html_ok(page_detail(&page, id, Some(&logs), None, None))
 }
 
 /// Les actions POST de `/findings/<id>` ; `None` quand `sub` n'est pas un constat (ou l'action inconnue : l'appelant continue comme l'ancien).
-pub fn poster(env: &Env, lang: Lang, user: Option<String>, sub: &str, action: &str, question: &str) -> Option<Reponse> {
+pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &str, action: &str, question: &str) -> Option<Reponse> {
     let id = id_de(sub)?;
     let ici = format!("{}/findings/{id}", env.cfg.base_path);
     let verrou = || env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
@@ -444,7 +444,7 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, sub: &str, action: &s
                 }
             };
             let db = verrou();
-            let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: vec![], rafraichir: std::cell::Cell::new(0) };
+            let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: vec![], rafraichir: std::cell::Cell::new(0) };
             Some(html_ok(page_detail(&page, id, None, extra.ask.as_deref(), extra.notice.as_deref())))
         }
         _ => None,

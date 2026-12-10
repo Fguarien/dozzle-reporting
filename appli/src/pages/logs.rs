@@ -590,7 +590,7 @@ fn emballer(l: Brut) -> Brut {
 }
 
 /// La branche `/logs` de `index.ts`.
-pub fn servir_logs(env: &Env, r: &Requete, lang: Lang, user: Option<String>) -> Reponse {
+pub fn servir_logs(env: &Env, r: &Requete, lang: Lang, user: Option<String>, secours: bool) -> Reponse {
     let q = url_search(&r.requete);
     let get = |k: &str| q.iter().find(|(c, _)| c == k).map(|(_, v)| v.as_str());
     let analyse = parse_logsql(get("q").unwrap_or(""));
@@ -642,7 +642,7 @@ pub fn servir_logs(env: &Env, r: &Requete, lang: Lang, user: Option<String>) -> 
         Some((l, nom)) => l.into_iter().map(|(ts, level, message)| Hit { ts, level, container: nom.clone(), message }).collect(),
         None => res.rows.into_iter().map(|l| Hit { ts: l.ts, level: l.level, container: l.container, message: l.message }).collect(),
     };
-    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: q.clone(), rafraichir: std::cell::Cell::new(if tailing { 5 } else { 0 }) };
+    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: q.clone(), rafraichir: std::cell::Cell::new(if tailing { 5 } else { 0 }) };
     let ms = horloge() - env.now;
     super::actions::html_ok(page_logs(&page, &Resultat { rows, total: res.total, from: res.from, to: res.to, bars: res.bars, ms }))
 }

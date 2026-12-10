@@ -102,7 +102,9 @@ pub fn requete(methode: &str, url: &str, entetes: &[(String, String)], corps: Op
     let mut flux = TcpStream::connect_timeout(&adr, delai).map_err(|e| format!("connexion à {hote} : {e}"))?;
     flux.set_read_timeout(Some(delai)).map_err(|e| e.to_string())?;
     flux.set_write_timeout(Some(delai)).map_err(|e| e.to_string())?;
-    let mut req = format!("{methode} {chemin} HTTP/1.1\r\nHost: {hote}\r\nConnection: close\r\n");
+    // `Host` fourni par l'appelant (U6 : l'émetteur OIDC est joint par une adresse interne mais se nomme par son adresse publique) : pas de second `Host`.
+    let hote_ligne = if entetes.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) { String::new() } else { format!("Host: {hote}\r\n") };
+    let mut req = format!("{methode} {chemin} HTTP/1.1\r\n{hote_ligne}Connection: close\r\n");
     for (k, v) in entetes {
         req.push_str(&format!("{k}: {v}\r\n"));
     }

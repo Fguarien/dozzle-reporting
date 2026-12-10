@@ -48,6 +48,8 @@ const GABARITS: &[(&str, &str)] = &[
     ("askbox_notice", include_str!("../../../web/templates/askbox_notice.html")),
     ("askbox_reponse", include_str!("../../../web/templates/askbox_reponse.html")),
     ("askbox_sans_llm", include_str!("../../../web/templates/askbox_sans_llm.html")),
+    ("auth_secours", include_str!("../../../web/templates/auth_secours.html")),
+    ("auth_secours_erreur", include_str!("../../../web/templates/auth_secours_erreur.html")),
     ("avatar", include_str!("../../../web/templates/avatar.html")),
     ("badge_nouveau", include_str!("../../../web/templates/badge_nouveau.html")),
     ("barre_alertes", include_str!("../../../web/templates/barre_alertes.html")),
@@ -532,6 +534,8 @@ pub struct Env<'a> {
     pub sans_auth: bool,
     /// `TRUST_USER_HEADER` (nom d'en-tête, déjà en minuscules).
     pub en_tete_confiance: Option<String>,
+    /// La porte OIDC (U6) quand `OIDC_ISSUER` est posée : elle passe avant les deux réglages ci-dessus.
+    pub porte: Option<&'a crate::auth::Porte>,
 }
 
 /// `None` quand le chemin n'est pas dans l'interface (l'appelant rend 404).
@@ -544,10 +548,32 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     }
     let reste = &chemin[base.len()..];
     let sub = reste.strip_suffix('/').unwrap_or(reste);
-    // Authentification : OIDC arrive avec U6 (écart 39) ; ici l'en-tête d'un proxy de confiance, ou `UI_AUTH=none`.
-    let user = if let Some(h) = &env.en_tete_confiance {
+    // Authentification de l'interface : OIDC (porte, écart 39 fermé en U6), sinon l'en-tête d'un proxy de confiance, sinon `UI_AUTH=none`.
+    // L'acteur (`actor` de l'ancien) alimente le `user=` du journal d'accès.
+    let mut secours = false;
+    let user = if let Some(porte) = env.porte {
+        if sub.starts_with("/auth/") {
+            let rep = porte.traiter(r, sub, env.now, env.log).unwrap_or_else(|| Ok(Reponse::texte(404, "not found")));
+            return Some(rep.unwrap_or_else(|e| {
+                (env.log)(&format!("error {} {chemin}: {e}", r.methode));
+                Reponse::texte(500, "internal error")
+            }));
+        }
+        let Some(u) = porte.utilisateur(r, env.now) else {
+            let retour = if r.requete.is_empty() { chemin.to_string() } else { format!("{chemin}?{}", r.requete) };
+            let mut rep = actions::voir_autre(&format!("{base}/auth/login?next={}", encoder_composant(&retour)));
+            rep.code = 302;
+            return Some(rep);
+        };
+        secours = u.secours;
+        crate::auth::poser_acteur(Some(u.nom.clone()));
+        Some(u.nom)
+    } else if let Some(h) = &env.en_tete_confiance {
         match r.entete(h) {
-            Some(u) if !u.is_empty() => Some(u.to_string()),
+            Some(u) if !u.is_empty() => {
+                crate::auth::poser_acteur(Some(u.to_string()));
+                Some(u.to_string())
+            }
             _ => return Some(Reponse::texte(401, "unauthorized")),
         }
     } else if !env.sans_auth {
@@ -562,13 +588,13 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
             return Some(Reponse::texte(500, "internal error"));
         }
         let form = url_search(&String::from_utf8_lossy(&r.corps));
-        return Some(actions::poster(env, lang, user, false, sub, &form));
+        return Some(actions::poster(env, lang, user, secours, sub, &form));
     }
     if r.methode != "GET" {
         return Some(Reponse::texte(405, "method not allowed"));
     }
     if let Some(id) = trouvailles::est_detail(sub) {
-        return Some(trouvailles::servir_detail(env, r, lang, user, id));
+        return Some(trouvailles::servir_detail(env, r, lang, user, secours, id));
     }
     if sub == "/lang" {
         return Some(actions::changer_langue(base, r));
@@ -591,12 +617,12 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         return Some(actions::voir_autre(&format!("{base}/integrations")));
     }
     if sub == "/logs" {
-        return Some(logs::servir_logs(env, r, lang, user));
+        return Some(logs::servir_logs(env, r, lang, user, secours));
     }
     // `/instances` lit la version de Dozzle AVANT de prendre la base (appel réseau).
     let version = if sub == "/instances" { synthese::version_dozzle(env.dz, env.now) } else { None };
     let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
-    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
+    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
     let html = match sub {
         "/alerts" => Some(alertes::page_alertes(&page, "alerts")),
         "/alerts/events" => Some(alertes::page_alertes(&page, "events")),
@@ -668,7 +694,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
+        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth, porte: None, en_tete_confiance: en_tete.map(String::from) };
         let r = get("/reporting/alerts", "");
         assert_eq!(servir(&env(false, None), &r).map(|x| x.code), Some(403));
         assert_eq!(servir(&env(false, Some("x-user")), &r).map(|x| x.code), Some(401));
@@ -683,7 +709,7 @@ mod tests {
     fn un_corps_de_formulaire_trop_gros_rend_500() {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
         let mut r = get("/reporting/alerts/1", "");
         r.methode = "POST".into();
         r.corps = vec![b'a'; 32_001];
@@ -699,7 +725,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
         let page = servir(&env, &get("/reporting/instances", "")).map(|x| corps(&x)).unwrap_or_default();
         assert!(page.contains("chip err\">Offline</span>"), "{page}");
         assert!(!page.contains("chip ok"));
@@ -715,7 +741,7 @@ mod tests {
                 db.exec(&format!("INSERT INTO events(ts,instance_id,host,container_name,name,level,detail) VALUES({ts},'main','h1','db-1','{nom}','{niveau}','{detail}')")).unwrap_or_else(|x| panic!("{x}"));
             }
         }
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
         let page = corps(&servir(&env, &get("/reporting/alerts/events", "")).unwrap_or_else(|| panic!("hors interface")));
         assert!(page.contains("Container event: die (exit code 137)"), "{page}");
         assert!(page.contains("Container event: kill pas du json") && page.contains("Container event: oom null"));
@@ -734,7 +760,7 @@ mod tests {
         assert_eq!(logos.len(), 1);
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
         let r = servir(&env, &get("/reporting/logo/web", "")).unwrap_or_else(|| panic!("hors interface"));
         assert_eq!((r.code, r.corps.as_slice()), (200, &b"PNG"[..]));
         assert!(r.entetes.iter().any(|(k, v)| k == "Cache-Control" && v == "private, max-age=86400"));
@@ -749,7 +775,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
         let mut r = get("/reporting/lang", "l=en");
         r.entetes = vec![("Host".into(), "rapport.exemple".into()), ("Referer".into(), "https://rapport.exemple/reporting/logs?container=web-1&q=a%20b".into())];
         let rep = servir(&env, &r).unwrap_or_else(|| panic!("route absente"));
