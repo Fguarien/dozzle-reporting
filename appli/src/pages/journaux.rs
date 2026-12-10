@@ -60,7 +60,7 @@ pub fn lire(dz: &Mutex<Dozzle>, fz: &Fuseau, instance: &str, cibles: &[Cont], o:
     dz.amorcer_concurrent(cibles.len().min(6));
     let mut trouves: Vec<Hit> = Vec::new();
     for c in cibles.iter().filter(|c| c.instance == instance) {
-        if let Ok(l) = lignes_conteneur(&mut dz, fz, c, from as f64, Some(to as f64), o.query, o.levels, o.limit) {
+        if let Ok(l) = lignes_conteneur(&mut dz, fz, c, Some(from as f64), Some(to as f64), o.query, o.levels, o.limit) {
             trouves.extend(l.into_iter().map(|(ts, level, message)| Hit { ts: if ts.is_finite() { ts as i64 } else { 0 }, level, container: c.name.clone(), message }));
         }
     }

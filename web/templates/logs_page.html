@@ -1,0 +1,16 @@
+<div class="pagehead"><div><h1>{{ico_terminal_html}} {{logs}}</h1><p class="muted">{{intro}}</p></div>
+<form method="get" action="{{base_html}}/logs" class="logtools">{{ico_boxes_html}}
+<select name="container" onchange="this.form.submit()"><option value="">{{tous}}</option>{{options_html}}</select>
+{{cache_html}}
+{{pilule_html}}
+</form></div>
+<form class="logbar" method="get" action="{{base_html}}/logs">{{ico_search_html}}<span class="logsql">{{logsql}}</span>
+<input type="hidden" name="container" value="{{choisi}}">
+{{de_html}}
+{{a_html}}
+{{pause_html}}
+<input name="q" placeholder="level:error AND container_name:nginx" value="{{q}}"></form>
+{{hist_html}}
+{{note_html}}
+{{table_html}}
+{{aide_html}}

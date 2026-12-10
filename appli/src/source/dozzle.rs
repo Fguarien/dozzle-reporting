@@ -63,6 +63,43 @@ pub struct Dozzle {
     session: Option<String>,
 }
 
+/// `URLSearchParams` : tout est encodé sauf `*-._` et les alphanumériques ; l'espace devient `+`.
+pub(crate) fn formulaire(v: &str) -> String {
+    let mut o = String::new();
+    for b in v.bytes() {
+        match b {
+            b' ' => o.push('+'),
+            b'*' | b'-' | b'.' | b'_' => o.push(b as char),
+            _ if b.is_ascii_alphanumeric() => o.push(b as char),
+            _ => o.push_str(&format!("%{b:02X}")),
+        }
+    }
+    o
+}
+
+/// `eventMessage` du TS : le champ `m` d'une ligne `jsonl` de Dozzle (texte, tableau d'événements ou objet).
+fn message_evenement(m: Option<&crate::jsjson::J>) -> String {
+    use crate::jsjson::{chaine, J};
+    match m {
+        Some(J::Str(s)) => s.clone(),
+        Some(J::Arr(a)) => a
+            .iter()
+            .map(|x| match x {
+                J::Obj(_) | J::Arr(_) if x.get("m").is_some() => message_evenement(x.get("m")),
+                _ => message_evenement(Some(x)),
+            })
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Some(o @ J::Obj(_)) => match (o.get("message"), o.get("msg")) {
+            (Some(J::Str(s)), _) | (_, Some(J::Str(s))) => s.clone(),
+            _ => chaine(o),
+        },
+        None | Some(J::Null) => String::new(),
+        Some(x) => x.en_chaine(),
+    }
+}
+
 fn coupe(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
@@ -294,6 +331,63 @@ impl Dozzle {
         Ok(Vec::new())
     }
 
+    /// `logsNewest` du TS : les `limite` lignes les plus récentes d'un conteneur sur les 5 dernières minutes (`POST /api/containers/logs`,
+    /// formulaire, `min` = taille d'un anneau : Dozzle garde les plus récentes). `maintenant` (ms) fixe la fin de la fenêtre.
+    /// Rend `(ts, niveau, message)` dans l'ordre reçu ; une ligne sans message ou sans horodatage fini et positif est écartée.
+    pub fn logs_newest(&mut self, hote: &str, id: &str, limite: i64, niveaux: &[String], maintenant: i64) -> Result<Vec<(i64, String, String)>, ErrDozzle> {
+        let n = limite.clamp(1, 500);
+        let mut champs: Vec<(String, String)> = vec![
+            ("container".into(), format!("{hote}/{id}")),
+            ("stdout".into(), "1".into()),
+            ("stderr".into(), "1".into()),
+            ("format".into(), "jsonl".into()),
+            ("from".into(), crate::horloge::iso(maintenant - 300_000)),
+            ("to".into(), crate::horloge::iso(maintenant)),
+            ("min".into(), n.to_string()),
+        ];
+        const TOUS: [&str; 8] = ["error", "warn", "info", "debug", "trace", "fatal", "unknown", "log"];
+        if niveaux.is_empty() {
+            champs.extend(TOUS.iter().map(|l| ("levels".to_string(), (*l).to_string())));
+        } else {
+            champs.extend(niveaux.iter().map(|l| ("levels".to_string(), l.clone())));
+        }
+        let corps = champs.iter().map(|(k, v)| format!("{}={}", formulaire(k), formulaire(v))).collect::<Vec<_>>().join("&");
+        let h = [("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string()), ("Accept-Encoding".to_string(), "identity".to_string())];
+        let r = self.requete("POST", "/api/containers/logs", &h, Some(corps.as_bytes()))?;
+        if !(200..300).contains(&r.code) {
+            return Err(ErrDozzle { statut: r.code, message: format!("logs newest \u{2192} {} {}", r.code, crate::alerts::tranche16(&r.texte(), 200)) });
+        }
+        let mut sortie: Vec<(i64, String, String)> = Vec::new();
+        for l in r.texte().split('\n') {
+            if l.trim_matches(crate::auth::espace_js).is_empty() {
+                continue;
+            }
+            let Ok(j) = crate::jsjson::lire(l) else { continue };
+            let message = crate::alerts::tranche16(&message_evenement(j.get("m")), 500);
+            let ts = match j.get("ts") {
+                Some(crate::jsjson::J::Num(x)) => *x,
+                Some(crate::jsjson::J::Str(x)) => {
+                    let t = x.trim_matches(crate::auth::espace_js);
+                    if t.is_empty() { 0.0 } else { t.parse::<f64>().unwrap_or(f64::NAN) }
+                }
+                Some(crate::jsjson::J::Bool(true)) => 1.0,
+                Some(crate::jsjson::J::Null) => 0.0,
+                _ => f64::NAN,
+            };
+            if message.is_empty() || !ts.is_finite() || ts <= 0.0 {
+                continue;
+            }
+            let niveau = match j.get("l") {
+                Some(v) if v.truthy() => v.en_chaine(),
+                _ => "unknown".to_string(),
+            };
+            sortie.push((ts as i64, niveau, message));
+        }
+        let trop = sortie.len().saturating_sub(usize::try_from(n).unwrap_or(0));
+        sortie.drain(..trop);
+        Ok(sortie)
+    }
+
     /// `inspect` ponctuel (code de sortie d'un conteneur qui vient de mourir).
     pub fn inspect(&mut self, hote: &str, id: &str) -> Result<Value, ErrDozzle> {
         let chemin = format!("/api/hosts/{}/containers/{}/inspect", client::encoder(hote), client::encoder(id));
@@ -405,5 +499,30 @@ mod tests {
         let v = d(&url, Auth::Aucune).inspect("h/1", "c 2").unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(v["State"]["ExitCode"], json!(137));
         assert!(j.lock().map(|g| g[0].starts_with("GET /api/hosts/h%2F1/containers/c%202/inspect ")).unwrap_or(false));
+    }
+
+    #[test]
+    fn logs_newest_poste_un_formulaire_et_lit_les_lignes_jsonl() {
+        let corps = [
+            r#"{"m":"a","ts":1000,"l":"info"}"#,
+            r#"{"m":{"msg":"objet"},"ts":"2000","l":""}"#,
+            r#"{"m":["x",{"m":"y"},null,""],"ts":3000}"#,
+            r#"{"m":"sans ts"}"#,
+            r#"{"m":"ts nul","ts":0,"l":"warn"}"#,
+            r#"{"m":"","ts":5}"#,
+            "pas du json",
+            r#"{"m":{"foo":1},"ts":true,"l":"debug"}"#,
+            "[1]",
+        ]
+        .join("\n");
+        let (url, j) = faux(vec![http(200, "", &corps)]);
+        let l = d(&url, Auth::Aucune).logs_newest("h/1", "c 2", 3, &["error".into(), "warn".into()], 1_000_000).unwrap_or_default();
+        assert_eq!(l, vec![(2000, "unknown".to_string(), "objet".to_string()), (3000, "unknown".into(), "x\ny".into()), (1, "debug".into(), "{\"foo\":1}".into())]);
+        let vu = j.lock().map(|g| g[0].clone()).unwrap_or_default();
+        assert!(vu.starts_with("POST /api/containers/logs "), "{vu}");
+        assert!(vu.to_lowercase().contains("content-type: application/x-www-form-urlencoded\r\n"));
+        assert!(vu.ends_with("container=h%2F1%2Fc+2&stdout=1&stderr=1&format=jsonl&from=1970-01-01T00%3A11%3A40.000Z&to=1970-01-01T00%3A16%3A40.000Z&min=3&levels=error&levels=warn"), "{vu}");
+        let (url, _) = faux(vec![http(503, "", "indisponible")]);
+        assert_eq!(d(&url, Auth::Aucune).logs_newest("h", "c", 9999, &[], 0).err().map(|e| e.message), Some("logs newest \u{2192} 503 indisponible".to_string()));
     }
 }

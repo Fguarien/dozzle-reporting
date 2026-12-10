@@ -5,6 +5,7 @@
 mod actions;
 mod alertes;
 pub mod journaux;
+mod logs;
 mod graphes;
 mod synthese;
 #[cfg(test)]
@@ -88,6 +89,18 @@ const GABARITS: &[(&str, &str)] = &[
     ("invest_quand", include_str!("../../../web/templates/invest_quand.html")),
     ("layout", include_str!("../../../web/templates/layout.html")),
     ("li", include_str!("../../../web/templates/li.html")),
+    ("logs_barre", include_str!("../../../web/templates/logs_barre.html")),
+    ("logs_cache", include_str!("../../../web/templates/logs_cache.html")),
+    ("logs_hist", include_str!("../../../web/templates/logs_hist.html")),
+    ("logs_ligne", include_str!("../../../web/templates/logs_ligne.html")),
+    ("logs_marque", include_str!("../../../web/templates/logs_marque.html")),
+    ("logs_option", include_str!("../../../web/templates/logs_option.html")),
+    ("logs_page", include_str!("../../../web/templates/logs_page.html")),
+    ("logs_paragraphe", include_str!("../../../web/templates/logs_paragraphe.html")),
+    ("logs_part", include_str!("../../../web/templates/logs_part.html")),
+    ("logs_pilule", include_str!("../../../web/templates/logs_pilule.html")),
+    ("logs_table", include_str!("../../../web/templates/logs_table.html")),
+    ("logs_zoom", include_str!("../../../web/templates/logs_zoom.html")),
     ("metrique_arret", include_str!("../../../web/templates/metrique_arret.html")),
     ("metrique_carte", include_str!("../../../web/templates/metrique_carte.html")),
     ("metriques_hote", include_str!("../../../web/templates/metriques_hote.html")),
@@ -444,6 +457,7 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
             ("ask_about", &p.t("askAbout")),
             ("sparkles_html", &ico("sparkles", "")),
             ("lang_autre", if p.lang == Lang::Fr { "English" } else { "Français" }),
+            ("lang_vers", if p.lang == Lang::Fr { "en" } else { "fr" }),
             ("lang_maj", &p.lang.code().to_uppercase()),
             ("theme", &p.t("theme")),
             ("sun_html", &ico("sun", "")),
@@ -467,6 +481,8 @@ pub struct Env<'a> {
     pub fz: &'a Fuseau,
     pub logos: &'a Logos,
     pub now: i64,
+    /// Horloge courante (ms) ; `None` : `now` (tests, oracle : l'ancien tournait sous une horloge figée, `ms` y vaut 0).
+    pub horloge: Option<&'a dyn Fn() -> i64>,
     pub log: &'a dyn Fn(&str),
     /// Client Dozzle (lecture des journaux en direct) ; `None` : aucune lecture.
     pub dz: Option<&'a std::sync::Mutex<crate::source::dozzle::Dozzle>>,
@@ -509,6 +525,9 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     if r.methode != "GET" {
         return Some(Reponse::texte(405, "method not allowed"));
     }
+    if sub == "/lang" {
+        return Some(actions::changer_langue(base, r));
+    }
     if let Some(cle) = sub.strip_prefix("/logo/") {
         let valide = !cle.is_empty() && cle.len() <= 80 && cle.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b));
         return Some(match valide.then(|| env.logos.get(cle)).flatten().and_then(|f| std::fs::read(f).ok()) {
@@ -525,6 +544,9 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     }
     if sub == "/settings" || sub == "/link" || sub.starts_with("/integrations/") {
         return Some(actions::voir_autre(&format!("{base}/integrations")));
+    }
+    if sub == "/logs" {
+        return Some(logs::servir_logs(env, r, lang, user));
     }
     // `/instances` lit la version de Dozzle AVANT de prendre la base (appel réseau).
     let version = if sub == "/instances" { synthese::version_dozzle(env.dz, env.now) } else { None };
@@ -571,6 +593,9 @@ mod tests {
     fn get(chemin: &str, requete: &str) -> Requete {
         Requete { methode: "GET".into(), chemin: chemin.into(), requete: requete.into(), entetes: vec![], corps: vec![] }
     }
+    fn en_tete<'a>(r: &'a Reponse, nom: &str) -> Option<&'a str> {
+        r.entetes.iter().find(|(k, _)| k.eq_ignore_ascii_case(nom)).map(|(_, v)| v.as_str())
+    }
     fn corps(r: &Reponse) -> String {
         String::from_utf8_lossy(&r.corps).to_string()
     }
@@ -596,7 +621,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, dz: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
+        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
         let r = get("/reporting/alerts", "");
         assert_eq!(servir(&env(false, None), &r).map(|x| x.code), Some(403));
         assert_eq!(servir(&env(false, Some("x-user")), &r).map(|x| x.code), Some(401));
@@ -611,7 +636,7 @@ mod tests {
     fn un_corps_de_formulaire_trop_gros_rend_500() {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let mut r = get("/reporting/alerts/1", "");
         r.methode = "POST".into();
         r.corps = vec![b'a'; 32_001];
@@ -627,7 +652,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let page = servir(&env, &get("/reporting/instances", "")).map(|x| corps(&x)).unwrap_or_default();
         assert!(page.contains("chip err\">Offline</span>"), "{page}");
         assert!(!page.contains("chip ok"));
@@ -643,7 +668,7 @@ mod tests {
                 db.exec(&format!("INSERT INTO events(ts,instance_id,host,container_name,name,level,detail) VALUES({ts},'main','h1','db-1','{nom}','{niveau}','{detail}')")).unwrap_or_else(|x| panic!("{x}"));
             }
         }
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let page = corps(&servir(&env, &get("/reporting/alerts/events", "")).unwrap_or_else(|| panic!("hors interface")));
         assert!(page.contains("Container event: die (exit code 137)"), "{page}");
         assert!(page.contains("Container event: kill pas du json") && page.contains("Container event: oom null"));
@@ -662,7 +687,7 @@ mod tests {
         assert_eq!(logos.len(), 1);
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let r = servir(&env, &get("/reporting/logo/web", "")).unwrap_or_else(|| panic!("hors interface"));
         assert_eq!((r.code, r.corps.as_slice()), (200, &b"PNG"[..]));
         assert!(r.entetes.iter().any(|(k, v)| k == "Cache-Control" && v == "private, max-age=86400"));
@@ -670,5 +695,30 @@ mod tests {
         let db = e.db.lock().unwrap_or_else(|p| p.into_inner());
         assert_eq!(cle_logo(&logos, &db, "web-3").as_deref(), Some("web"), "préfixe en tirets, suffixe numérique ôté");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn le_bouton_de_langue_pose_le_cookie_et_revient_la_ou_l_on_etait() {
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        let logos = Logos::new();
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let mut r = get("/reporting/lang", "l=en");
+        r.entetes = vec![("Host".into(), "rapport.exemple".into()), ("Referer".into(), "https://rapport.exemple/reporting/logs?container=web-1&q=a%20b".into())];
+        let rep = servir(&env, &r).unwrap_or_else(|| panic!("route absente"));
+        assert_eq!(rep.code, 303);
+        assert_eq!(en_tete(&rep, "location"), Some("/reporting/logs?container=web-1&q=a%20b"));
+        assert_eq!(en_tete(&rep, "set-cookie"), Some("lang=en; Path=/; Max-Age=31536000; SameSite=Lax"));
+        // un autre hôte, une valeur inconnue, une redirection protocolaire : ni cookie ni retour hors du site
+        r.entetes = vec![("Host".into(), "rapport.exemple".into()), ("Referer".into(), "https://autre.exemple/x".into())];
+        assert_eq!(servir(&env, &r).and_then(|x| en_tete(&x, "location").map(String::from)).as_deref(), Some("/reporting"));
+        r.entetes = vec![("Host".into(), "rapport.exemple".into()), ("Referer".into(), "https://rapport.exemple//evil.example/".into())];
+        assert_eq!(servir(&env, &r).and_then(|x| en_tete(&x, "location").map(String::from)).as_deref(), Some("/reporting"));
+        let mauvais = servir(&env, &get("/reporting/lang", "l=de")).unwrap_or_else(|| panic!("route absente"));
+        assert_eq!((mauvais.code, en_tete(&mauvais, "set-cookie")), (400, None));
+        let mut r = get("/reporting/alerts", "");
+        r.entetes = vec![("Cookie".into(), "lang=fr".into())];
+        let page = servir(&env, &r).map(|x| corps(&x)).unwrap_or_default();
+        assert!(page.contains("<a class=\"iconbtn\" href=\"/reporting/lang?l=en\" title=\"English\">FR</a>"));
     }
 }
