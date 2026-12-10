@@ -310,7 +310,7 @@ impl ConfPorte {
                 for k in cles {
                     let bonne = chaine_de(k, "kty").as_deref() == Some("RSA") && chaine_de(k, "use").as_deref() != Some("enc") && (kid.is_none() || chaine_de(k, "kid") == kid);
                     let (Some(n), Some(e)) = (chaine_de(k, "n").and_then(|v| b64u_decode(&v)), chaine_de(k, "e").and_then(|v| b64u_decode(&v))) else { continue };
-                    if bonne && ring::signature::RsaPublicKeyComponents { n: &n, e: &e }.verify(&ring::signature::RSA_PKCS1_2048_8192_SHA256, signe.as_bytes(), &sig).is_ok() {
+                    if bonne && (ring::signature::RsaPublicKeyComponents { n: &n, e: &e }).verify(&ring::signature::RSA_PKCS1_2048_8192_SHA256, signe.as_bytes(), &sig).is_ok() {
                         return Ok(());
                     }
                 }
