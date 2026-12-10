@@ -111,6 +111,11 @@ impl Certificat {
 
 /// Faux serveur HTTPS : `reponse(requete_brute)` rend les octets à renvoyer ; `ferme_proprement` : envoie `close_notify`. Rend `(port, journal)`.
 pub fn serveur(cert: &Certificat, ferme_proprement: bool, reponse: impl Fn(&str) -> Vec<u8> + Send + 'static) -> (u16, Arc<Mutex<Vec<String>>>) {
+    serveur_sur("127.0.0.1:0", cert, ferme_proprement, reponse)
+}
+
+/// Comme `serveur`, sur l'adresse d'écoute donnée (`0.0.0.0:0` : le banc doit être joint par un conteneur d'un autre hôte).
+pub fn serveur_sur(adresse: &str, cert: &Certificat, ferme_proprement: bool, reponse: impl Fn(&str) -> Vec<u8> + Send + 'static) -> (u16, Arc<Mutex<Vec<String>>>) {
     let fournisseur = Arc::new(rustls::crypto::ring::default_provider());
     let cle = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.pkcs8.clone()));
     let config = ServerConfig::builder_with_provider(fournisseur)
@@ -120,7 +125,7 @@ pub fn serveur(cert: &Certificat, ferme_proprement: bool, reponse: impl Fn(&str)
         .with_single_cert(vec![CertificateDer::from(cert.der.clone())], cle)
         .unwrap_or_else(|e| panic!("{e}"));
     let config = Arc::new(config);
-    let ecoute = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+    let ecoute = TcpListener::bind(adresse).unwrap_or_else(|e| panic!("{e}"));
     let port = ecoute.local_addr().map_or(0, |a| a.port());
     let journal = Arc::new(Mutex::new(Vec::new()));
     let j = journal.clone();

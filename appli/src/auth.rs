@@ -9,6 +9,8 @@ mod session;
 #[cfg(test)]
 mod faux_idp;
 #[cfg(test)]
+pub mod oidc_banc;
+#[cfg(test)]
 mod tests_porte;
 #[cfg(test)]
 mod tests_tls;

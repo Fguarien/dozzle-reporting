@@ -143,6 +143,8 @@ mod http;
 mod llm;
 mod mcp;
 mod source;
+#[cfg(test)]
+use source::tls_essai;
 mod store;
 mod pages;
 mod ui;

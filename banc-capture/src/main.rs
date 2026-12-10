@@ -22,6 +22,15 @@ mod faux_llm;
 #[path = "../../appli/src/source/faux_mcp.rs"]
 mod faux_mcp;
 mod masques;
+mod oidc;
+// Le MÊME fichier que les tests de l'appli : le faux fournisseur OIDC en HTTPS et le déroulé des scénarios (écart 55). `crate::tls_essai` est le chemin que le fichier partagé
+// utilise aussi dans l'appli.
+#[allow(dead_code)]
+#[path = "../../appli/src/source/tls_essai.rs"]
+mod tls_essai;
+#[allow(dead_code)]
+#[path = "../../appli/src/auth/oidc_banc.rs"]
+mod oidc_banc;
 mod u5;
 
 use std::net::UdpSocket;
@@ -284,11 +293,12 @@ fn main() {
         Some("llm-faux") => faux_llm_servir(valeur("--port").and_then(|p| p.parse().ok()).unwrap_or(18_099)),
         Some("capture") => capture(&o),
         Some("u5") => u5::lancer(&o, valeur("--entrees").unwrap_or_else(|| "oracle/u5/entrees.json".into()).as_str(), valeur("--attendus").unwrap_or_else(|| "oracle/u5/attendus.json".into()).as_str()),
+        Some("oidc") => oidc::lancer(&o, valeur("--entrees").unwrap_or_else(|| "oracle/auth/oidc-entrees.json".into()).as_str(), valeur("--attendus").unwrap_or_else(|| "oracle/auth/oidc-attendus.json".into()).as_str()),
         Some("comparer") => match (args.get(1), args.get(2)) {
             (Some(a), Some(b)) => comparer(Path::new(a), Path::new(b)).map(|r| print!("{r}")).map_err(|r| r.trim_end().to_string()),
             _ => Err("usage : banc-capture comparer <dossier-a> <dossier-b>".into()),
         },
-        _ => Err("usage : banc-capture reseau | image | capture [--cas F] | u5 [--entrees F --attendus F] | comparer A B [--cas F] [--sortie D] [--ts-src D] [--hote user@ip] [--port-ssh N]".into()),
+        _ => Err("usage : banc-capture reseau | image | capture [--cas F] | u5 [--entrees F --attendus F] | oidc [--entrees F --attendus F] | comparer A B [--cas F] [--sortie D] [--ts-src D] [--hote user@ip] [--port-ssh N]".into()),
     };
     if let Err(e) = r {
         eprintln!("banc-capture : {e}");
