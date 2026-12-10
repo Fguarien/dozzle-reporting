@@ -72,12 +72,12 @@ pub fn noms_json(brut: &str) -> Vec<String> {
 }
 
 /// `instanceName` : le nom de l'instance configurée, sinon l'identifiant.
-fn nom_instance(p: &Page, id: &str) -> String {
+pub(super) fn nom_instance(p: &Page, id: &str) -> String {
     if id == p.cfg.instance_id { p.cfg.instance_nom.clone() } else { id.to_string() }
 }
 
 /// « Dec 7 » / « 7 déc. » : `toLocaleDateString(fr-BE | en-US, { month: "short", day: "numeric" })`.
-fn jour_court(p: &Page, ms: i64) -> String {
+pub(super) fn jour_court(p: &Page, ms: i64) -> String {
     let (_, m, d, _, _) = murale(p.fz, ms);
     const FR: [&str; 12] = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
     const EN: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

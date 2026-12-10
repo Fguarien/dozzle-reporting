@@ -52,7 +52,7 @@ fn id_alerte(sub: &str) -> Option<i64> {
     (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| n.parse::<f64>().map_or(i64::MAX, |f| f as i64))
 }
 
-fn exige_llm(lang: Lang) -> String {
+pub(super) fn exige_llm(lang: Lang) -> String {
     if lang == Lang::Fr { "Demander exige LLM_BASE_URL.".into() } else { "Ask needs LLM_BASE_URL.".into() }
 }
 
@@ -178,6 +178,36 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &
             _ => {}
         }
     }
+    if let Some(rep) = super::trouvailles::poster(env, lang, user.clone(), sub, action, question) {
+        return rep;
+    }
+    if action == "ask" {
+        if let Some(cible) = super::synthese::cible_metrique(sub) {
+            let Some((instance, hote, nom)) = cible else {
+                (env.log)(&format!("error POST {sub}: URI malformed"));
+                return Reponse::texte(500, "internal error");
+            };
+            let preuve = {
+                let db = verrou();
+                let l = db
+                    .requete("SELECT avg(cpu_avg) cpu, max(cpu_max) cpuPk, avg(mem_avg) mem FROM metrics WHERE instance_id=? AND host=? AND container_name=? AND ts>=?", &[Val::Text(instance.clone()), Val::Text(hote.clone()), Val::Text(nom.clone()), Val::Int(now - 3_600_000)])
+                    .unwrap_or_default();
+                let nombre = |v: Option<&Val>| match v {
+                    Some(Val::Int(n)) => J::Num(*n as f64),
+                    Some(Val::Real(f)) => J::Num(*f),
+                    _ => J::Null,
+                };
+                let r = l.first();
+                jsjson::chaine(&J::Obj(vec![("cpu".into(), nombre(r.map(|x| &x[0]))), ("cpuPk".into(), nombre(r.map(|x| &x[1]))), ("mem".into(), nombre(r.map(|x| &x[2])))]))
+            };
+            let extra = match &env.cfg.llm {
+                None => llm::Reponse { notice: Some(exige_llm(lang)), ..Default::default() },
+                Some(l) => llm::ask_result(l, &format!("Container {nom} on {hote}"), &preuve, question, &horloge, env.log),
+            };
+            let db = verrou();
+            return html_ok(super::synthese::page_detail_metrique(&page_de(env, &db, lang, user.clone(), secours), &instance, &hote, &nom, extra.ask.as_deref(), extra.notice.as_deref()));
+        }
+    }
     if sub == "/ask" && action == "ask" {
         let preuve = {
             let db = verrou();
@@ -209,7 +239,7 @@ fn page_de<'a>(env: &'a Env, db: &'a crate::store::Db, lang: Lang, user: Option<
     Page { db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: vec![], rafraichir: std::cell::Cell::new(0) }
 }
 
-fn opt_nul(v: &Val) -> String {
+pub(super) fn opt_nul(v: &Val) -> String {
     match v {
         Val::Null => "null".into(),
         o => super::txt(o),

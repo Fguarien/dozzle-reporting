@@ -84,3 +84,9 @@ Même banc que 5a (`banc-capture u5`), mêmes deux passes ; seules les ENTRÉES 
 et exige qu'il ait été réécrit dans au moins 90 pages.
 
 Limite connue : le fuseau est celui de la configuration de l'oracle (UTC) ; un fuseau à décalage non entier de minutes n'est pas exercé.
+
+## Unité 5c (constats)
+
+`oracle/u5/entrees.json` passe à 215 cas (45 nouveaux : `findings*` pour onglets et fenêtres, `finding-1` à `finding-8`, FR, inconnu, `post-finding-*` pour ask, rate_up/down en bascule, ignore, fix, action inconnue ou absente, `post-metrique-ask*`).
+`dozzle_logs` de `c8hhhhhhhhhh` reçoit 3 lignes plus anciennes lues par `search_logs` (24 h) quand l'index n'a rien ; trois réponses du faux LiteLLM (`suggested fix…`, `Finding #1`, `Finding #2`).
+Le banc fixe `REVIEW_HOUR=99` : le port de test le fixe aussi. Aucun des 170 attendus précédents n'a changé. Écart 50 : voir la tête de `main.rs`.

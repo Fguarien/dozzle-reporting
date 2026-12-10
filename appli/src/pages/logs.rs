@@ -325,7 +325,7 @@ pub fn parse_access(message: &str) -> Acces {
     a
 }
 
-fn classe_niveau(n: &str) -> &'static str {
+pub(super) fn classe_niveau(n: &str) -> &'static str {
     match n.to_lowercase().as_str() {
         "error" | "fatal" | "err" => "err",
         "warn" | "warning" => "warn",

@@ -76,6 +76,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         ("LLM_SUMMARY_MODEL", "faux-modele".into()),
         ("LLM_LANGUAGE", "en".into()),
         ("BASE_PATH", "/reporting".into()),
+        ("REVIEW_HOUR", "99".into()),
         ("PUBLIC_URL", "http://localhost:8095".into()),
         ("TZ", "Europe/Brussels".into()),
     ];
@@ -115,7 +116,21 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
     let now = ms(&chaine(&e, "horloge_cas"));
     let mut client = crate::source::dozzle::Dozzle::new(&faux_dozzle(e["dozzle_logs"].clone()), crate::source::dozzle::Auth::Aucune, None, std::time::Duration::from_secs(20));
     client.undici = true;
-    let dz = Mutex::new(client);
+    let mcp = crate::mcp::Mcp::new(
+        crate::mcp::Rt {
+            fuseau: fz.clone(),
+            instance: cfg.instance_id.clone(),
+            instance_nom: cfg.instance_nom.clone(),
+            instance_url: cfg.dozzle_url.clone(),
+            allow_actions: cfg.allow_actions,
+            llm: cfg.llm.is_some(),
+            webhook_secret: None,
+            webhook_base: cfg.webhook_base_url.clone(),
+            mcp_token: None,
+            base_path: cfg.base_path.clone(),
+        },
+        client,
+    );
     let mut sortie = Vec::new();
     for c in e["cas"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
         let chemin_complet = chaine(c, "chemin");
@@ -123,7 +138,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         let entetes: Vec<(String, String)> = c["entetes"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
         let r = Requete { methode: chaine(c, "methode"), chemin, requete, entetes, corps: chaine(c, "corps").into_bytes() };
         let avant = faux.journal().len();
-        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, horloge: None, log: &|_| {}, dz: Some(&dz), sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, horloge: None, log: &|_| {}, dz: Some(&mcp.dz), mcp: Some(&mcp), sans_auth: true, en_tete_confiance: None };
         let rep: Reponse = servir(&env, &r).unwrap_or_else(|| Reponse::texte(404, "not found"));
         let corps = String::from_utf8_lossy(&rep.corps).to_string();
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);

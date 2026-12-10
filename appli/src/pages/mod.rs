@@ -6,6 +6,7 @@ mod actions;
 mod alertes;
 pub mod journaux;
 mod logs;
+mod trouvailles;
 mod graphes;
 mod synthese;
 #[cfg(test)]
@@ -133,6 +134,22 @@ const GABARITS: &[(&str, &str)] = &[
     ("trouvaille_fix", include_str!("../../../web/templates/trouvaille_fix.html")),
     ("trouvaille_ligne", include_str!("../../../web/templates/trouvaille_ligne.html")),
     ("trouvaille_why", include_str!("../../../web/templates/trouvaille_why.html")),
+    ("trouvailles_detail", include_str!("../../../web/templates/trouvailles_detail.html")),
+    ("trouvailles_groupe", include_str!("../../../web/templates/trouvailles_groupe.html")),
+    ("trouvailles_hote", include_str!("../../../web/templates/trouvailles_hote.html")),
+    ("trouvailles_ignorees_vide", include_str!("../../../web/templates/trouvailles_ignorees_vide.html")),
+    ("trouvailles_inconnue", include_str!("../../../web/templates/trouvailles_inconnue.html")),
+    ("trouvailles_ligne_groupe", include_str!("../../../web/templates/trouvailles_ligne_groupe.html")),
+    ("trouvailles_ligne_preuve", include_str!("../../../web/templates/trouvailles_ligne_preuve.html")),
+    ("trouvailles_onglet", include_str!("../../../web/templates/trouvailles_onglet.html")),
+    ("trouvailles_page", include_str!("../../../web/templates/trouvailles_page.html")),
+    ("trouvailles_pilule", include_str!("../../../web/templates/trouvailles_pilule.html")),
+    ("trouvailles_pourquoi", include_str!("../../../web/templates/trouvailles_pourquoi.html")),
+    ("trouvailles_preuves", include_str!("../../../web/templates/trouvailles_preuves.html")),
+    ("trouvailles_repose", include_str!("../../../web/templates/trouvailles_repose.html")),
+    ("trouvailles_rien", include_str!("../../../web/templates/trouvailles_rien.html")),
+    ("trouvailles_verif", include_str!("../../../web/templates/trouvailles_verif.html")),
+    ("trouvailles_vif", include_str!("../../../web/templates/trouvailles_vif.html")),
     ("updates_ligne", include_str!("../../../web/templates/updates_ligne.html")),
     ("updates_page", include_str!("../../../web/templates/updates_page.html")),
     ("updates_table", include_str!("../../../web/templates/updates_table.html")),
@@ -486,6 +503,8 @@ pub struct Env<'a> {
     pub log: &'a dyn Fn(&str),
     /// Client Dozzle (lecture des journaux en direct) ; `None` : aucune lecture.
     pub dz: Option<&'a std::sync::Mutex<crate::source::dozzle::Dozzle>>,
+    /// Le serveur MCP (outils appelés par les pages, `callTool` de l'ancien) ; `None` : aucun.
+    pub mcp: Option<&'a crate::mcp::Mcp>,
     /// `UI_AUTH=none`.
     pub sans_auth: bool,
     /// `TRUST_USER_HEADER` (nom d'en-tête, déjà en minuscules).
@@ -524,6 +543,9 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     }
     if r.methode != "GET" {
         return Some(Reponse::texte(405, "method not allowed"));
+    }
+    if let Some(id) = trouvailles::est_detail(sub) {
+        return Some(trouvailles::servir_detail(env, r, lang, user, id));
     }
     if sub == "/lang" {
         return Some(actions::changer_langue(base, r));
@@ -567,6 +589,7 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
             Some(Some((i, h, n))) => Some(synthese::page_detail_metrique(&page, &i, &h, &n, None, None)),
             _ => return Some(erreur_interne(env, chemin)),
         },
+        "/findings" => Some(trouvailles::page_trouvailles(&page)),
         "/instances" => Some(synthese::page_instances(&page, version.as_deref())),
         "/updates" => Some(synthese::page_updates(&page)),
         s => {
@@ -621,7 +644,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
+        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
         let r = get("/reporting/alerts", "");
         assert_eq!(servir(&env(false, None), &r).map(|x| x.code), Some(403));
         assert_eq!(servir(&env(false, Some("x-user")), &r).map(|x| x.code), Some(401));
@@ -636,7 +659,7 @@ mod tests {
     fn un_corps_de_formulaire_trop_gros_rend_500() {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
         let mut r = get("/reporting/alerts/1", "");
         r.methode = "POST".into();
         r.corps = vec![b'a'; 32_001];
@@ -652,7 +675,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
         let page = servir(&env, &get("/reporting/instances", "")).map(|x| corps(&x)).unwrap_or_default();
         assert!(page.contains("chip err\">Offline</span>"), "{page}");
         assert!(!page.contains("chip ok"));
@@ -668,7 +691,7 @@ mod tests {
                 db.exec(&format!("INSERT INTO events(ts,instance_id,host,container_name,name,level,detail) VALUES({ts},'main','h1','db-1','{nom}','{niveau}','{detail}')")).unwrap_or_else(|x| panic!("{x}"));
             }
         }
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
         let page = corps(&servir(&env, &get("/reporting/alerts/events", "")).unwrap_or_else(|| panic!("hors interface")));
         assert!(page.contains("Container event: die (exit code 137)"), "{page}");
         assert!(page.contains("Container event: kill pas du json") && page.contains("Container event: oom null"));
@@ -687,7 +710,7 @@ mod tests {
         assert_eq!(logos.len(), 1);
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
         let r = servir(&env, &get("/reporting/logo/web", "")).unwrap_or_else(|| panic!("hors interface"));
         assert_eq!((r.code, r.corps.as_slice()), (200, &b"PNG"[..]));
         assert!(r.entetes.iter().any(|(k, v)| k == "Cache-Control" && v == "private, max-age=86400"));
@@ -702,7 +725,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
         let mut r = get("/reporting/lang", "l=en");
         r.entetes = vec![("Host".into(), "rapport.exemple".into()), ("Referer".into(), "https://rapport.exemple/reporting/logs?container=web-1&q=a%20b".into())];
         let rep = servir(&env, &r).unwrap_or_else(|| panic!("route absente"));
