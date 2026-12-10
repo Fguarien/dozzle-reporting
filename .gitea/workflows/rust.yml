@@ -59,8 +59,8 @@ jobs:
           N=$(stat -c %s "$BIN")
           BASE="https://gitea.savethemall.eu/api/actions_pipeline/_apis/pipelines/workflows/${GITHUB_RUN_ID}/artifacts"
           AUTH="Authorization: Bearer ${ACTIONS_RUNTIME_TOKEN}"
-          CONT=$(curl -sS -i -H "$AUTH" -H 'Content-Type: application/json' -X POST "${BASE}?api-version=6.0-preview" -d '{"Type":"actions_storage","Name":"banc-capture"}' | sed -n 's/.*"fileContainerResourceUrl":"\([^"]*\)".*/\1/p')
+          REP=$(curl -sS -H "$AUTH" -H 'Content-Type: application/json' -X POST "${BASE}?api-version=6.0-preview" -d '{"Type":"actions_storage","Name":"banc-capture"}'); echo "POST: $REP"; CONT=$(printf '%s' "$REP" | sed -n 's/.*"fileContainerResourceUrl":"\([^"]*\)".*/\1/p')
           test -n "$CONT"
-          curl -fsS -o /dev/null -H "$AUTH" -H 'Content-Type: application/octet-stream' -H "Content-Range: bytes 0-$((N-1))/${N}" -X PUT --data-binary @"$BIN" "${CONT}?itemPath=banc-capture/banc-capture"
-          curl -fsS -o /dev/null -H "$AUTH" -H 'Content-Type: application/json' -X PATCH "${BASE}?api-version=6.0-preview&artifactName=banc-capture" -d "{\"Size\":${N}}"
+          curl -sS -w " [%{http_code}]\n" -H "$AUTH" -H 'Content-Type: application/octet-stream' -H "Content-Range: bytes 0-$((N-1))/${N}" -X PUT --data-binary @"$BIN" "${CONT}?itemPath=banc-capture/banc-capture"
+          curl -sS -w " [%{http_code}]\n" -H "$AUTH" -H 'Content-Type: application/json' -X PATCH "${BASE}?api-version=6.0-preview&artifactName=banc-capture" -d "{\"Size\":${N}}"
           echo "artefact banc-capture déposé (${N} octets)"
