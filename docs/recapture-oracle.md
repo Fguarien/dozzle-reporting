@@ -66,3 +66,21 @@ l'unité 4 (`appli/src/llm/faux.rs`, règles de `entrees.json` ; leur `corps` es
 Chaque attendu : `statut`, `entetes` (liste de `banc-capture/src/u5.rs`), `corps` à partir de `<body>`, `llm` (requêtes reçues par le faux LiteLLM PENDANT ce cas, à l'octet).
 Le port rejoue (`appli/src/pages/oracle.rs`, test `les_cas_de_l_ancien_sont_rejoues_a_l_octet`) : mêmes webhooks à la même heure (`traiter` reçoit `now`), mêmes cas.
 Un attendu qui change doit s'expliquer par un changement de l'ancien code ; jamais à la main.
+
+## Unité 5b (pages à données du collecteur, `/logs`, bouton de langue) — mêmes fichiers `oracle/u5/{entrees,attendus}.json`
+
+Même banc que 5a (`banc-capture u5`), mêmes deux passes ; seules les ENTRÉES grandissent (170 cas au total). Ajouts de la fin de 5b :
+
+- `dozzle_logs` : `{ "<id de conteneur>": [{ "timestamp", "ts", "level", "message" }…] }`. Un SEUL fichier Rust (`appli/src/source/faux_mcp.rs`) sert l'ancien (banc) et le port
+  (tests) : `get_container_logs` / `search_container_logs` (MCP natif) ET `POST /api/containers/logs` (`min` = les N plus récentes, `levels`, `filter`, `from`, `to`).
+  `message` peut ne pas être une chaîne (objet, tableau : `eventMessage` de l'ancien). La lecture directe de `/logs` ne regarde que les 5 dernières minutes avant `horloge_cas` (10:00:00).
+  `c5eeeeeeeeee` (web-3) porte 25 lignes de formes variées (journaux d'accès JSON, texte, emoji, ligne de plus de 400 caractères coupée au milieu d'une paire de substitution,
+  niveaux inconnus ou en majuscules, même seconde) ; `c8hhhhhhhhhh` (cache-1) en porte 230 pour le cap de 200.
+- 36 cas `logs-*` (index, texte, niveaux, LogsQL, conteneur par préfixe ou identifiant, zoom, bornes illisibles ou inversées, échappement, encodage des liens, lecture directe avant/après,
+  axe du volume en janvier et en septembre, FR et EN). La lecture directe INSÈRE dans l'index : l'ordre des cas fait partie de l'oracle.
+- Aucun attendu antérieur n'a changé à la recapture : `diff` des 134 premiers cas vide.
+
+Écart 47 (bouton de langue) : l'ancien rend `<button … onclick="cycleLang()">`, le port un lien `/lang?l=` ; le test du port réécrit ce seul élément dans les attendus, jamais autre chose,
+et exige qu'il ait été réécrit dans au moins 90 pages.
+
+Limite connue : le fuseau est celui de la configuration de l'oracle (UTC) ; un fuseau à décalage non entier de minutes n'est pas exercé.

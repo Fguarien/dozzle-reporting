@@ -123,7 +123,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         let entetes: Vec<(String, String)> = c["entetes"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
         let r = Requete { methode: chaine(c, "methode"), chemin, requete, entetes, corps: chaine(c, "corps").into_bytes() };
         let avant = faux.journal().len();
-        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, log: &|_| {}, dz: Some(&dz), sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, horloge: None, log: &|_| {}, dz: Some(&dz), sans_auth: true, en_tete_confiance: None };
         let rep: Reponse = servir(&env, &r).unwrap_or_else(|| Reponse::texte(404, "not found"));
         let corps = String::from_utf8_lossy(&rep.corps).to_string();
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
@@ -154,11 +154,31 @@ pub fn ecarts(port: &[Value], oracle: &[Value]) -> Vec<String> {
     o
 }
 
+/// Écart 47 : le bouton FR/EN de l'ancien (`<button … onclick="cycleLang()">`, un script de page) est, dans le port, un lien vers `GET /lang?l=` (aucun JavaScript).
+/// Seul cet élément est réécrit, dans les attendus, avant la comparaison ; le reste du corps reste comparé à l'octet. Rend aussi le nombre de pages concernées.
+fn bouton_langue_en_lien(mut attendus: Vec<Value>) -> (Vec<Value>, usize) {
+    const DEBUT: &str = "<button class=\"iconbtn\" type=\"button\" onclick=\"cycleLang()\" title=\"";
+    let mut n = 0;
+    for a in attendus.iter_mut() {
+        let corps = a["corps"].as_str().unwrap_or("").to_string();
+        let Some(i) = corps.find(DEBUT) else { continue };
+        let reste = &corps[i + DEBUT.len()..];
+        let (Some((titre, apres)), Some(fin)) = (reste.split_once("\">"), reste.find("</button>")) else { continue };
+        let vers = if titre == "English" { "en" } else { "fr" };
+        let maj = &apres[..fin - titre.len() - 2];
+        a["corps"] = json!(format!("{}<a class=\"iconbtn\" href=\"/reporting/lang?l={vers}\" title=\"{titre}\">{maj}</a>{}", &corps[..i], &reste[fin + "</button>".len()..]));
+        n += 1;
+    }
+    (attendus, n)
+}
+
 #[test]
 fn les_cas_de_l_ancien_sont_rejoues_a_l_octet() {
     let entrees = include_str!("../../../oracle/u5/entrees.json");
     let attendus: Vec<Value> = serde_json::from_str(include_str!("../../../oracle/u5/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
     assert!(attendus.len() >= 90, "le nombre de cas ne baisse jamais");
+    let (attendus, remplaces) = bouton_langue_en_lien(attendus);
+    assert!(remplaces >= 90, "le bouton FR/EN de l'ancien doit se retrouver dans les pages : {remplaces}");
     let port = rejouer(entrees);
     let e = ecarts(&port, &attendus);
     assert!(e.is_empty(), "{} écarts sur {} cas :\n{}", e.len(), attendus.len(), e.iter().take(6).cloned().collect::<Vec<_>>().join("\n"));

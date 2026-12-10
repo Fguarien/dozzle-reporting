@@ -623,7 +623,7 @@ impl Appel<'_> {
     /// `containerLines` : les lignes d'un conteneur par l'outil natif (ts, niveau, message).
     #[allow(clippy::too_many_arguments)]
     fn lignes_conteneur(&self, dz: &mut Dozzle, c: &Cont, from: f64, to: Option<f64>, requete: Option<&str>, niveaux: &[String], limite: i64) -> Result<Vec<(f64, String, String)>, String> {
-        lignes_conteneur(dz, &self.m.r.fuseau, c, from, to, requete, niveaux, limite)
+        lignes_conteneur(dz, &self.m.r.fuseau, c, Some(from), to, requete, niveaux, limite)
     }
 
     fn instances(&self) -> Result<Rep, String> {
@@ -904,9 +904,11 @@ impl Appel<'_> {
 
 /// Lecture des journaux d'un conteneur par le MCP natif de Dozzle (`containerLines`), partagée avec l'interface (`logfetch`).
 #[allow(clippy::too_many_arguments)]
-pub fn lignes_conteneur(dz: &mut Dozzle, fuseau: &crate::tz::Fuseau, c: &Cont, from: f64, to: Option<f64>, requete: Option<&str>, niveaux: &[String], limite: i64) -> Result<Vec<(f64, String, String)>, String> {
+pub fn lignes_conteneur(dz: &mut Dozzle, fuseau: &crate::tz::Fuseau, c: &Cont, from: Option<f64>, to: Option<f64>, requete: Option<&str>, niveaux: &[String], limite: i64) -> Result<Vec<(f64, String, String)>, String> {
     let mut args = vec![("host".to_string(), J::Str(c.host.clone())), ("container_id".into(), J::Str(c.id.clone())), ("limit".into(), J::Num(limite as f64))];
-    args.push(("start".into(), J::Str(iso_ms(from).ok_or("Invalid time value")?)));
+    if let Some(from) = from {
+        args.push(("start".into(), J::Str(iso_ms(from).ok_or("Invalid time value")?)));
+    }
     if let Some(t) = to {
         args.push(("end".into(), J::Str(iso_ms(t).ok_or("Invalid time value")?)));
     }

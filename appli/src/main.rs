@@ -72,15 +72,22 @@
 //! 40. U5a, FERMÉ en U5b : `fetchLogs` est porté (`pages/journaux.rs`) ; « Demander » et « Investiguer » envoient au modèle les vraies lignes error/warn/fatal des 2 h
 //!     (couvert par l'oracle : faux MCP de journaux partagé par le banc et les tests, `source/faux_mcp.rs`).
 //! 41. U5a : cadrage du corps. L'ancien répond en `Transfer-Encoding: chunked`, le port en `Content-Length` : même contenu, non comparé. `Allow` n'est jamais émis
-//!     (comme l'ancien). Le bouton FR/EN du socle (`cycleLang` de `i18n.js`) ne pose pas le cookie `lang` lu par le serveur : un `app.js` d'une ligne le ferait, mais
-//!     `garde-rust` refuse tout nouveau fichier JS ; le bouton reste sans effet côté serveur jusqu'à décision (voir le ticket 4216).
+//!     (comme l'ancien). Le bouton FR/EN du socle (`cycleLang` de `i18n.js`) ne posait pas le cookie `lang` lu par le serveur : FERMÉ par l'écart 47 (lien `/lang`, sans JavaScript).
 //! 42. U5b : `h` non numérique (`?h=abc`, `NaN` dans l'ancien, qui n'affiche alors plus aucune série) vaut 24 ; les valeurs numériques sont bornées à [1, 720] comme l'ancien.
 //! 43. U5b : `fetchLogs` lit les conteneurs UN par UN (l'ancien : 6 à la fois, avec une poignée de main MCP par lecteur, imitée par `amorcer_concurrent`) ; à horodatages
 //!     égaux entre deux conteneurs, l'ordre est celui des cibles (l'ancien : ordre d'arrivée, indéterminé). Les requêtes chez Dozzle ne sont pas comparées par l'oracle.
 //! 44. U5b : la version de Dozzle de `/instances` est gardée 10 minutes quand elle a été lue, comme l'ancien, mais dans une variable du processus (sans lecture vide gardée).
 //!     La branche « hors ligne » (Dozzle muet) n'est pas atteignable par l'oracle (le faux répond toujours) : test de spécification `instances_hors_ligne_quand_dozzle_ne_repond_pas`.
 //! 45. U5b : le séparateur de milliers de `fr-BE` est U+202F, celui de `en-US` la virgule (`grouper`) ; hors de ces deux langues rien n'est prévu (l'interface n'en sert que deux).
-//! 46. U5b : `/logs` N'EST PAS porté dans cette PR (page, `tailContainer`, `queryLogs` branché, script de zoom) : reste à faire, voir le ticket 4216.
+//! 46. U5b, FERMÉ : `/logs` est porté (`pages/logs.rs` : `parseLogsql`, `parseAccess`, `tailContainer`, `logsPage`, script de zoom en gabarit `logs_zoom.html`) ;
+//!     lecture directe `logsNewest` = `Dozzle::logs_newest` (`POST /api/containers/logs`), index lu par `query_logs`. 32 cas de l'oracle (dont le zoom, le texte cherché, le cap de 200).
+//! 47. U5b : le bouton FR/EN du socle est un LIEN `GET <base>/lang?l=fr|en` (cookie `lang`, 303 vers le `Referer` du même hôte, sinon l'accueil ; 400 pour toute autre valeur),
+//!     et non plus le bouton à script `cycleLang()` de l'ancien : aucun JavaScript ajouté, aucune exception à `garde-rust` (décision de Fred, 2026-12-10). L'oracle réécrit, côté
+//!     attendus et pour cet seul élément, `<button … onclick="cycleLang()">X</button>` en `<a … href="/reporting/lang?l=…">X</a>` (`bouton_langue_en_lien`) ; le reste du corps est comparé à l'octet.
+//! 48. U5b : la note « aucun conteneur ne correspond » de `logsPage` n'est jamais produite par l'ancien (`queryLogs` ne rend pas de `note`) : elle n'est pas portée. Dans la lecture
+//!     directe le délai « en N ms » vaut la durée réelle (`Env::horloge`) ; sous l'oracle (horloge figée) il vaut 0, comme l'ancien sous libfaketime.
+//! 49. U5b : `Dozzle::logs_newest` garde `ts` entier (l'ancien le gardait flottant) ; une ligne dont `ts` est un booléen `true` vaut 1 comme `Number(true)`, une chaîne hexadécimale n'est pas lue.
+//!     L'axe du volume en français (`fr-BE`) écrit mois et jour sur deux chiffres (`05/01`), en anglais sans zéro (`1/5`) : vérifié par l'oracle en janvier, septembre et décembre.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -161,7 +168,7 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now:
         }
     }
     if let (Some(e), Some(i)) = (etat, UI.get()) {
-        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, log: &journal, dz: MCP.get().map(|m| &m.dz), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, horloge: Some(&crate::horloge::maintenant_ms), log: &journal, dz: MCP.get().map(|m| &m.dz), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
         if let Some(rep) = pages::servir(&env, r) {
             return rep;
         }

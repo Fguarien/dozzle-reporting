@@ -260,3 +260,31 @@ pub fn graphique(p: &Page, serie: &[Point], g: &Graphique) -> String {
         ],
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::pages::Logos;
+    use crate::store::open_db;
+    use crate::tz::Fuseau;
+
+    /// Test de SPÉCIFICATION (aucun oracle n'atteint ce cas : il faut 120 instants pour un hôte sur plus de 30 h). L'ancien borne la largeur de chaque zone de survol
+    /// à 1 au moins (`Math.max(1, x1 - x0)`). Avec 120 points sur 520 de large, `sw = (520 - 56) / 119` ; la première zone vaut `sw / 2 = 1,9496…`, soit « 1.9 » (`toFixed(1)`),
+    /// et une borne à 2 donnerait « 2.0 ». La dernière vaut `sw / 2 + 1 = 2,9496…`, soit « 2.9 ».
+    #[test]
+    fn la_largeur_d_une_zone_de_survol_n_est_bornee_qu_a_un() {
+        let db = open_db(":memory:").unwrap_or_else(|e| panic!("{e}"));
+        let cfg = Config::depuis(&|k| (k == "DOZZLE_URL").then(|| "http://d".to_string())).unwrap_or_else(|e| panic!("{e}"));
+        let (fz, logos) = (Fuseau::utc(), Logos::new());
+        let p = Page { db: &db, cfg: &cfg, lang: Lang::En, fz: &fz, logos: &logos, user: None, secours: false, now: 0, query: vec![], rafraichir: std::cell::Cell::new(0) };
+        let serie: Vec<Point> = (0..120).map(|i| Point { t: i * 60_000, a: i as f64, p: None, lim: None }).collect();
+        let f = |n: f64| n.to_string();
+        let g = Graphique { w: 520.0, h: 150.0, couleur: "#000", fmt: &f, marques: &[], nom_a: "x".into(), nom_p: None, nom_lim: None, alertes: &[] };
+        let svg = graphique(&p, &serie, &g);
+        let largeurs: Vec<&str> = svg.split("<rect class=\"hit\"").skip(1).filter_map(|r| r.split("width=\"").nth(1)).filter_map(|r| r.split('"').next()).collect();
+        assert_eq!(largeurs.len(), 120);
+        assert_eq!((largeurs[0], largeurs[119]), ("1.9", "2.9"));
+        assert!(largeurs[1..119].iter().all(|l| *l == "3.9"), "{:?}", &largeurs[1..4]);
+    }
+}

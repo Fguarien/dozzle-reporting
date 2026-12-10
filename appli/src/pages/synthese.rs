@@ -1,8 +1,14 @@
 //! Pages à données du collecteur : `/updates` (`updates`), `/` (`overview`), puis les métriques (`metrics`, `metrics/host`, `metrics/<conteneur>`).
-
-use super::{app_icones, gabarit, layout, txt, ent, Page};
-use super::texte::ico;
+use super::alertes::nombre_js;
+use super::graphes::{graphique, grouper, reel, s as js_s, serie_pour, spark, stride, stride_f, tip_attr, AlerteTip, Graphique, Point, SparkTip};
+use super::texte::{arrondi_js, ico, murale, Lang};
+use super::{app_icones, decoder_uri, encoder_composant, ent, gabarit, layout, txt, Page};
+use crate::alerts::tranche16;
+use crate::jsjson::{self, J};
+use crate::mcp::fmt::{fmt_bytes, pct, to_fixed};
 use crate::store::Val;
+use std::collections::HashMap;
+use std::sync::Mutex;
 
 fn ou_vide(v: &Val) -> String {
     match v {
@@ -52,12 +58,6 @@ pub fn page_updates(p: &Page) -> String {
 
 // ───────────────────────── vue d'ensemble (`/`) ─────────────────────────
 
-use super::graphes::{grouper, reel, s as js_s, serie_pour, spark, tip_attr, SparkTip};
-use super::texte::{arrondi_js, murale, Lang};
-use crate::alerts::tranche16;
-use crate::jsjson::{self, J};
-use crate::mcp::fmt::{fmt_bytes, pct, to_fixed};
-use std::collections::HashMap;
 
 const H: i64 = 3_600_000;
 /// Une mesure plus vieille n'est pas « maintenant » : les stats ne rafraîchissent pas `last_seen`.
@@ -479,9 +479,6 @@ pub fn page_vue_ensemble(p: &Page) -> String {
 
 // ───────────────────────── métriques (`/metrics`) ─────────────────────────
 
-use super::alertes::nombre_js;
-use super::encoder_composant;
-use super::graphes::stride;
 
 /// `URLSearchParams.toString()` : espace en `+`, tout sauf `*-._` et les alphanumériques en `%XX`.
 fn forme_encoder(t: &str) -> String {
@@ -784,8 +781,6 @@ pub fn page_metriques(p: &Page) -> String {
 
 // ───────────────────────── page d'un hôte et détail d'un conteneur ─────────────────────────
 
-use super::decoder_uri;
-use super::graphes::{graphique, stride_f, AlerteTip, Graphique, Point};
 
 /// `/metrics/<instance>/<hôte>/<conteneur>` : `None` si le chemin n'a pas cette forme, `Some(None)` si un segment est mal encodé.
 pub fn cible_metrique(sub: &str) -> Option<Option<(String, String, String)>> {
@@ -1049,7 +1044,6 @@ pub fn page_detail_metrique(p: &Page, instance: &str, hote: &str, nom: &str, ask
 
 // ───────────────────────── instances (`/instances`) ─────────────────────────
 
-use std::sync::Mutex;
 
 /// `instanceVersions` : la version de Dozzle, gardée 10 minutes quand elle a été lue (une lecture vide n'est pas gardée).
 static VERSION_DOZZLE: Mutex<Option<(i64, String)>> = Mutex::new(None);
