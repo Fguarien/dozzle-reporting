@@ -25,6 +25,43 @@ fn chaine(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or("").to_string()
 }
 
+/// Faux MCP de Dozzle (les mêmes lignes que celui du banc : `source::faux_mcp`) ; rend son adresse. Le fil s'arrête avec le processus de test.
+fn faux_dozzle(logs: Value) -> String {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let ecoute = std::net::TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("faux Dozzle : {e}"));
+    let adresse = format!("http://{}", ecoute.local_addr().map_or_else(|_| String::new(), |a| a.to_string()));
+    std::thread::spawn(move || {
+        for flux in ecoute.incoming().flatten() {
+            let mut lecteur = BufReader::new(&flux);
+            let mut longueur = 0usize;
+            let mut ligne1 = String::new();
+            let _ = lecteur.read_line(&mut ligne1);
+            loop {
+                let mut l = String::new();
+                if lecteur.read_line(&mut l).unwrap_or(0) == 0 || l.trim().is_empty() {
+                    break;
+                }
+                if let Some(v) = l.to_ascii_lowercase().strip_prefix("content-length:") {
+                    longueur = v.trim().parse().unwrap_or(0);
+                }
+            }
+            let mut corps = vec![0u8; longueur];
+            let _ = lecteur.read_exact(&mut corps);
+            let texte = String::from_utf8_lossy(&corps).into_owned();
+            let r = if ligne1.starts_with("GET /api/version ") {
+                crate::source::faux_mcp::Rep { code: 200, ctype: "text/plain", corps: "v11.6.0".into(), extra: None }
+            } else if ligne1.starts_with("POST /api/containers/logs ") {
+                crate::source::faux_mcp::Rep { code: 200, ctype: "application/x-ndjson", corps: crate::source::faux_mcp::journal_http(&texte, &logs), extra: None }
+            } else {
+                crate::source::faux_mcp::repondre(&texte, &logs)
+            };
+            let extra = r.extra.map(|e| format!("{e}\r\n")).unwrap_or_default();
+            let _ = (&flux).write_all(format!("HTTP/1.1 {} X\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n{}", r.code, r.ctype, r.corps.len(), r.corps).as_bytes());
+        }
+    });
+    adresse
+}
+
 /// Rejoue les semis et les cas ; rend une entrée de `attendus.json` par cas. `mutant` : octet modifié à la sortie (vérification inverse).
 pub fn rejouer(entrees: &str) -> Vec<Value> {
     let e: Value = serde_json::from_str(entrees).unwrap_or_else(|e| panic!("entrees.json : {e}"));
@@ -53,6 +90,10 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         envoi: Box::new(move |a| file.lock().unwrap_or_else(|p| p.into_inner()).push(a.clone())),
     };
     let fz = Fuseau::charger("Europe/Brussels", "/usr/share/zoneinfo").unwrap_or_else(|e| panic!("fuseau : {e}"));
+    // Semis : les MÊMES instructions SQL que celles que le banc applique à la base de l'ancien (hôtes, conteneurs, événements, lignes de journal, métriques).
+    for sql in e["semis"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        etat.db.lock().unwrap_or_else(|p| p.into_inner()).exec(sql.as_str().unwrap_or("")).unwrap_or_else(|e| panic!("semis : {e} : {sql}"));
+    }
     for w in e["webhooks"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
         let r = Requete { methode: "POST".into(), chemin: "/reporting/hooks/dozzle/main".into(), requete: String::new(), entetes: vec![], corps: chaine(w, "corps").into_bytes() };
         let rep = webhook::traiter(&etat, &r, ms(&chaine(w, "at")), &|_| {}).unwrap_or_else(|| panic!("webhook non servi"));
@@ -68,7 +109,13 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
             }
         }
     }
+    for sql in e["semis_apres"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        etat.db.lock().unwrap_or_else(|p| p.into_inner()).exec(sql.as_str().unwrap_or("")).unwrap_or_else(|e| panic!("semis_apres : {e} : {sql}"));
+    }
     let now = ms(&chaine(&e, "horloge_cas"));
+    let mut client = crate::source::dozzle::Dozzle::new(&faux_dozzle(e["dozzle_logs"].clone()), crate::source::dozzle::Auth::Aucune, None, std::time::Duration::from_secs(20));
+    client.undici = true;
+    let dz = Mutex::new(client);
     let mut sortie = Vec::new();
     for c in e["cas"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
         let chemin_complet = chaine(c, "chemin");
@@ -76,7 +123,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         let entetes: Vec<(String, String)> = c["entetes"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
         let r = Requete { methode: chaine(c, "methode"), chemin, requete, entetes, corps: chaine(c, "corps").into_bytes() };
         let avant = faux.journal().len();
-        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, log: &|_| {}, dz: Some(&dz), sans_auth: true, en_tete_confiance: None };
         let rep: Reponse = servir(&env, &r).unwrap_or_else(|| Reponse::texte(404, "not found"));
         let corps = String::from_utf8_lossy(&rep.corps).to_string();
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
@@ -121,7 +168,7 @@ fn les_cas_de_l_ancien_sont_rejoues_a_l_octet() {
 fn le_comparateur_voit_un_octet_de_difference() {
     let attendus: Vec<Value> = serde_json::from_str(include_str!("../../../oracle/u5/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
     let mut copie = attendus.clone();
-    let corps = copie[0]["corps"].as_str().unwrap_or("").replacen("<h1>", "<h2>", 1);
+    let corps = copie[0]["corps"].as_str().unwrap_or("").replacen("<div", "<dip", 1);
     copie[0]["corps"] = json!(corps);
     assert_eq!(ecarts(&copie, &attendus).len(), 1);
     assert!(ecarts(&attendus, &attendus).is_empty());

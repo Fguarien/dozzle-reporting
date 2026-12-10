@@ -15,11 +15,11 @@ use std::time::Duration;
 const ENTETES: [&str; 7] = ["content-type", "cache-control", "location", "x-frame-options", "referrer-policy", "x-content-type-options", "allow"];
 
 fn image_faketime(o: &Opts, base: &str) -> Result<String, String> {
-    let etiquette = base.replacen("dzr-oracle:", "dzr-oracle-ft:", 1);
+    let etiquette = base.replacen("dzr-oracle:", "dzr-oracle-ft2:", 1);
     if ssh(o, &format!("docker image inspect {etiquette} >/dev/null 2>&1 && echo oui")).map(|s| s.trim() == "oui").unwrap_or(false) {
         return Ok(etiquette);
     }
-    ssh(o, &format!("printf 'FROM %s\\nUSER root\\nRUN apk add --no-cache libfaketime\\nUSER node\\n' {base} | docker build -q -t {etiquette} -"))?;
+    ssh(o, &format!("printf 'FROM %s\\nUSER root\\nRUN apk add --no-cache libfaketime sqlite\\nUSER node\\n' {base} | docker build -q -t {etiquette} -"))?;
     Ok(etiquette)
 }
 
@@ -31,9 +31,26 @@ fn texte(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
+/// Semis : les MÊMES instructions SQL que le port (`semis` / `semis_apres` d'entrees.json), appliquées à la base de l'ancien par le CLI sqlite3 du conteneur.
+fn semer(o: &Opts, nom: &str, sql: Option<&Value>) -> Result<(), String> {
+    let Some(sql) = sql.and_then(Value::as_array) else { return Ok(()) };
+    // Par paquets : un argument de commande ne dépasse pas 128 Ko.
+    let mut paquet = String::from("PRAGMA busy_timeout=5000;\n");
+    let sql: Vec<&str> = sql.iter().filter_map(Value::as_str).collect();
+    for (i, instruction) in sql.iter().enumerate() {
+        paquet.push_str(instruction);
+        paquet.push('\n');
+        if paquet.len() > 50_000 || i + 1 == sql.len() {
+            ssh(o, &format!("printf '%s' '{}' | docker exec -i {nom} sqlite3 /tmp/oracle.db", paquet.replace('\'', "'\\''")))?;
+            paquet = String::from("PRAGMA busy_timeout=5000;\n");
+        }
+    }
+    Ok(())
+}
+
 fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, String> {
     let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-    let dz = fake::dozzle(0, maintenant)?;
+    let dz = fake::dozzle(0, maintenant, e.get("dozzle_logs").cloned().unwrap_or(Value::Null))?;
     let llm = faux_llm::Faux::demarrer("0.0.0.0:0")?;
     llm.scenario(e.get("llm").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]));
     let ip = ip_locale(o)?;
@@ -46,7 +63,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         "docker run -d --rm --name {nom} -p 127.0.0.1:{hport}:8095 --memory 512m --pids-limit 256 -v {ft}:/ft/horloge:ro \
          -e LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1 -e FAKETIME_TIMESTAMP_FILE=/ft/horloge -e FAKETIME_NO_CACHE=1 -e FAKETIME_DONT_FAKE_MONOTONIC=1 \
          -e DOZZLE_URL=http://{ip}:{dp} -e DOZZLE_INSTANCE_NAME=oracle -e LLM_BASE_URL=http://{ip}:{lp} -e LLM_MODEL=faux-modele -e LLM_SUMMARY_MODEL=faux-modele -e LLM_LANGUAGE=en \
-         -e UI_AUTH=none -e BASE_PATH=/reporting -e PUBLIC_URL=http://localhost:8095 -e TZ=Europe/Brussels -e REVIEW_HOUR=99 \
+         -e DB_PATH=/tmp/oracle.db -e UI_AUTH=none -e BASE_PATH=/reporting -e PUBLIC_URL=http://localhost:8095 -e TZ=Europe/Brussels -e REVIEW_HOUR=99 \
          -e DOZZLE_INSTANCE_ID=main -e WEBHOOK_BASE_URL=http://{ip}:8295 -e ASSETS_DIR=/nonexistent {etiquette}",
         dp = dz.port,
         lp = llm.port
@@ -67,6 +84,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         let logs = ssh(o, &format!("docker logs --tail 30 {nom} 2>&1")).unwrap_or_default();
         return Err(format!("l'ancien n'a pas répondu en 60 s ; journal du conteneur :\n{logs}"));
     }
+    semer(o, &nom, e.get("semis"))?;
     let json = [("Content-Type".to_string(), "application/json".to_string())];
     for w in webhooks {
         ecrire_horloge(o, &ft, &texte(w, "at"))?;
@@ -78,6 +96,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         // Laisse le résumé LLM (asynchrone dans l'ancien) revenir avant le webhook suivant.
         std::thread::sleep(Duration::from_millis(1500));
     }
+    semer(o, &nom, e.get("semis_apres"))?;
     ecrire_horloge(o, &ft, &texte(e, "horloge_cas"))?;
     std::thread::sleep(Duration::from_millis(1200));
     let mut sortie = Vec::new();
@@ -86,7 +105,8 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         let avant = llm.journal().len();
         let r = client::requete(&base, &texte(c, "methode"), &texte(c, "chemin"), &entetes, texte(c, "corps").as_bytes())?;
         let journal: Vec<String> = llm.journal().into_iter().skip(avant).collect();
-        let corps = String::from_utf8_lossy(&r.corps).to_string();
+        // Masque nommé (adresse du faux Dozzle, port aléatoire à chaque passe) : le port affiche `DOZZLE_URL=http://dozzle:8080`.
+        let corps = String::from_utf8_lossy(&r.corps).replace(&format!("http://{}:{}", ip, dz.port), "http://dozzle:8080");
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
         let hdr: Vec<Value> = ENTETES.iter().filter_map(|k| r.entete(k).map(|v| json!([k, v]))).collect();
         sortie.push(json!({"id": texte(c, "id"), "statut": r.code, "entetes": hdr, "corps": corps, "llm": journal}));

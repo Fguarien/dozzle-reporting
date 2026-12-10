@@ -27,7 +27,7 @@ fn hauteur(n: i64, max: i64, plancher: i64) -> i64 {
 }
 
 /// `Number(texte)` de JavaScript pour un paramètre de page (`p`) : vide = 0, blanc rogné, hexadécimal, `Infinity`.
-fn nombre_js(t: &str) -> f64 {
+pub(super) fn nombre_js(t: &str) -> f64 {
     let t = crate::alerts::rogne_js(t);
     if t.is_empty() {
         return 0.0;

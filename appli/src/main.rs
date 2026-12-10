@@ -69,11 +69,18 @@
 //! 38. U5a : deux langues, FR et EN, comme l'ancien serveur (`web/data/i18n.tsv`, extrait de `i18n.ts`). de/es/pt/zh/ru n'ont aucun oracle : U7.
 //! 39. U5a : authentification de l'interface. L'OIDC (`OidcGate`) n'est pas porté (U6) : sans `TRUST_USER_HEADER` ni `UI_AUTH=none`, l'interface rend 403
 //!     (le message de l'ancien) ; avec l'en-tête de proxy, 401 s'il manque. Seul `UI_AUTH=none` est couvert par l'oracle.
-//! 40. U5a : `fetchLogs` (les 80 dernières lignes error/warn/fatal des 2 h envoyées au modèle par « Demander » et « Investiguer ») n'est pas porté : un
-//!     conteneur absent de `containers` rend « (none) » comme l'ancien (couvert par l'oracle) ; un conteneur CONNU n'est pas relu chez Dozzle. Porté avec `/logs` (U5b).
+//! 40. U5a, FERMÉ en U5b : `fetchLogs` est porté (`pages/journaux.rs`) ; « Demander » et « Investiguer » envoient au modèle les vraies lignes error/warn/fatal des 2 h
+//!     (couvert par l'oracle : faux MCP de journaux partagé par le banc et les tests, `source/faux_mcp.rs`).
 //! 41. U5a : cadrage du corps. L'ancien répond en `Transfer-Encoding: chunked`, le port en `Content-Length` : même contenu, non comparé. `Allow` n'est jamais émis
 //!     (comme l'ancien). Le bouton FR/EN du socle (`cycleLang` de `i18n.js`) ne pose pas le cookie `lang` lu par le serveur : un `app.js` d'une ligne le ferait, mais
 //!     `garde-rust` refuse tout nouveau fichier JS ; le bouton reste sans effet côté serveur jusqu'à décision (voir le ticket 4216).
+//! 42. U5b : `h` non numérique (`?h=abc`, `NaN` dans l'ancien, qui n'affiche alors plus aucune série) vaut 24 ; les valeurs numériques sont bornées à [1, 720] comme l'ancien.
+//! 43. U5b : `fetchLogs` lit les conteneurs UN par UN (l'ancien : 6 à la fois, avec une poignée de main MCP par lecteur, imitée par `amorcer_concurrent`) ; à horodatages
+//!     égaux entre deux conteneurs, l'ordre est celui des cibles (l'ancien : ordre d'arrivée, indéterminé). Les requêtes chez Dozzle ne sont pas comparées par l'oracle.
+//! 44. U5b : la version de Dozzle de `/instances` est gardée 10 minutes quand elle a été lue, comme l'ancien, mais dans une variable du processus (sans lecture vide gardée).
+//!     La branche « hors ligne » (Dozzle muet) n'est pas atteignable par l'oracle (le faux répond toujours) : test de spécification `instances_hors_ligne_quand_dozzle_ne_repond_pas`.
+//! 45. U5b : le séparateur de milliers de `fr-BE` est U+202F, celui de `en-US` la virgule (`grouper`) ; hors de ces deux langues rien n'est prévu (l'interface n'en sert que deux).
+//! 46. U5b : `/logs` N'EST PAS porté dans cette PR (page, `tailContainer`, `queryLogs` branché, script de zoom) : reste à faire, voir le ticket 4216.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -154,7 +161,7 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now:
         }
     }
     if let (Some(e), Some(i)) = (etat, UI.get()) {
-        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, log: &journal, sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, log: &journal, dz: MCP.get().map(|m| &m.dz), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
         if let Some(rep) = pages::servir(&env, r) {
             return rep;
         }

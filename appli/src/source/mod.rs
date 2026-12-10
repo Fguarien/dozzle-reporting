@@ -5,6 +5,8 @@ pub mod boucle;
 pub mod client;
 pub mod cycle;
 pub mod dozzle;
+#[cfg(test)]
+pub mod faux_mcp;
 pub mod logs;
 pub mod prometheus;
 

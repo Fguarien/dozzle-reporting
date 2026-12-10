@@ -19,6 +19,8 @@ mod fake;
 // Le MÊME fichier que les tests de l'appli : un seul faux LiteLLM pour l'ancien code (ici) et pour le port (là-bas).
 #[path = "../../appli/src/llm/faux.rs"]
 mod faux_llm;
+#[path = "../../appli/src/source/faux_mcp.rs"]
+mod faux_mcp;
 mod masques;
 mod u5;
 
@@ -171,7 +173,7 @@ fn attendre<F: FnMut() -> bool>(max: Duration, mut ok: F) -> bool {
 fn passe(o: &Opts, etiquette: &str, n: u16, cas: &[Cas]) -> Result<Passe, String> {
     let ms = masques::masques()?;
     let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-    let dz = fake::dozzle(90, maintenant)?;
+    let dz = fake::dozzle(90, maintenant, serde_json::Value::Null)?;
     let llm = fake::llm()?;
     let ip = ip_locale(o)?;
     let nom = format!("dzr-oracle-{}-{n}", std::process::id());

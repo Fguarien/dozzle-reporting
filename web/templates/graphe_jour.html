@@ -1,0 +1,5 @@
+<div class="daychart"><div class="head"><div><span class="tot">{{total}}</span><span class="muted">{{err_lignes}} · {{err_graphe}}</span></div><div class="win muted">{{fenetre}}{{fenetres_html}}</div></div>
+<div class="legend">{{legende_html}}</div>
+<svg viewBox="0 0 {{W}} {{H2}}" role="img" aria-label="{{err_graphe}}"><line class="grid" x1="{{left}}" x2="{{droite}}" y1="{{base_barres}}" y2="{{base_barres}}"/><line class="grid" x1="{{left}}" x2="{{droite}}" y1="{{haut_barres}}" y2="{{haut_barres}}" stroke-dasharray="3 4"/>
+<text class="axis" x="{{axe_x}}" y="{{max_y}}" text-anchor="end">{{max}}</text><text class="axis" x="{{axe_x}}" y="{{base_barres}}" text-anchor="end">0</text>
+{{rects_html}}<line class="tt-line" x1="0" x2="0" y1="{{haut}}" y2="{{base_barres}}"/>{{hits_html}}{{pins_html}}{{ticks_html}}</svg></div>

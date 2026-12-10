@@ -4,6 +4,9 @@
 
 mod actions;
 mod alertes;
+pub mod journaux;
+mod graphes;
+mod synthese;
 #[cfg(test)]
 mod oracle;
 pub mod texte;
@@ -18,6 +21,7 @@ use texte::{ico, t, Lang};
 
 // Registre des gabarits : un fichier réel par nom, embarqué à la compilation (`web/templates/<nom>.html`).
 const GABARITS: &[(&str, &str)] = &[
+    ("a_corriger_vide", include_str!("../../../web/templates/a_corriger_vide.html")),
     ("action_barre", include_str!("../../../web/templates/action_barre.html")),
     ("action_bouton", include_str!("../../../web/templates/action_bouton.html")),
     ("alerte_absente", include_str!("../../../web/templates/alerte_absente.html")),
@@ -32,41 +36,95 @@ const GABARITS: &[(&str, &str)] = &[
     ("app_ini", include_str!("../../../web/templates/app_ini.html")),
     ("apps", include_str!("../../../web/templates/apps.html")),
     ("apres_sep", include_str!("../../../web/templates/apres_sep.html")),
-    ("askbox_form", include_str!("../../../web/templates/askbox_form.html")),
+    ("arrive_ligne", include_str!("../../../web/templates/arrive_ligne.html")),
+    ("arrive_plus", include_str!("../../../web/templates/arrive_plus.html")),
+    ("arrive_vide", include_str!("../../../web/templates/arrive_vide.html")),
+    ("ask_page", include_str!("../../../web/templates/ask_page.html")),
     ("askbox", include_str!("../../../web/templates/askbox.html")),
+    ("askbox_form", include_str!("../../../web/templates/askbox_form.html")),
     ("askbox_notice", include_str!("../../../web/templates/askbox_notice.html")),
     ("askbox_reponse", include_str!("../../../web/templates/askbox_reponse.html")),
     ("askbox_sans_llm", include_str!("../../../web/templates/askbox_sans_llm.html")),
-    ("ask_page", include_str!("../../../web/templates/ask_page.html")),
     ("avatar", include_str!("../../../web/templates/avatar.html")),
+    ("badge_nouveau", include_str!("../../../web/templates/badge_nouveau.html")),
     ("barre_alertes", include_str!("../../../web/templates/barre_alertes.html")),
     ("barre_evenements", include_str!("../../../web/templates/barre_evenements.html")),
+    ("detail_chip_alertes", include_str!("../../../web/templates/detail_chip_alertes.html")),
+    ("detail_evenement", include_str!("../../../web/templates/detail_evenement.html")),
+    ("detail_evstrip", include_str!("../../../web/templates/detail_evstrip.html")),
+    ("detail_marque", include_str!("../../../web/templates/detail_marque.html")),
+    ("detail_metrique", include_str!("../../../web/templates/detail_metrique.html")),
+    ("detail_tire", include_str!("../../../web/templates/detail_tire.html")),
     ("evcard", include_str!("../../../web/templates/evcard.html")),
     ("evcard_ligne", include_str!("../../../web/templates/evcard_ligne.html")),
     ("evenement_ligne", include_str!("../../../web/templates/evenement_ligne.html")),
-    ("evenements_hist", include_str!("../../../web/templates/evenements_hist.html")),
     ("evenements", include_str!("../../../web/templates/evenements.html")),
+    ("evenements_hist", include_str!("../../../web/templates/evenements_hist.html")),
     ("evenements_vide", include_str!("../../../web/templates/evenements_vide.html")),
     ("evrow", include_str!("../../../web/templates/evrow.html")),
     ("evrow_lien", include_str!("../../../web/templates/evrow_lien.html")),
+    ("graphe_barre", include_str!("../../../web/templates/graphe_barre.html")),
+    ("graphe_fenetre", include_str!("../../../web/templates/graphe_fenetre.html")),
+    ("graphe_hit", include_str!("../../../web/templates/graphe_hit.html")),
+    ("graphe_jour", include_str!("../../../web/templates/graphe_jour.html")),
+    ("graphe_legende", include_str!("../../../web/templates/graphe_legende.html")),
+    ("graphe_pin", include_str!("../../../web/templates/graphe_pin.html")),
+    ("graphe_tick", include_str!("../../../web/templates/graphe_tick.html")),
+    ("graphique", include_str!("../../../web/templates/graphique.html")),
+    ("graphique_hit", include_str!("../../../web/templates/graphique_hit.html")),
+    ("graphique_hits", include_str!("../../../web/templates/graphique_hits.html")),
+    ("graphique_lab", include_str!("../../../web/templates/graphique_lab.html")),
+    ("graphique_marque", include_str!("../../../web/templates/graphique_marque.html")),
+    ("graphique_pic", include_str!("../../../web/templates/graphique_pic.html")),
+    ("graphique_tick", include_str!("../../../web/templates/graphique_tick.html")),
+    ("graphique_vide", include_str!("../../../web/templates/graphique_vide.html")),
+    ("hote_inconnu", include_str!("../../../web/templates/hote_inconnu.html")),
+    ("hote_retour", include_str!("../../../web/templates/hote_retour.html")),
     ("icone", include_str!("../../../web/templates/icone.html")),
+    ("instance_carte", include_str!("../../../web/templates/instance_carte.html")),
+    ("instance_hote", include_str!("../../../web/templates/instance_hote.html")),
+    ("instances_page", include_str!("../../../web/templates/instances_page.html")),
     ("invest_form", include_str!("../../../web/templates/invest_form.html")),
     ("invest_quand", include_str!("../../../web/templates/invest_quand.html")),
     ("layout", include_str!("../../../web/templates/layout.html")),
     ("li", include_str!("../../../web/templates/li.html")),
+    ("metrique_arret", include_str!("../../../web/templates/metrique_arret.html")),
+    ("metrique_carte", include_str!("../../../web/templates/metrique_carte.html")),
+    ("metriques_hote", include_str!("../../../web/templates/metriques_hote.html")),
+    ("metriques_page", include_str!("../../../web/templates/metriques_page.html")),
+    ("metriques_vide", include_str!("../../../web/templates/metriques_vide.html")),
     ("nav_item", include_str!("../../../web/templates/nav_item.html")),
     ("nav_sous_bloc", include_str!("../../../web/templates/nav_sous_bloc.html")),
     ("nav_sub", include_str!("../../../web/templates/nav_sub.html")),
     ("onglet", include_str!("../../../web/templates/onglet.html")),
+    ("option", include_str!("../../../web/templates/option.html")),
+    ("option_sel_avant", include_str!("../../../web/templates/option_sel_avant.html")),
     ("pager", include_str!("../../../web/templates/pager.html")),
     ("pager_page", include_str!("../../../web/templates/pager_page.html")),
     ("paragraphe", include_str!("../../../web/templates/paragraphe.html")),
+    ("refresh_meta", include_str!("../../../web/templates/refresh_meta.html")),
     ("secours", include_str!("../../../web/templates/secours.html")),
     ("shell", include_str!("../../../web/templates/shell.html")),
     ("sourdine_ligne", include_str!("../../../web/templates/sourdine_ligne.html")),
     ("sourdines_table", include_str!("../../../web/templates/sourdines_table.html")),
     ("sourdines_vide", include_str!("../../../web/templates/sourdines_vide.html")),
+    ("spark_hit", include_str!("../../../web/templates/spark_hit.html")),
+    ("spark_hits", include_str!("../../../web/templates/spark_hits.html")),
+    ("spark_svg", include_str!("../../../web/templates/spark_svg.html")),
+    ("spark_vide", include_str!("../../../web/templates/spark_vide.html")),
     ("tip", include_str!("../../../web/templates/tip.html")),
+    ("tip_x", include_str!("../../../web/templates/tip_x.html")),
+    ("tip_y", include_str!("../../../web/templates/tip_y.html")),
+    ("top_ligne", include_str!("../../../web/templates/top_ligne.html")),
+    ("trouvaille_dernier", include_str!("../../../web/templates/trouvaille_dernier.html")),
+    ("trouvaille_fix", include_str!("../../../web/templates/trouvaille_fix.html")),
+    ("trouvaille_ligne", include_str!("../../../web/templates/trouvaille_ligne.html")),
+    ("trouvaille_why", include_str!("../../../web/templates/trouvaille_why.html")),
+    ("updates_ligne", include_str!("../../../web/templates/updates_ligne.html")),
+    ("updates_page", include_str!("../../../web/templates/updates_page.html")),
+    ("updates_table", include_str!("../../../web/templates/updates_table.html")),
+    ("updates_vide", include_str!("../../../web/templates/updates_vide.html")),
+    ("vue_ensemble", include_str!("../../../web/templates/vue_ensemble.html")),
 ];
 
 /// Rend le gabarit `nom` : valeurs échappées, sauf les clés en `_html`. Un seul `\n` final (fin de fichier) est retiré.
@@ -117,6 +175,29 @@ pub fn url_search(texte: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// `decodeURIComponent` ; `None` quand la séquence est mal formée (l'ancien lève, la requête finit en 500).
+pub fn decoder_uri(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut o = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = b.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit))?;
+            o.push(u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?);
+            i += 3;
+        } else {
+            o.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(o).ok()
+}
+
+fn erreur_interne(env: &Env, chemin: &str) -> Reponse {
+    (env.log)(&format!("error GET {chemin}: URI malformed"));
+    Reponse::texte(500, "internal error")
+}
+
 /// `windowMs` : `15m`, `6h`, `7d` en millisecondes ; tout autre texte est `None`.
 pub fn fenetre_ms(w: &str) -> Option<i64> {
     let u = w.chars().last()?;
@@ -138,6 +219,8 @@ pub struct Page<'a> {
     pub secours: bool,
     pub now: i64,
     pub query: Vec<(String, String)>,
+    /// `refreshSec` : rechargement automatique de la page (0 = aucun).
+    pub rafraichir: std::cell::Cell<i64>,
 }
 
 impl Page<'_> {
@@ -371,7 +454,7 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     );
     gabarit(
         "layout",
-        &[("lang", p.lang.code()), ("titre", titre), ("base", b), ("dict_html", "{\"fr\":{},\"en\":{}}"), ("umami_site", ""), ("shell_html", &shell)],
+        &[("lang", p.lang.code()), ("titre", titre), ("base", b), ("dict_html", "{\"fr\":{},\"en\":{}}"), ("umami_site", ""), ("shell_html", &shell), ("refresh_html", &(if p.rafraichir.get() > 0 { gabarit("refresh_meta", &[("n", &p.rafraichir.get().clamp(5, 60).to_string())]) } else { String::new() }))],
     )
 }
 
@@ -385,6 +468,8 @@ pub struct Env<'a> {
     pub logos: &'a Logos,
     pub now: i64,
     pub log: &'a dyn Fn(&str),
+    /// Client Dozzle (lecture des journaux en direct) ; `None` : aucune lecture.
+    pub dz: Option<&'a std::sync::Mutex<crate::source::dozzle::Dozzle>>,
     /// `UI_AUTH=none`.
     pub sans_auth: bool,
     /// `TRUST_USER_HEADER` (nom d'en-tête, déjà en minuscules).
@@ -441,13 +526,27 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     if sub == "/settings" || sub == "/link" || sub.starts_with("/integrations/") {
         return Some(actions::voir_autre(&format!("{base}/integrations")));
     }
+    // `/instances` lit la version de Dozzle AVANT de prendre la base (appel réseau).
+    let version = if sub == "/instances" { synthese::version_dozzle(env.dz, env.now) } else { None };
     let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
-    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete) };
+    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
     let html = match sub {
         "/alerts" => Some(alertes::page_alertes(&page, "alerts")),
         "/alerts/events" => Some(alertes::page_alertes(&page, "events")),
         "/alerts/muted" => Some(alertes::page_alertes(&page, "muted")),
         "/ask" => Some(alertes::page_ask(&page, None, None)),
+        "" => Some(synthese::page_vue_ensemble(&page)),
+        "/metrics" => Some(synthese::page_metriques(&page)),
+        s if s.strip_prefix("/metrics/host/").is_some_and(|h| !h.is_empty() && !h.contains('/')) => match decoder_uri(&s["/metrics/host/".len()..]) {
+            Some(h) => Some(synthese::page_hote(&page, &h)),
+            None => return Some(erreur_interne(env, chemin)),
+        },
+        s if synthese::cible_metrique(s).is_some() => match synthese::cible_metrique(s) {
+            Some(Some((i, h, n))) => Some(synthese::page_detail_metrique(&page, &i, &h, &n, None, None)),
+            _ => return Some(erreur_interne(env, chemin)),
+        },
+        "/instances" => Some(synthese::page_instances(&page, version.as_deref())),
+        "/updates" => Some(synthese::page_updates(&page)),
         s => {
             let id = s.strip_prefix("/alerts/").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             id.map(|n| alertes::page_detail(&page, n.parse::<f64>().map_or(i64::MAX, |f| f as i64), None, None))
@@ -497,7 +596,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, sans_auth, en_tete_confiance: en_tete.map(String::from) };
+        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, dz: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
         let r = get("/reporting/alerts", "");
         assert_eq!(servir(&env(false, None), &r).map(|x| x.code), Some(403));
         assert_eq!(servir(&env(false, Some("x-user")), &r).map(|x| x.code), Some(401));
@@ -512,7 +611,7 @@ mod tests {
     fn un_corps_de_formulaire_trop_gros_rend_500() {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let mut r = get("/reporting/alerts/1", "");
         r.methode = "POST".into();
         r.corps = vec![b'a'; 32_001];
@@ -522,6 +621,18 @@ mod tests {
     }
 
     // Lignes d'événements : l'oracle de l'unité 5a n'en sème pas (faux Dozzle sans flux) ; ce test ne vaut QUE ce qu'il affirme — la lecture du code de l'ancien.
+    /// La branche « hors ligne » de `/instances` (Dozzle muet) : l'oracle ne l'atteint pas, le faux Dozzle répond toujours.
+    #[test]
+    fn instances_hors_ligne_quand_dozzle_ne_repond_pas() {
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        let logos = Logos::new();
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let page = servir(&env, &get("/reporting/instances", "")).map(|x| corps(&x)).unwrap_or_default();
+        assert!(page.contains("chip err\">Offline</span>"), "{page}");
+        assert!(!page.contains("chip ok"));
+    }
+
     #[test]
     fn l_onglet_evenements_rend_les_lignes_de_la_base() {
         let (c, e) = (cfg(), etat());
@@ -532,7 +643,7 @@ mod tests {
                 db.exec(&format!("INSERT INTO events(ts,instance_id,host,container_name,name,level,detail) VALUES({ts},'main','h1','db-1','{nom}','{niveau}','{detail}')")).unwrap_or_else(|x| panic!("{x}"));
             }
         }
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let page = corps(&servir(&env, &get("/reporting/alerts/events", "")).unwrap_or_else(|| panic!("hors interface")));
         assert!(page.contains("Container event: die (exit code 137)"), "{page}");
         assert!(page.contains("Container event: kill pas du json") && page.contains("Container event: oom null"));
@@ -551,7 +662,7 @@ mod tests {
         assert_eq!(logos.len(), 1);
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let r = servir(&env, &get("/reporting/logo/web", "")).unwrap_or_else(|| panic!("hors interface"));
         assert_eq!((r.code, r.corps.as_slice()), (200, &b"PNG"[..]));
         assert!(r.entetes.iter().any(|(k, v)| k == "Cache-Control" && v == "private, max-age=86400"));

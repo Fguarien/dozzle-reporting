@@ -174,19 +174,24 @@ fn lignes_mcp() -> String {
         .join("\n")
 }
 
-pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
+pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64, logs: Value) -> Result<Faux, String> {
+    // U5b : sans flux, le faux Dozzle ne nomme AUCUN hôte ni conteneur (liste vide = « rien à dire », jamais « tout le monde est parti » :
+    // l'ancien collecteur n'écrit ni ne retire rien) ; la base ne porte que les semis du cas, identiques des deux côtés.
+    let sans_flux = duree_flux_s == 0;
     let dispatchers: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     demarrer(
         move |r, f, arret| {
             let chemin = r.chemin.split('?').next().unwrap_or("");
             match (r.methode.as_str(), chemin) {
                 ("GET", "/") => {
-                    let page = format!("<!doctype html><script>window.config={{\"version\":\"v11.6.0\",\"hosts\":{}}}</script>", hotes());
+                    let page = format!("<!doctype html><script>window.config={{\"version\":\"v11.6.0\",\"hosts\":{}}}</script>", if sans_flux { json!([]) } else { hotes() });
                     repondre(f, 200, "text/html", &[], &page);
                 }
                 ("GET", "/api/version") => repondre(f, 200, "text/plain", &[], "v11.6.0"),
                 // `duree_flux_s == 0` : faux Dozzle SANS flux d'événements (U5) — l'ancien collecteur n'écrit rien, la base ne porte que ce que les cas sèment.
                 ("GET", "/api/events/stream") if duree_flux_s > 0 => flux_evenements(f, arret, duree_flux_s),
+                // Sans flux : l'ingestion de l'ancien ne reçoit rien, la lecture « les plus récentes » rend les lignes de `dozzle_logs`.
+                ("POST", "/api/containers/logs") if sans_flux => repondre(f, 200, "application/x-ndjson", &[], &crate::faux_mcp::journal_http(&r.corps, &logs)),
                 ("POST", "/api/containers/logs") => {
                     let msgs = ["connection refused to 10.0.0.5:5432", "retrying in 5s", "listening on :8080"];
                     let niveaux = ["error", "warn", "info"];
@@ -195,6 +200,12 @@ pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
                         .collect::<Vec<_>>()
                         .join("\n");
                     repondre(f, 200, "application/x-ndjson", &[], &corps);
+                }
+                // Sans flux (U5b) : MCP des journaux, les MÊMES lignes que celles du port (`faux_mcp`, `dozzle_logs` d'entrees.json).
+                ("POST", "/api/mcp") if sans_flux => {
+                    let m = crate::faux_mcp::repondre(&r.corps, &logs);
+                    let extra: Vec<(&str, &str)> = m.extra.and_then(|e| e.split_once(": ")).into_iter().collect();
+                    repondre(f, m.code, m.ctype, &extra, &m.corps);
                 }
                 ("POST", "/api/mcp") => {
                     let m: Value = serde_json::from_str(&r.corps).unwrap_or(Value::Null);
@@ -257,7 +268,7 @@ mod tests {
 
     #[test]
     fn le_faux_dozzle_sert_version_hotes_et_journalise() -> Result<(), String> {
-        let f = dozzle(1, 1_796_000_000_000)?;
+        let f = dozzle(1, 1_796_000_000_000, Value::Null)?;
         let a = format!("127.0.0.1:{}", f.port);
         assert_eq!(client::requete(&a, "GET", "/api/version", &[], b"")?.corps, b"v11.6.0");
         let page = client::requete(&a, "GET", "/", &[], b"")?;
