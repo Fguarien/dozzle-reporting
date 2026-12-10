@@ -53,6 +53,10 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         envoi: Box::new(move |a| file.lock().unwrap_or_else(|p| p.into_inner()).push(a.clone())),
     };
     let fz = Fuseau::charger("Europe/Brussels", "/usr/share/zoneinfo").unwrap_or_else(|e| panic!("fuseau : {e}"));
+    // Semis : les MÊMES instructions SQL que celles que le banc applique à la base de l'ancien (hôtes, conteneurs, événements, lignes de journal, métriques).
+    for sql in e["semis"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        etat.db.lock().unwrap_or_else(|p| p.into_inner()).exec(sql.as_str().unwrap_or("")).unwrap_or_else(|e| panic!("semis : {e} : {sql}"));
+    }
     for w in e["webhooks"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
         let r = Requete { methode: "POST".into(), chemin: "/reporting/hooks/dozzle/main".into(), requete: String::new(), entetes: vec![], corps: chaine(w, "corps").into_bytes() };
         let rep = webhook::traiter(&etat, &r, ms(&chaine(w, "at")), &|_| {}).unwrap_or_else(|| panic!("webhook non servi"));

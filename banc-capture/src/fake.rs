@@ -175,13 +175,16 @@ fn lignes_mcp() -> String {
 }
 
 pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
+    // U5b : sans flux, le faux Dozzle ne nomme AUCUN hôte ni conteneur (liste vide = « rien à dire », jamais « tout le monde est parti » :
+    // l'ancien collecteur n'écrit ni ne retire rien) ; la base ne porte que les semis du cas, identiques des deux côtés.
+    let sans_flux = duree_flux_s == 0;
     let dispatchers: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     demarrer(
         move |r, f, arret| {
             let chemin = r.chemin.split('?').next().unwrap_or("");
             match (r.methode.as_str(), chemin) {
                 ("GET", "/") => {
-                    let page = format!("<!doctype html><script>window.config={{\"version\":\"v11.6.0\",\"hosts\":{}}}</script>", hotes());
+                    let page = format!("<!doctype html><script>window.config={{\"version\":\"v11.6.0\",\"hosts\":{}}}</script>", if sans_flux { json!([]) } else { hotes() });
                     repondre(f, 200, "text/html", &[], &page);
                 }
                 ("GET", "/api/version") => repondre(f, 200, "text/plain", &[], "v11.6.0"),
@@ -205,7 +208,7 @@ pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
                             repondre(f, 200, "application/json", &[("Mcp-Session-Id", "fake-session")], &rep.to_string());
                         }
                         Some("tools/call") => {
-                            let rep = json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":lignes_mcp()}]}});
+                            let rep = json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":if sans_flux { String::new() } else { lignes_mcp() }}]}});
                             repondre(f, 200, "application/json", &[], &rep.to_string());
                         }
                         _ => repondre(f, 202, "text/plain", &[], ""),

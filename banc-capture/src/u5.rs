@@ -15,11 +15,11 @@ use std::time::Duration;
 const ENTETES: [&str; 7] = ["content-type", "cache-control", "location", "x-frame-options", "referrer-policy", "x-content-type-options", "allow"];
 
 fn image_faketime(o: &Opts, base: &str) -> Result<String, String> {
-    let etiquette = base.replacen("dzr-oracle:", "dzr-oracle-ft:", 1);
+    let etiquette = base.replacen("dzr-oracle:", "dzr-oracle-ft2:", 1);
     if ssh(o, &format!("docker image inspect {etiquette} >/dev/null 2>&1 && echo oui")).map(|s| s.trim() == "oui").unwrap_or(false) {
         return Ok(etiquette);
     }
-    ssh(o, &format!("printf 'FROM %s\\nUSER root\\nRUN apk add --no-cache libfaketime\\nUSER node\\n' {base} | docker build -q -t {etiquette} -"))?;
+    ssh(o, &format!("printf 'FROM %s\\nUSER root\\nRUN apk add --no-cache libfaketime sqlite\\nUSER node\\n' {base} | docker build -q -t {etiquette} -"))?;
     Ok(etiquette)
 }
 
@@ -46,7 +46,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         "docker run -d --rm --name {nom} -p 127.0.0.1:{hport}:8095 --memory 512m --pids-limit 256 -v {ft}:/ft/horloge:ro \
          -e LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1 -e FAKETIME_TIMESTAMP_FILE=/ft/horloge -e FAKETIME_NO_CACHE=1 -e FAKETIME_DONT_FAKE_MONOTONIC=1 \
          -e DOZZLE_URL=http://{ip}:{dp} -e DOZZLE_INSTANCE_NAME=oracle -e LLM_BASE_URL=http://{ip}:{lp} -e LLM_MODEL=faux-modele -e LLM_SUMMARY_MODEL=faux-modele -e LLM_LANGUAGE=en \
-         -e UI_AUTH=none -e BASE_PATH=/reporting -e PUBLIC_URL=http://localhost:8095 -e TZ=Europe/Brussels -e REVIEW_HOUR=99 \
+         -e DB_PATH=/tmp/oracle.db -e UI_AUTH=none -e BASE_PATH=/reporting -e PUBLIC_URL=http://localhost:8095 -e TZ=Europe/Brussels -e REVIEW_HOUR=99 \
          -e DOZZLE_INSTANCE_ID=main -e WEBHOOK_BASE_URL=http://{ip}:8295 -e ASSETS_DIR=/nonexistent {etiquette}",
         dp = dz.port,
         lp = llm.port
@@ -66,6 +66,20 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
     if !pret {
         let logs = ssh(o, &format!("docker logs --tail 30 {nom} 2>&1")).unwrap_or_default();
         return Err(format!("l'ancien n'a pas répondu en 60 s ; journal du conteneur :\n{logs}"));
+    }
+    // Semis : les MÊMES instructions SQL que le port (`semis` d'entrees.json), appliquées à la base de l'ancien par le CLI sqlite3 du conteneur.
+    if let Some(sql) = e.get("semis").and_then(Value::as_array) {
+        // Par paquets : un argument de commande ne dépasse pas 128 Ko.
+        let mut paquet = String::from("PRAGMA busy_timeout=5000;\n");
+        let sql: Vec<&str> = sql.iter().filter_map(Value::as_str).collect();
+        for (i, instruction) in sql.iter().enumerate() {
+            paquet.push_str(instruction);
+            paquet.push('\n');
+            if paquet.len() > 50_000 || i + 1 == sql.len() {
+                ssh(o, &format!("printf '%s' '{}' | docker exec -i {nom} sqlite3 /tmp/oracle.db", paquet.replace('\'', "'\\''")))?;
+                paquet = String::from("PRAGMA busy_timeout=5000;\n");
+            }
+        }
     }
     let json = [("Content-Type".to_string(), "application/json".to_string())];
     for w in webhooks {
