@@ -403,7 +403,7 @@ pub fn servir_detail(env: &Env, r: &crate::http::Requete, lang: Lang, user: Opti
 }
 
 /// Les actions POST de `/findings/<id>` ; `None` quand `sub` n'est pas un constat (ou l'action inconnue : l'appelant continue comme l'ancien).
-pub fn poster(env: &Env, lang: Lang, user: Option<String>, sub: &str, action: &str, question: &str) -> Option<Reponse> {
+pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &str, action: &str, question: &str) -> Option<Reponse> {
     let id = id_de(sub)?;
     let ici = format!("{}/findings/{id}", env.cfg.base_path);
     let verrou = || env.etat.db.lock().unwrap_or_else(|e| e.into_inner());

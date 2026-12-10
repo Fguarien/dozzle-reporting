@@ -183,7 +183,7 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &
             return rep;
         }
     }
-    if let Some(rep) = super::trouvailles::poster(env, lang, user.clone(), sub, action, question) {
+    if let Some(rep) = super::trouvailles::poster(env, lang, user.clone(), secours, sub, action, question) {
         return rep;
     }
     if action == "ask" {

@@ -12,7 +12,7 @@ mod faux_idp;
 mod tests_porte;
 
 pub use cidr::{ip_client, parse_cidrs, Cidr};
-pub use porte::{prochain, Porte, Utilisateur};
+pub use porte::Porte;
 
 use std::cell::RefCell;
 

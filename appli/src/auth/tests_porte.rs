@@ -275,8 +275,8 @@ fn configuration_de_la_porte() {
     // Sans adresse interne : pas de pile TLS (écart 53), message clair.
     let p = porte("", &[]);
     assert!(p.cfg.decouvrir(std::time::Duration::from_millis(200)).is_err_and(|e| e.contains("OIDC_INTERNAL_URL")));
-    assert_eq!(super::prochain(Some("/reporting/x"), "/reporting"), "/reporting/x");
+    assert_eq!(super::porte::prochain(Some("/reporting/x"), "/reporting"), "/reporting/x");
     for mauvais in [Some("//evil.example"), Some("https://evil.example"), Some("/autre"), Some("/reporting\\x"), Some(""), None] {
-        assert_eq!(super::prochain(mauvais, "/reporting"), "/reporting/", "{mauvais:?}");
+        assert_eq!(super::porte::prochain(mauvais, "/reporting"), "/reporting/", "{mauvais:?}");
     }
 }
