@@ -164,6 +164,7 @@ const GABARITS: &[(&str, &str)] = &[
     ("trouvailles_groupe", include_str!("../../../web/templates/trouvailles_groupe.html")),
     ("trouvailles_hote", include_str!("../../../web/templates/trouvailles_hote.html")),
     ("trouvailles_ignorees_vide", include_str!("../../../web/templates/trouvailles_ignorees_vide.html")),
+    ("ext_preuve", include_str!("../../../web/templates/ext_preuve.svg")),
     ("ext_page", include_str!("../../../web/templates/ext_page.html")),
     ("ext_section", include_str!("../../../web/templates/ext_section.html")),
     ("ext_ligne", include_str!("../../../web/templates/ext_ligne.html")),
@@ -622,6 +623,9 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     }
     if sub == "/logs" {
         return Some(logs::servir_logs(env, r, lang, user, secours));
+    }
+    if sub.starts_with("/ext/proof/") {
+        return extensions::preuve(env, sub, &r.requete);
     }
     // `/instances` lit la version de Dozzle AVANT de prendre la base (appel réseau).
     let version = if sub == "/instances" { synthese::version_dozzle(env.dz, env.now) } else { None };

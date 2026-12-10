@@ -24,3 +24,14 @@ semaine partout : « tous les dimanches vers 03 h · normal » ; sinon « tous l
 Base de référence AUTOMATIQUE : une empreinte d'alerte est « connue » si elle est sortie sur au moins 3 jours (UTC) distincts dans les 14 jours qui précèdent les dernières 24 h
 (fenêtre `[now - 15 j, now - 1 j[`). « Nouvelle » : sortie dans les dernières 24 h et non connue. La page les range en deux listes. `DIGEST_NOUVEAU_SEULEMENT=1` (désarmé par défaut) :
 le rapport quotidien omet les alertes connues et les constats ouverts depuis plus de 24 h, et rien ne part s'il ne reste rien (`digest_text_avec`). Sans l'interrupteur : l'ancien, à l'octet.
+
+## Ligne 12 : heures calmes par canal — `QUIET_HOURS_EMAIL`, `QUIET_HOURS_HUB` (écart 63)
+Une plage d'heures LOCALES (fuseau `TZ`) `HH:MM-HH:MM` par canal (courriel, hub). Elle peut franchir minuit (`22:00-07:00`) ; le début est inclus, la fin exclue ; début = fin : plage vide.
+Pendant la plage, le canal ne reçoit rien ; l'alerte reste dans la base et l'interface ; PAS de rattrapage au réveil du canal (le rapport quotidien, s'il tombe dans la plage, n'est pas
+non plus envoyé sur ce canal : placer `REVIEW_HOUR` hors plage). Une valeur illisible arrête le démarrage (message nommant la variable). Sans variable : aucun silence, comme l'ancien.
+La sourdine globale (`mute_for`) reste prioritaire et saute les deux canaux.
+
+## Ligne 39 : image de preuve sur l'alerte — `GET /ext/proof/<id d'alerte>[?m=cpu]` (écart 63, PARTIELLE)
+SVG calculé (jamais enregistré) des mesures du conteneur de l'alerte : fenêtre = 2 h avant l'alerte et 10 min après. `m=mem` (défaut) : `metrics.mem_pct_avg` face à 100 % (la limite) ;
+`m=cpu` : `cpu_avg` face à max(100, maximum de la fenêtre). Une ligne verticale marque l'instant de l'alerte. Alerte inconnue ou sans conteneur : 404.
+Reste : « le compte d'un motif » (série `log_volume`) et l'insertion de l'image dans la page d'alerte et dans le courriel (changerait l'octet de pages que l'oracle compare : à la bascule).

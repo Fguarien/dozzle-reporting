@@ -306,12 +306,13 @@ fn journal(m: &str) {
 /// du rapport quotidien et du résumé du lundi (boucle d'une minute, aucun timer externe).
 fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) -> Option<String>) -> Result<std::sync::Arc<webhook::Etat>, String> {
     use std::sync::atomic::Ordering;
-    let canaux = notify::Canaux::depuis_env(env)?;
+    let mut canaux = notify::Canaux::depuis_env(env)?;
     let db = store::open_db(&cfg.db_path)?;
     let zone = tz::Fuseau::charger(&cfg.timezone, &cfg.zoneinfo_dir).unwrap_or_else(|e| {
         journal(&format!("timezone {}: {e} ; UTC utilisé", cfg.timezone));
         tz::Fuseau::utc()
     });
+    canaux.fuseau = Some(zone.clone());
     let secret = cfg.webhook_secret.as_ref().map(|s| s.0.clone());
     let public = format!("{}{}", cfg.public_url, cfg.base_path);
 

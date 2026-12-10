@@ -1,5 +1,6 @@
 //! Notifications (U2) : SMTP à la main, hub, sourdine globale, dispatcher Dozzle, rapport quotidien, résumé hebdomadaire.
 
+pub mod calme;
 pub mod digest;
 pub mod dispatcher;
 pub mod hebdo;
@@ -22,6 +23,10 @@ pub struct Canaux {
     pub smtp: Option<(String, u16, String)>,
     pub destinataire: Option<String>,
     pub hub: Option<hub::Hub>,
+    /// `QUIET_HOURS_EMAIL`, `QUIET_HOURS_HUB` (ligne 12 de la parité Cloud, écart 63) : heures calmes par canal, en heure locale de `fuseau` (UTC à défaut).
+    pub calme_mail: Option<calme::Plage>,
+    pub calme_hub: Option<calme::Plage>,
+    pub fuseau: Option<crate::tz::Fuseau>,
 }
 
 impl Canaux {
@@ -38,7 +43,8 @@ impl Canaux {
             _ => None,
         };
         let hub = lire("NOTIFY_URL").map(|url| hub::Hub { url, jeton: lire("NOTIFY_TOKEN"), json: env("NOTIFY_FORMAT").as_deref() == Some("json"), canal: env("NOTIFY_CHANNEL").unwrap_or_else(|| "general".into()) });
-        Ok(Canaux { smtp, destinataire: lire("NOTIFY_EMAIL"), hub })
+        let plage = |nom: &str| lire(nom).map(|v| calme::Plage::lire(&v).map_err(|e| format!("{nom} : {e}"))).transpose();
+        Ok(Canaux { smtp, destinataire: lire("NOTIFY_EMAIL"), hub, calme_mail: plage("QUIET_HOURS_EMAIL")?, calme_hub: plage("QUIET_HOURS_HUB")?, fuseau: None })
     }
 }
 
@@ -52,7 +58,9 @@ pub fn notifier(db: &Db, c: &Canaux, titre: &str, corps: &str, now: i64, log: &d
             return;
         }
     }
-    if let (Some((hote, port, de)), Some(a)) = (&c.smtp, &c.destinataire) {
+    let minute = calme::minute_locale(c.fuseau.as_ref().unwrap_or(&crate::tz::Fuseau::utc()), now);
+    let en_calme = |p: &Option<calme::Plage>| p.is_some_and(|p| p.contient(minute));
+    if let (Some((hote, port, de)), Some(a), false) = (&c.smtp, &c.destinataire, en_calme(&c.calme_mail)) {
         let sujet = tranche16(titre, 200);
         let texte = tranche16(corps, 4000);
         let m = smtp::Message { hote, port: *port, de, a, sujet: &sujet, texte: &texte, delai_ms: 10_000 };
@@ -61,6 +69,9 @@ pub fn notifier(db: &Db, c: &Canaux, titre: &str, corps: &str, now: i64, log: &d
         }
     }
     let Some(h) = &c.hub else { return };
+    if en_calme(&c.calme_hub) {
+        return;
+    }
     match hub::poster(h, titre, corps) {
         Ok(code) if !(200..300).contains(&code) => log(&format!("notify answered {code}")),
         Ok(_) => {}
