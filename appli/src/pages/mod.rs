@@ -376,7 +376,7 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     );
     gabarit(
         "layout",
-        &[("lang", p.lang.code()), ("titre", &format!("{titre}")), ("base", b), ("dict_html", "{\"fr\":{},\"en\":{}}"), ("umami_site", ""), ("shell_html", &shell)],
+        &[("lang", p.lang.code()), ("titre", titre), ("base", b), ("dict_html", "{\"fr\":{},\"en\":{}}"), ("umami_site", ""), ("shell_html", &shell)],
     )
 }
 
