@@ -156,7 +156,8 @@ fn refus_du_callback() {
         let rep = essai("code=x&state=y", cookie, now);
         assert_eq!((rep.code, en_tete(&rep, "location")), (302, vec!["/reporting/auth/login"]));
     }
-    assert_eq!(idp.requetes().len(), avant);
+    // L'ancien relit la découverte (cache de 10 minutes échu) AVANT de juger le flux, mais n'échange jamais le code.
+    assert!(idp.requetes()[avant..].iter().all(|q| q.starts_with("GET /application/o/dozzle/.well-known")));
     // Le point de terminaison de jeton refuse : 400 aussi.
     *idp.revendications.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let rep = essai(&format!("code=x&state={}", c("state")), Some(cookie.as_str()), NOW + 1_000);
