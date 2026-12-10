@@ -128,6 +128,8 @@ impl Idp {
     }
 }
 
+pub type Envoi<'a> = dyn FnMut(&str, &str, &[(String, String)], &str) -> Result<Rep, String> + 'a;
+
 pub struct Rep {
     pub code: u16,
     pub entetes: Vec<(String, String)>,
@@ -171,7 +173,7 @@ fn signer_charge(secret: &str, charge: &str) -> String {
 
 /// Joue un scénario : `envoyer(méthode, chemin?requête, en-têtes, corps)` est l'ancien (HTTP vers le conteneur) ou le port (en processus).
 /// Rend, par étape : statut, en-têtes comparés, corps (`null` si `sans_corps`), requêtes reçues par le faux fournisseur pendant l'étape, cohérence PKCE.
-pub fn jouer(sc: &Value, idp: &Idp, now_s: i64, secret: &str, envoyer: &mut dyn FnMut(&str, &str, &[(String, String)], &str) -> Result<Rep, String>) -> Result<Vec<Value>, String> {
+pub fn jouer(sc: &Value, idp: &Idp, now_s: i64, secret: &str, envoyer: &mut Envoi) -> Result<Vec<Value>, String> {
     let texte = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let mut jar: Vec<(String, String)> = Vec::new();
     let mut secrets: Vec<(String, &str)> = Vec::new();

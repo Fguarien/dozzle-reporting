@@ -28,7 +28,6 @@ mod oidc;
 #[allow(dead_code)]
 #[path = "../../appli/src/source/tls_essai.rs"]
 mod tls_essai;
-#[allow(dead_code)]
 #[path = "../../appli/src/auth/oidc_banc.rs"]
 mod oidc_banc;
 mod u5;
