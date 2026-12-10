@@ -12,7 +12,6 @@ on:
     branches: [port-rust]
 permissions:
   contents: read
-  packages: write
 jobs:
   ci:
     name: ci
@@ -44,26 +43,22 @@ jobs:
           env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             cargo nextest run --locked --offline --no-fail-fast --workspace
       # Le banc d'enregistrement de l'oracle (banc-capture) se CONSTRUIT ICI, jamais par un cargo sur un hôte (décision du coordinateur, 2026-12-10) : binaire release publié en
-      # paquet générique Gitea `banc-capture/<sha12>`, récupéré ensuite par `gitea-api` et exécuté depuis vm-claude (il pilote vm-compute-01 par ssh). Jeton réservé à l'étape de dépôt.
+      # artefact de run Gitea `banc-capture`, récupéré ensuite par `gitea-api` et exécuté depuis vm-claude (il pilote vm-compute-01 par ssh).
       - name: banc-capture (build release)
         run: |
           env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             cargo build --release --locked --offline -p banc-capture
           sha256sum target/release/banc-capture
-      - name: banc-capture (dépôt en paquet générique)
-        env:
-          JETON: ${{ gitea.token }}
+      # Dépôt par le protocole d'artefacts de l'exécuteur (v3), avec le jeton d'exécution propre au job : le jeton de dépôt n'a pas le droit d'écrire dans le registre de paquets (401, mesuré).
+      - name: banc-capture (dépôt en artefact)
         run: |
-          set -u
-          B="https://gitea.savethemall.eu/api/packages/analogique/generic/sonde/1/f"
-          for ent in "Authorization: Bearer ${JETON}" "Authorization: token ${JETON}" "Authorization: Basic $(printf 'gitea-actions:%s' "$JETON" | base64 -w0)" "Authorization: Basic $(printf 'ci:%s' "$JETON" | base64 -w0)"; do
-            printf 'x' > /tmp/f.bin
-            printf '%s -> ' "${ent%% *} ${ent#*: }" | cut -c1-30
-            curl -s -o /dev/null -w '%{http_code}\n' -H "$ent" -X PUT --upload-file /tmp/f.bin "$B"
-          done
-          echo "runtime: ${ACTIONS_RUNTIME_URL:-absent} / token $([ -n "${ACTIONS_RUNTIME_TOKEN:-}" ] && echo present || echo absent)"
           set -eu
-          URL="https://gitea.savethemall.eu/api/packages/analogique/generic/banc-capture/$(printf '%.12s' "$SHA")/banc-capture"
-          curl -sS -o /dev/null --user "ci:${JETON}" -X DELETE "$URL" || true
-          curl -fsS -o /dev/null --user "ci:${JETON}" -X PUT --upload-file target/release/banc-capture "$URL"
-          echo "publié : $URL"
+          BIN=target/release/banc-capture
+          N=$(stat -c %s "$BIN")
+          BASE="${ACTIONS_RUNTIME_URL}_apis/pipelines/workflows/${GITHUB_RUN_ID}/artifacts"
+          AUTH="Authorization: Bearer ${ACTIONS_RUNTIME_TOKEN}"
+          CONT=$(curl -fsS -H "$AUTH" -H 'Content-Type: application/json' -X POST "${BASE}?api-version=6.0-preview" -d '{"Type":"actions_storage","Name":"banc-capture"}' | sed -n 's/.*"fileContainerResourceUrl":"\([^"]*\)".*/\1/p')
+          test -n "$CONT"
+          curl -fsS -o /dev/null -H "$AUTH" -H 'Content-Type: application/octet-stream' -H "Content-Range: bytes 0-$((N-1))/${N}" -X PUT --data-binary @"$BIN" "${CONT}?itemPath=banc-capture/banc-capture"
+          curl -fsS -o /dev/null -H "$AUTH" -H 'Content-Type: application/json' -X PATCH "${BASE}?api-version=6.0-preview&artifactName=banc-capture" -d "{\"Size\":${N}}"
+          echo "artefact banc-capture déposé (${N} octets)"
