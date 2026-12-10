@@ -396,7 +396,7 @@ mod tests {
         let c = crate::config::Config::depuis(&env_cfg).unwrap_or_else(|e| panic!("{e}"));
         let e = crate::webhook::Etat { db: std::sync::Mutex::new(open_db(":memory:").unwrap_or_else(|e| panic!("{e}"))), secret: None, instance: "main".into(), options: crate::alerts::Options::default(), envoi: Box::new(|_| {}) };
         let fz = crate::tz::Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 1_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 1_000, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
         let aller = |methode: &str, chemin: &str, requete: &str, corps: &str| {
             let r = Requete { methode: methode.into(), chemin: chemin.into(), requete: requete.into(), entetes: vec![], corps: corps.as_bytes().to_vec() };
             let rep = servir(&env, &r).unwrap_or_else(|| panic!("hors interface"));

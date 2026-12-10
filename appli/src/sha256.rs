@@ -9,6 +9,11 @@ const K: [u32; 64] = [
 
 /// Empreinte en hexadécimal minuscule.
 pub fn hex(donnees: &[u8]) -> String {
+    digest(donnees).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Empreinte brute (32 octets).
+pub fn digest(donnees: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     let mut m = donnees.to_vec();
     m.push(0x80);
@@ -40,17 +45,22 @@ pub fn hex(donnees: &[u8]) -> String {
             *a = a.wrapping_add(b);
         }
     }
-    h.iter().map(|x| format!("{x:08x}")).collect()
+    let mut sortie = [0u8; 32];
+    for (c, x) in sortie.chunks_mut(4).zip(h) {
+        c.copy_from_slice(&x.to_be_bytes());
+    }
+    sortie
 }
 
 #[cfg(test)]
 mod tests {
-    use super::hex;
+    use super::{digest, hex};
 
     #[test]
     fn vecteurs_connus() {
         assert_eq!(hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         assert_eq!(hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(digest(b"abc")[..4], [0xba, 0x78, 0x16, 0xbf]);
         assert_eq!(hex(&[b'a'; 1000]), "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
     }
 }

@@ -213,6 +213,7 @@ impl Mcp {
             let mintes = db.requete("SELECT count(*) n FROM api_tokens WHERE revoked=0", &[]).ok().and_then(|l| l.first().and_then(|x| x[0].entier())).unwrap_or(0);
             (mintes, qui)
         };
+        crate::auth::poser_acteur(qui.as_ref().map(|(_, n)| n.clone()));
         let global_pose = self.r.mcp_token.as_deref().is_some_and(|t| !t.is_empty());
         if (global_pose || mintes > 0) && qui.is_none() {
             return Some(texte(401, "unauthorized"));

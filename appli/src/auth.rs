@@ -1,5 +1,43 @@
-//! Authentification (U6 : OIDC, cookies HMAC, porte de secours, limiteur, `clientIp`, CIDR) — NON COMMENCÉ.
-//! Seule `access_line` est là (U0) : le journal d'accès est une fonction du socle.
+//! Authentification (U6) : OIDC Authentik (`oidc`), cookies signés HMAC (`session`), porte de secours scrypt et son limiteur (`porte`), `clientIp` et
+//! plages CIDR (`cidr`), primitives sans crate (`octets`). `access_line` (U0) : le journal d'accès, avec `user=` et `ip=`.
+
+mod cidr;
+mod octets;
+pub mod oidc;
+mod porte;
+mod session;
+#[cfg(test)]
+mod faux_idp;
+#[cfg(test)]
+mod tests_porte;
+
+pub use cidr::{ip_client, parse_cidrs, Cidr};
+pub use porte::{prochain, Porte, Utilisateur};
+
+use std::cell::RefCell;
+
+// Une requête = un fil (`main.rs` en lance un par connexion) : l'IP du pair et l'acteur (`actor` de l'ancien, pour `user=`) vivent donc le temps du fil.
+thread_local! {
+    static PAIR: RefCell<String> = const { RefCell::new(String::new()) };
+    static ACTEUR: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+pub fn poser_pair(ip: &str) {
+    PAIR.with(|p| *p.borrow_mut() = ip.to_string());
+}
+
+pub fn pair() -> String {
+    PAIR.with(|p| p.borrow().clone())
+}
+
+/// `actor = …` : qui a fait la requête (utilisateur de l'interface, nom du jeton MCP).
+pub fn poser_acteur(nom: Option<String>) {
+    ACTEUR.with(|a| *a.borrow_mut() = nom);
+}
+
+pub fn prendre_acteur() -> Option<String> {
+    ACTEUR.with(|a| a.borrow_mut().take())
+}
 
 /// `\s` de JavaScript (ECMAScript `WhiteSpace` + `LineTerminator`) : ni U+0085, mais U+FEFF.
 pub(crate) fn espace_js(c: char) -> bool {

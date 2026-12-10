@@ -138,7 +138,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         let entetes: Vec<(String, String)> = c["entetes"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
         let r = Requete { methode: chaine(c, "methode"), chemin, requete, entetes, corps: chaine(c, "corps").into_bytes() };
         let avant = faux.journal().len();
-        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, horloge: None, log: &|_| {}, dz: Some(&mcp.dz), mcp: Some(&mcp), sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, horloge: None, log: &|_| {}, dz: Some(&mcp.dz), mcp: Some(&mcp), sans_auth: true, porte: None, en_tete_confiance: None };
         let rep: Reponse = servir(&env, &r).unwrap_or_else(|| Reponse::texte(404, "not found"));
         let corps = String::from_utf8_lossy(&rep.corps).to_string();
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);

@@ -1,0 +1,282 @@
+//! Tests de la porte contre le faux fournisseur OIDC (`faux_idp.rs`). L'ancien (`openid-client`) refuse `http://` et l'oracle n'a pas de fournisseur à joindre :
+//! ce sont des tests de SPÉCIFICATION, qui ne valent que ce que dit la lecture de `oidc-gate.ts`, d'`openid-client` 6.8.9 et d'`oauth4webapi` 3.8.8 (écart 55).
+
+use super::faux_idp::{FauxIdp, EMETTEUR};
+use super::oidc::{config_depuis, hacher_secours};
+use super::octets::b64u;
+use super::session::verifier;
+use super::{poser_pair, Porte};
+use crate::http::{Reponse, Requete};
+use crate::jsjson::J;
+use std::sync::Mutex;
+
+const NOW: i64 = 1_796_700_000_000;
+const SECRET_CLIENT: &str = "secret-client-de-test";
+const SESSION: &str = "0123456789abcdef0123456789abcdef";
+
+fn env_de(paires: Vec<(String, String)>) -> impl Fn(&str) -> Option<String> {
+    move |k| paires.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+}
+
+fn porte(interne: &str, extra: &[(&str, &str)]) -> Porte {
+    // Les réglages de l'essai passent AVANT ceux de base : `env_de` rend la première occurrence.
+    let mut v: Vec<(String, String)> = extra.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect();
+    v.extend([("OIDC_ISSUER", EMETTEUR), ("OIDC_CLIENT_ID", "dzr"), ("OIDC_CLIENT_SECRET", SECRET_CLIENT), ("SESSION_SECRET", SESSION), ("OIDC_INTERNAL_URL", interne)].iter().map(|(k, x)| (k.to_string(), x.to_string())));
+    Porte::nouvelle(config_depuis(&env_de(v), "https://dozzle.example.org", "/reporting").unwrap_or_else(|e| panic!("{e}")).unwrap_or_else(|| panic!("pas de porte")))
+}
+
+fn req(methode: &str, chemin: &str, requete: &str, cookie: Option<&str>, corps: &str) -> Requete {
+    let mut entetes = vec![];
+    if let Some(c) = cookie {
+        entetes.push(("Cookie".to_string(), c.to_string()));
+    }
+    Requete { methode: methode.into(), chemin: chemin.into(), requete: requete.into(), entetes, corps: corps.as_bytes().to_vec() }
+}
+
+fn en_tete<'a>(r: &'a Reponse, nom: &str) -> Vec<&'a str> {
+    r.entetes.iter().filter(|(k, _)| k.eq_ignore_ascii_case(nom)).map(|(_, v)| v.as_str()).collect()
+}
+
+fn aller(p: &Porte, r: &Requete, sub: &str, now: i64, journal: &Mutex<Vec<String>>) -> Reponse {
+    p.traiter(r, sub, now, &|m| journal.lock().unwrap_or_else(|e| e.into_inner()).push(m.to_string())).unwrap_or_else(|| panic!("route inconnue {sub}")).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// Le `Set-Cookie` nommé, réduit à sa valeur décodée.
+fn valeur_du_cookie(r: &Reponse, nom: &str) -> Option<String> {
+    en_tete(r, "set-cookie").iter().find_map(|c| c.strip_prefix(&format!("{nom}=")).map(|v| v.split(';').next().unwrap_or("").to_string())).and_then(|v| crate::pages::decoder_uri(&v))
+}
+
+fn requete_de(l: &str) -> Vec<(String, String)> {
+    crate::pages::url_search(l.split_once('?').map_or("", |(_, q)| q))
+}
+
+#[test]
+fn parcours_oidc_complet_et_requetes_exactes() {
+    let idp = FauxIdp::demarrer();
+    let p = porte(&idp.adresse, &[]);
+    let log = Mutex::new(vec![]);
+    poser_pair("203.0.113.9");
+    // 1. Login : découverte (une fois), cookie de flux, redirection PKCE.
+    let rep = aller(&p, &req("GET", "/reporting/auth/login", "next=%2Freporting%2Falerts%3Ftab%3Dmuted", None, ""), "/auth/login", NOW, &log);
+    assert_eq!((rep.code, en_tete(&rep, "cache-control")), (302, vec!["no-store"]));
+    let vers = en_tete(&rep, "location")[0].to_string();
+    assert!(vers.starts_with("https://idp.test/application/o/authorize/?redirect_uri=https%3A%2F%2Fdozzle.example.org%2Freporting%2Fauth%2Fcallback&scope=openid+profile+email+groups&code_challenge="), "{vers}");
+    let q = requete_de(&vers);
+    let g = |k: &str| q.iter().find(|(c, _)| c == k).map(|(_, v)| v.clone()).unwrap_or_default();
+    assert_eq!(q.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["redirect_uri", "scope", "code_challenge", "code_challenge_method", "state", "nonce", "client_id", "response_type"]);
+    assert_eq!((g("code_challenge_method"), g("client_id"), g("response_type")), ("S256".to_string(), "dzr".to_string(), "code".to_string()));
+    let cookie_flux = en_tete(&rep, "set-cookie")[0].to_string();
+    assert!(cookie_flux.starts_with("dzr_flow=") && cookie_flux.ends_with("; Path=/reporting; HttpOnly; Secure; SameSite=Lax; Max-Age=600"), "{cookie_flux}");
+    let valeur_flux = valeur_du_cookie(&rep, "dzr_flow").unwrap_or_default();
+    let flux = verifier(SESSION, Some(&valeur_flux)).unwrap_or(J::Null);
+    let champ = |k: &str| flux.get(k).and_then(J::as_str).unwrap_or("").to_string();
+    assert_eq!(g("code_challenge"), b64u(&crate::sha256::digest(champ("verifier").as_bytes())), "PKCE : challenge = S256(verifier)");
+    assert_eq!((g("state"), g("nonce"), champ("next")), (champ("state"), champ("nonce"), "/reporting/alerts?tab=muted".to_string()));
+    assert!(champ("verifier").len() == 43 && champ("state").len() == 43 && champ("nonce").len() == 43 && champ("state") != champ("nonce"));
+    assert_eq!(flux.get("exp"), Some(&J::Num(NOW as f64 / 1000.0 + 600.0)));
+    // Découverte : la requête exacte, une seule (cache de 10 minutes).
+    assert_eq!(idp.requetes(), vec!["GET /application/o/dozzle/.well-known/openid-configuration HTTP/1.1\r\nConnection: close\r\nHost: idp.test\r\naccept: application/json\r\nuser-agent: openid-client/v6.8.9\r\n\r\n".to_string()]);
+    aller(&p, &req("GET", "/reporting/auth/login", "", None, ""), "/auth/login", NOW + 599_000, &log);
+    assert_eq!(idp.requetes().len(), 1);
+    // 2. Callback : échange du code (requête exacte), puis cookie de session.
+    let claims = |nonce: &str, extra: &str| format!(r#"{{"iss":"{EMETTEUR}","sub":"u-1","aud":"dzr","exp":{},"iat":{},"nonce":"{nonce}","preferred_username":"fred","email":"fred@example.org","groups":["admins","ops"]{extra}}}"#, NOW / 1000 + 300, NOW / 1000);
+    *idp.revendications.lock().unwrap_or_else(|e| e.into_inner()) = Some(claims(&champ("nonce"), ""));
+    let cb = req("GET", "/reporting/auth/callback", &format!("code=CODE-1&state={}", champ("state")), Some(&format!("dzr_flow={}", crate::pages::encoder_composant(&valeur_flux))), "");
+    let rep = aller(&p, &cb, "/auth/callback", NOW + 5_000, &log);
+    assert_eq!((rep.code, en_tete(&rep, "location")), (302, vec!["/reporting/alerts?tab=muted"]));
+    let corps = format!(
+        "redirect_uri=https%3A%2F%2Fdozzle.example.org%2Freporting%2Fauth%2Fcallback&code=CODE-1&code_verifier={}&grant_type=authorization_code&client_id=dzr&client_secret={SECRET_CLIENT}",
+        champ("verifier")
+    );
+    assert_eq!(
+        idp.requetes()[1],
+        format!("POST /application/o/token/ HTTP/1.1\r\nConnection: close\r\nHost: idp.test\r\naccept: application/json\r\nuser-agent: openid-client/v6.8.9\r\ncontent-type: application/x-www-form-urlencoded;charset=UTF-8\r\nContent-Length: {}\r\n\r\n{corps}", corps.len())
+    );
+    let cookies = en_tete(&rep, "set-cookie");
+    assert_eq!(cookies.len(), 2);
+    assert_eq!(cookies[0], "dzr_flow=; Path=/reporting; HttpOnly; Secure; SameSite=Lax; Max-Age=0");
+    assert!(cookies[1].starts_with("dzr_session=") && cookies[1].ends_with("; Path=/reporting; HttpOnly; Secure; SameSite=Lax; Max-Age=28800"));
+    let session = valeur_du_cookie(&rep, "dzr_session").unwrap_or_default();
+    let u = verifier(SESSION, Some(&session)).unwrap_or(J::Null);
+    assert_eq!(
+        crate::jsjson::chaine(&u),
+        format!(r#"{{"sub":"u-1","name":"fred","email":"fred@example.org","groups":["admins","ops"],"exp":{}}}"#, (NOW + 5_000) / 1000 + 28_800),
+        "ordre des clés et contenu de la session ; aucun jeton dedans"
+    );
+    assert_eq!(log.lock().unwrap_or_else(|e| e.into_inner()).clone(), vec!["oidc: login ok user=fred ip=203.0.113.9".to_string()]);
+    // 3. La session ouvre l'interface, jusqu'à son expiration ; une altération la ferme.
+    let cookie = format!("dzr_session={}", crate::pages::encoder_composant(&session));
+    let avec = |c: &str, now: i64| p.utilisateur(&req("GET", "/reporting/", "", Some(c), ""), now).map(|u| (u.nom, u.secours));
+    assert_eq!(avec(&cookie, NOW + 60_000), Some(("fred".to_string(), false)));
+    assert_eq!(avec(&cookie, NOW + 5_000 + 28_801_000), None, "expirée");
+    assert_eq!(avec(&cookie.replacen("dzr_session=e", "dzr_session=f", 1), NOW), None, "altérée");
+    assert_eq!(avec("dzr_session=n-importe-quoi", NOW), None);
+    assert!(p.utilisateur(&req("GET", "/reporting/", "", None, ""), NOW).is_none());
+}
+
+#[test]
+fn refus_du_callback() {
+    let idp = FauxIdp::demarrer();
+    let p = porte(&idp.adresse, &[("OIDC_REQUIRE_GROUP", "ops")]);
+    let log = Mutex::new(vec![]);
+    poser_pair("203.0.113.9");
+    let rep = aller(&p, &req("GET", "/reporting/auth/login", "", None, ""), "/auth/login", NOW, &log);
+    let flux = verifier(SESSION, valeur_du_cookie(&rep, "dzr_flow").as_deref()).unwrap_or(J::Null);
+    let c = |k: &str| flux.get(k).and_then(J::as_str).unwrap_or("").to_string();
+    let cookie = format!("dzr_flow={}", crate::pages::encoder_composant(&valeur_du_cookie(&rep, "dzr_flow").unwrap_or_default()));
+    let claims = |nonce: &str, groupes: &str, aud: &str| format!(r#"{{"iss":"{EMETTEUR}","sub":"u-9","aud":{aud},"exp":{},"iat":{},"nonce":"{nonce}","preferred_username":"eve","groups":{groupes}}}"#, NOW / 1000 + 300, NOW / 1000);
+    let pose = |x: String| *idp.revendications.lock().unwrap_or_else(|e| e.into_inner()) = Some(x);
+    let essai = |requete: &str, cookie: Option<&str>, now: i64| aller(&p, &req("GET", "/reporting/auth/callback", requete, cookie, ""), "/auth/callback", now, &log);
+    let dernier = || log.lock().unwrap_or_else(|e| e.into_inner()).last().cloned().unwrap_or_default();
+    // Hors groupe : 403 et journal.
+    pose(claims(&c("nonce"), r#"["dev"]"#, r#""dzr""#));
+    let rep = essai(&format!("code=x&state={}", c("state")), Some(cookie.as_str()), NOW + 1_000);
+    assert_eq!((rep.code, String::from_utf8_lossy(&rep.corps).to_string()), (403, "Forbidden: your account is not allowed to use this application.".to_string()));
+    assert_eq!(dernier(), "oidc: eve refused (not in ops)");
+    assert!(en_tete(&rep, "set-cookie").is_empty());
+    // `state` faux ou absent, nonce faux, audience fausse, erreur du fournisseur, pas de code : 400, sans session.
+    for (requete, claims_servies, message) in [
+        ("code=x&state=autre".to_string(), claims(&c("nonce"), r#"["ops"]"#, r#""dzr""#), "unexpected \"state\" response parameter value"),
+        ("code=x".to_string(), claims(&c("nonce"), r#"["ops"]"#, r#""dzr""#), "response parameter \"state\" missing"),
+        (format!("error=access_denied&state={}", c("state")), claims(&c("nonce"), r#"["ops"]"#, r#""dzr""#), "authorization response from the server is an error"),
+        (format!("state={}", c("state")), claims(&c("nonce"), r#"["ops"]"#, r#""dzr""#), "no authorization code in \"callbackParameters\""),
+        (format!("code=x&state={}", c("state")), claims("autre-nonce", r#"["ops"]"#, r#""dzr""#), "unexpected ID Token \"nonce\" claim value"),
+        (format!("code=x&state={}", c("state")), claims(&c("nonce"), r#"["ops"]"#, r#""autre""#), "unexpected JWT \"aud\" (audience) claim value"),
+        (format!("code=x&state={}&iss=https%3A%2F%2Fautre.example", c("state")), claims(&c("nonce"), r#"["ops"]"#, r#""dzr""#), "unexpected \"iss\" (issuer) response parameter value"),
+    ] {
+        pose(claims_servies);
+        let rep = essai(&requete, Some(cookie.as_str()), NOW + 1_000);
+        assert_eq!((rep.code, String::from_utf8_lossy(&rep.corps).to_string()), (400, "Login failed. Retry from the start.".to_string()), "{requete}");
+        assert_eq!(dernier(), format!("oidc callback failed: {message}"), "{requete}");
+        assert!(en_tete(&rep, "set-cookie").is_empty(), "aucune session posée : {requete}");
+    }
+    // Pas de cookie de flux, flux expiré : retour au login (302, sans échange).
+    let avant = idp.requetes().len();
+    for (cookie, now) in [(None, NOW), (Some(cookie.as_str()), NOW + 601_000)] {
+        let rep = essai("code=x&state=y", cookie, now);
+        assert_eq!((rep.code, en_tete(&rep, "location")), (302, vec!["/reporting/auth/login"]));
+    }
+    assert_eq!(idp.requetes().len(), avant);
+    // Le point de terminaison de jeton refuse : 400 aussi.
+    *idp.revendications.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let rep = essai(&format!("code=x&state={}", c("state")), Some(cookie.as_str()), NOW + 1_000);
+    assert_eq!(rep.code, 400);
+    assert_eq!(dernier(), "oidc callback failed: server responded with an error in the response body");
+}
+
+#[test]
+fn deconnexion() {
+    let idp = FauxIdp::demarrer();
+    let p = porte(&idp.adresse, &[]);
+    let log = Mutex::new(vec![]);
+    // Avant toute découverte : retour à l'accueil, cookie effacé.
+    let rep = aller(&p, &req("GET", "/reporting/auth/logout", "", None, ""), "/auth/logout", NOW, &log);
+    assert_eq!((rep.code, en_tete(&rep, "location"), en_tete(&rep, "set-cookie")), (302, vec!["/reporting/"], vec!["dzr_session=; Path=/reporting; HttpOnly; Secure; SameSite=Lax; Max-Age=0"]));
+    assert!(idp.requetes().is_empty(), "la déconnexion ne lance pas de découverte");
+    aller(&p, &req("GET", "/reporting/auth/login", "", None, ""), "/auth/login", NOW, &log);
+    let rep = aller(&p, &req("GET", "/reporting/auth/logout", "", None, ""), "/auth/logout", NOW + 1, &log);
+    assert_eq!(en_tete(&rep, "location"), vec!["https://idp.test/application/o/dozzle/end-session/?post_logout_redirect_uri=https%3A%2F%2Fdozzle.example.org%2Freporting%2F&client_id=dzr"]);
+}
+
+#[test]
+fn porte_de_secours_et_limiteur() {
+    // Un fournisseur injoignable : le port d'écoute est libéré avant l'essai.
+    let mort = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+        format!("http://{}", l.local_addr().map_or_else(|_| String::new(), |a| a.to_string()))
+    };
+    let hash = hacher_secours("le-mot-de-passe", 16, 1, 1).unwrap_or_default();
+    let p = porte(&mort, &[("OIDC_BREAKGLASS_HASH", &hash), ("OIDC_BREAKGLASS_CIDRS", "203.0.113.0/24")]);
+    let log = Mutex::new(vec![]);
+    let get = |ip: &str| {
+        poser_pair(ip);
+        aller(&p, &req("GET", "/reporting/auth/breakglass", "next=%2Freporting%2Ffindings", None, ""), "/auth/breakglass", NOW, &log)
+    };
+    // Hors plage : introuvable (et rien ne dit qu'une porte existe) ; dans la plage : le formulaire, avec `next` échappé.
+    let rep = get("198.51.100.4");
+    assert_eq!((rep.code, en_tete(&rep, "content-type"), String::from_utf8_lossy(&rep.corps).to_string()), (404, vec!["text/plain"], "not found".to_string()));
+    let rep = get("203.0.113.7");
+    let html = String::from_utf8_lossy(&rep.corps).to_string();
+    assert_eq!((rep.code, en_tete(&rep, "cache-control")), (200, vec!["no-store"]));
+    assert!(html.contains(r#"<input type="hidden" name="next" value="/reporting/findings">"#) && html.contains("Porte de secours") && !html.contains("color:#b91c1c\">"));
+    // Login sans fournisseur : redirige vers la porte de secours si l'IP est dans la plage, sinon 503.
+    poser_pair("203.0.113.7");
+    let rep = aller(&p, &req("GET", "/reporting/auth/login", "next=%2Freporting%2Falerts", None, ""), "/auth/login", NOW, &log);
+    assert_eq!((rep.code, en_tete(&rep, "location")), (302, vec!["/reporting/auth/breakglass?next=%2Freporting%2Falerts"]));
+    poser_pair("198.51.100.4");
+    let rep = aller(&p, &req("GET", "/reporting/auth/login", "", None, ""), "/auth/login", NOW, &log);
+    assert_eq!((rep.code, String::from_utf8_lossy(&rep.corps).to_string()), (503, "Identity provider unreachable.".to_string()));
+    assert!(log.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l.starts_with("oidc discovery failed: ")));
+    // Mauvais mot de passe : 401 + alerte ; bon : session de secours, de la durée du secours.
+    poser_pair("203.0.113.7");
+    let post = |mdp: &str, now: i64| aller(&p, &req("POST", "/reporting/auth/breakglass", "next=%2Freporting%2Ffindings", None, &format!("username=secours&password={mdp}")), "/auth/breakglass", now, &log);
+    let rep = post("faux", NOW);
+    assert_eq!(rep.code, 401);
+    assert!(String::from_utf8_lossy(&rep.corps).contains("<p style=\"color:#b91c1c\">Refusé · Denied</p>"));
+    assert!(log.lock().unwrap_or_else(|e| e.into_inner()).contains(&"Break-glass login FAILED: dozzle-reporting: failed break-glass login from 203.0.113.7".to_string()));
+    let faux_nom = aller(&p, &req("POST", "/reporting/auth/breakglass", "", None, "username=root&password=le-mot-de-passe"), "/auth/breakglass", NOW, &log);
+    assert_eq!(faux_nom.code, 401, "mauvais nom : refusé même avec le bon mot de passe");
+    let rep = post("le-mot-de-passe", NOW + 1_000);
+    assert_eq!((rep.code, en_tete(&rep, "location")), (302, vec!["/reporting/findings"]));
+    assert!(en_tete(&rep, "set-cookie")[0].ends_with("Max-Age=3600"));
+    let u = verifier(SESSION, valeur_du_cookie(&rep, "dzr_session").as_deref()).unwrap_or(J::Null);
+    assert_eq!(crate::jsjson::chaine(&u), format!(r#"{{"sub":"breakglass","name":"secours","groups":[],"breakglass":true,"exp":{}}}"#, (NOW + 1_000) / 1000 + 3600));
+    let sec = p.utilisateur(&req("GET", "/", "", Some(&format!("dzr_session={}", crate::pages::encoder_composant(&valeur_du_cookie(&rep, "dzr_session").unwrap_or_default()))), ""), NOW + 2_000);
+    assert_eq!(sec.map(|u| (u.nom, u.secours)), Some(("secours".to_string(), true)));
+    // Limiteur : 5 échecs par IP (les 2 déjà comptés + 3), puis 429 même avec le bon mot de passe ; une autre IP passe ; 15 minutes plus tard, c'est fini.
+    for _ in 0..3 {
+        assert_eq!(post("faux", NOW + 2_000).code, 401);
+    }
+    assert_eq!(post("le-mot-de-passe", NOW + 3_000).code, 429);
+    poser_pair("203.0.113.8");
+    assert_eq!(post("le-mot-de-passe", NOW + 3_000).code, 302);
+    poser_pair("203.0.113.7");
+    assert_eq!(post("le-mot-de-passe", NOW + 901_000).code, 302);
+}
+
+#[test]
+fn secours_seulement_quand_le_fournisseur_est_en_panne_sauf_mode_always() {
+    let idp = FauxIdp::demarrer();
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let log = Mutex::new(vec![]);
+    poser_pair("100.64.0.5");
+    for (mode, attendu) in [("idp-down", 404), ("always", 200)] {
+        let p = porte(&idp.adresse, &[("OIDC_BREAKGLASS_HASH", &hash), ("OIDC_BREAKGLASS_MODE", mode)]);
+        assert_eq!(aller(&p, &req("GET", "/reporting/auth/breakglass", "", None, ""), "/auth/breakglass", NOW, &log).code, attendu, "{mode}");
+    }
+    // Sans hash : jamais.
+    let p = porte(&idp.adresse, &[("OIDC_BREAKGLASS_MODE", "always")]);
+    assert_eq!(aller(&p, &req("GET", "/reporting/auth/breakglass", "", None, ""), "/auth/breakglass", NOW, &log).code, 404);
+    assert!(p.traiter(&req("GET", "/reporting/auth/zzz", "", None, ""), "/auth/zzz", NOW, &|_| {}).is_none());
+}
+
+#[test]
+fn configuration_de_la_porte() {
+    let base = [("OIDC_ISSUER", "https://i/"), ("OIDC_CLIENT_ID", "c"), ("OIDC_CLIENT_SECRET", "s"), ("SESSION_SECRET", SESSION)];
+    let essai = |extra: &[(&str, &str)]| {
+        let mut v: Vec<(String, String)> = extra.iter().map(|(k, x)| (k.to_string(), x.to_string())).collect();
+        v.extend(base.iter().map(|(k, x)| (k.to_string(), x.to_string())));
+        config_depuis(&env_de(v), "https://d", "/r").map(|c| c.is_some())
+    };
+    assert_eq!(config_depuis(&|_| None, "https://d", "/r").map(|c| c.is_some()), Ok(false), "sans OIDC_ISSUER : pas de porte");
+    assert_eq!(essai(&[]), Ok(true));
+    assert_eq!(config_depuis(&env_de(vec![("OIDC_ISSUER".into(), "https://i/".into())]), "https://d", "/r").map(|c| c.is_some()), Err("OIDC_CLIENT_ID is required when OIDC_ISSUER is set".to_string()));
+    assert_eq!(essai(&[("SESSION_SECRET", "trop-court")]), Err("SESSION_SECRET must be at least 32 characters".to_string()));
+    assert_eq!(essai(&[("OIDC_BREAKGLASS_MODE", "jamais")]), Err("invalid OIDC_BREAKGLASS_MODE jamais".to_string()));
+    assert_eq!(
+        essai(&[("OIDC_BREAKGLASS_CIDRS", "0.0.0.0/0"), ("OIDC_BREAKGLASS_FORBIDDEN_IPS", "54.37.39.2")]),
+        Err("OIDC_BREAKGLASS_CIDRS covers 54.37.39.2 (forbidden: it would open break-glass to the Internet)".to_string())
+    );
+    assert_eq!(essai(&[("OIDC_BREAKGLASS_CIDRS", "100.64.0.0/10"), ("OIDC_BREAKGLASS_FORBIDDEN_IPS", "54.37.39.2")]), Ok(true));
+    assert_eq!(essai(&[("OIDC_TRUSTED_PROXIES", "nope")]), Err("invalid CIDR nope".to_string()));
+    // Un émetteur en http:// : refusé comme l'ancien (`tlsOnly`), la porte reste « injoignable ».
+    let p = porte("http://127.0.0.1:1", &[("OIDC_ISSUER", "http://idp.test/x/")]);
+    assert!(p.cfg.decouvrir(std::time::Duration::from_millis(200)).is_err_and(|e| e.contains("HTTPS")));
+    // Sans adresse interne : pas de pile TLS (écart 53), message clair.
+    let p = porte("", &[]);
+    assert!(p.cfg.decouvrir(std::time::Duration::from_millis(200)).is_err_and(|e| e.contains("OIDC_INTERNAL_URL")));
+    assert_eq!(super::prochain(Some("/reporting/x"), "/reporting"), "/reporting/x");
+    for mauvais in [Some("//evil.example"), Some("https://evil.example"), Some("/autre"), Some("/reporting\\x"), Some(""), None] {
+        assert_eq!(super::prochain(mauvais, "/reporting"), "/reporting/", "{mauvais:?}");
+    }
+}

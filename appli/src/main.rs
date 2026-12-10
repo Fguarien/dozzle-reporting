@@ -154,6 +154,10 @@ struct Interface {
     logos: pages::Logos,
     sans_auth: bool,
     en_tete_confiance: Option<String>,
+    /// La porte OIDC (U6), quand `OIDC_ISSUER` est posée.
+    porte: Option<auth::Porte>,
+    /// `OIDC_TRUSTED_PROXIES` : d'où l'on croit `X-Forwarded-For` (journal d'accès compris).
+    de_confiance: Vec<auth::Cidr>,
 }
 
 fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now: i64) -> Reponse {
@@ -177,7 +181,7 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now:
         }
     }
     if let (Some(e), Some(i)) = (etat, UI.get()) {
-        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, horloge: Some(&crate::horloge::maintenant_ms), log: &journal, dz: MCP.get().map(|m| &m.dz), mcp: MCP.get(), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, horloge: Some(&crate::horloge::maintenant_ms), log: &journal, dz: MCP.get().map(|m| &m.dz), mcp: MCP.get(), sans_auth: i.sans_auth, porte: i.porte.as_ref(), en_tete_confiance: i.en_tete_confiance.clone() };
         if let Some(rep) = pages::servir(&env, r) {
             return rep;
         }
@@ -239,9 +243,14 @@ fn main() {
         let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
             http::servir(flux, &|r| {
+                auth::poser_pair(&pair);
+                auth::poser_acteur(None);
                 let rep = traiter(&cfg, etat.as_deref(), r, horloge::maintenant_ms());
                 if r.chemin != "/healthz" {
-                    let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, None, Some(&pair));
+                    let xff: Vec<&str> = r.entetes.iter().filter(|(k, _)| k.eq_ignore_ascii_case("x-forwarded-for")).map(|(_, v)| v.as_str()).collect();
+                    let ip = UI.get().map_or_else(|| pair.clone(), |i| auth::ip_client(&pair, &xff.join(", "), &i.de_confiance));
+                    let acteur = auth::prendre_acteur();
+                    let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, acteur.as_deref(), Some(&ip));
                     println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
                 }
                 rep
@@ -269,7 +278,32 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     let public = format!("{}{}", cfg.public_url, cfg.base_path);
 
     // Interface web (U5) : fuseau d'affichage, authentification (OIDC : U6), logos.
+    let porte = match auth::oidc::config_depuis(env, &cfg.public_url, &cfg.base_path) {
+        Ok(c) => c.map(auth::Porte::nouvelle),
+        Err(e) => {
+            eprintln!("fatal: {e}");
+            std::process::exit(1);
+        }
+    };
+    let de_confiance = match auth::parse_cidrs(&env("OIDC_TRUSTED_PROXIES").filter(|v| !v.is_empty()).unwrap_or_else(|| "127.0.0.1/32,::1/128".into())) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("fatal: {e}");
+            std::process::exit(1);
+        }
+    };
+    journal(&format!(
+        "UI auth: {}",
+        match (&porte, env("TRUST_USER_HEADER").filter(|v| !v.is_empty())) {
+            (Some(p), _) => format!("OIDC {}{}", p.cfg.issuer, if p.cfg.secours.hash.is_some() { " + break-glass" } else { "" }),
+            (None, Some(h)) => format!("proxy header {h}"),
+            (None, None) if env("UI_AUTH").as_deref() == Some("none") => "NONE (UI_AUTH=none)".to_string(),
+            _ => "disabled".to_string(),
+        }
+    ));
     let _ = UI.set(Interface {
+        porte,
+        de_confiance,
         fuseau: zone.clone(),
         logos: pages::charger_logos(&cfg.assets_dir),
         sans_auth: env("UI_AUTH").as_deref() == Some("none"),
