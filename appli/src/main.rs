@@ -133,6 +133,8 @@
 //!     l'ancien ne change d'un octet : l'oracle U5 reste identique) ; textes en FR et EN seulement (les cinq autres langues retombent sur l'anglais) ; liens de menu posés à la bascule. Option
 //!     `DIGEST_NOUVEAU_SEULEMENT=1` (désarmée par défaut) : le rapport quotidien omet les alertes « connues » (3 jours UTC distincts dans les 14 jours qui précèdent les dernières 24 h) et les constats
 //!     ouverts depuis plus de 24 h ; sans elle, le rapport est celui de l'ancien. « Redémarrages » de la pastille = événements `die` des 7 derniers jours.
+//! 63. U7d (lignes 12 et 39 de la parité Cloud, `docs/extensions-u7.md`) : `QUIET_HOURS_EMAIL` / `QUIET_HOURS_HUB` (plage `HH:MM-HH:MM` en heure locale, franchit minuit ; le canal ne reçoit rien dans la plage, pas de rattrapage ;
+//!     illisible : le démarrage s'arrête) ; route nouvelle `/ext/proof/<id>[?m=cpu]` (SVG calculé, mémoire ou CPU de l'alerte). La ligne 39 reste PARTIELLE : ni le compte d'un motif, ni l'image dans la page d'alerte ou le courriel.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
