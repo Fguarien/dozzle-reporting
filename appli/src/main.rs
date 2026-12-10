@@ -97,6 +97,15 @@
 //! 52. U5c (fin) : l'ancien tourne dans l'oracle SANS courriel, hub ni URL MCP posés : les branches « posées » de la page `integrations` (courriel `ON`, trois cartes de chat,
 //!     URL MCP et ligne LiteLLM) ne sont couvertes que par le test de spécification `reglages_poses_et_jeton_montre_une_fois`. `Config` gagne `smtp`, `notify_email`,
 //!     `mcp_advertise_url`, `litellm_mcp_url`, `notify_channel`, `hub_configured` (l'URL du hub n'est jamais gardée).
+//! 53. U6 (ferme l'écart 39) : AUCUNE pile TLS dans le port. L'émetteur reste l'adresse publique en `https://` (l'ancien refuse `http://`), mais la découverte et l'échange du
+//!     code passent par `OIDC_INTERNAL_URL` (variable NOUVELLE, `http://` interne) avec l'en-tête `Host` de l'émetteur ; sans elle, la découverte échoue et seule la porte de
+//!     secours reste. La signature du jeton d'identité n'est pas vérifiée (comme `openid-client`, qui fait confiance au canal TLS ; ici, le réseau interne). L'URL de
+//!     redirection de l'IdP (`authorization_endpoint`) reste publique : c'est le navigateur qui la suit.
+//! 54. U6 : divergences voulues : un cookie dont le `decodeURIComponent` échoue est tenu pour absent (l'ancien lève et répond 500) ; une IPv6 illisible n'est dans aucune plage ;
+//!     un préfixe CIDR vide vaut 0 (`Number("")`) ; `OIDC_BREAKGLASS_HASH` illisible rend 500 à la tentative (comme l'ancien qui lève). `clientIp` : ferme l'écart 3.
+//! 55. U6 : AUCUN oracle de l'ancien pour l'OIDC (il refuse `http://` et l'oracle n'a pas d'IdP ; le banc devrait être reconstruit avec un IdP, impossible sans cargo sur un hôte). Les
+//!     routes `/auth/*`, la session et la porte de secours sont couvertes par des tests de SPÉCIFICATION contre un faux fournisseur Rust (`auth/faux_idp.rs`, journal des requêtes à
+//!     l'octet), lus d'après `oidc-gate.ts`, `openid-client` 6.8.9 et `oauth4webapi` 3.8.8 ; seul le journal d'accès (`user=`, `ip=`) a un oracle (U0).
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
