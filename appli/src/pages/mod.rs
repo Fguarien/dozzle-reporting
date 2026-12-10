@@ -408,9 +408,6 @@ pub fn app_icones(p: &Page, noms: &[&str]) -> String {
 // ───────────────────────── socle de page ─────────────────────────
 /// Écart 64 : bloc de menu vers les pages `/ext/*` (U7c), posé seulement quand `EXT_MENU=1` ; vide sinon (le gabarit de l'ancien reste identique à l'octet).
 fn menu_ext(p: &Page, actif: &str) -> String {
-    if !p.cfg.ext_menu {
-        return String::new();
-    }
     let fr = p.lang == Lang::Fr;
     let lib = |f: &'static str, e: &'static str| if fr { f } else { e };
     let mut s = String::from("<hr>");
