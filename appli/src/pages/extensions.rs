@@ -472,7 +472,7 @@ mod tests {
     fn la_preuve_prend_la_fenetre_de_l_alerte() {
         let e = etat();
         alerte(&e, 7, NOW, "M", "Memoire haute");
-        let mesure = |ts: i64, mem: f64, cpu: f64| sql(&e, &format!("INSERT INTO metrics(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,mem_pct_max,net_rx_bps,net_tx_bps,disk_r,disk_w,samples) VALUES ({ts},'main','c','web','h',{cpu},{cpu},1,1,{mem},{mem},0,0,0,0,1)"));
+        let mesure = |ts: i64, mem: f64, cpu: f64| sql(&e, &format!("INSERT INTO metrics(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,mem_pct_max,net_rx_bps,net_tx_bps,disk_r_bps,disk_w_bps,samples) VALUES ({ts},'main','c','web','h',{cpu},{cpu},1,1,{mem},{mem},0,0,0,0,1)"));
         mesure(NOW - 3 * 3_600_000, 11.0, 1.0);
         mesure(NOW - 3_600_000, 91.0, 250.0);
         mesure(NOW + 300_000, 95.0, 2.0);
