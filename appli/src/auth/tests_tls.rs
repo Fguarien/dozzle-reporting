@@ -72,7 +72,7 @@ fn claims(port: u16) -> String {
 }
 
 fn echange(b: &Banc) -> Result<J, String> {
-    let env = vec![
+    let env = [
         ("OIDC_ISSUER".to_string(), format!("https://localhost:{}/application/o/dozzle/", b.port)),
         ("OIDC_CLIENT_ID".to_string(), "dzr".to_string()),
         ("OIDC_CLIENT_SECRET".to_string(), SECRET.to_string()),
