@@ -498,8 +498,8 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
             ("cog_html", &ico("cog", "")),
             ("ask_about", &p.t("askAbout")),
             ("sparkles_html", &ico("sparkles", "")),
-            ("lang_autre", if p.lang == Lang::Fr { "English" } else { "Français" }),
-            ("lang_vers", if p.lang == Lang::Fr { "en" } else { "fr" }),
+            ("lang_autre", if p.lang == Lang::En { "Français" } else { "English" }),
+            ("lang_vers", if p.lang == Lang::En { "fr" } else { "en" }),
             ("lang_maj", &p.lang.code().to_uppercase()),
             ("theme", &p.t("theme")),
             ("sun_html", &ico("sun", "")),
@@ -787,8 +787,13 @@ mod tests {
         assert_eq!(servir(&env, &r).and_then(|x| en_tete(&x, "location").map(String::from)).as_deref(), Some("/reporting"));
         r.entetes = vec![("Host".into(), "rapport.exemple".into()), ("Referer".into(), "https://rapport.exemple//evil.example/".into())];
         assert_eq!(servir(&env, &r).and_then(|x| en_tete(&x, "location").map(String::from)).as_deref(), Some("/reporting"));
-        let mauvais = servir(&env, &get("/reporting/lang", "l=de")).unwrap_or_else(|| panic!("route absente"));
+        let mauvais = servir(&env, &get("/reporting/lang", "l=xx")).unwrap_or_else(|| panic!("route absente"));
         assert_eq!((mauvais.code, en_tete(&mauvais, "set-cookie")), (400, None));
+        // U7 (écart 59) : les cinq langues ajoutées sont acceptées, avec leur cookie
+        for c in ["de", "es", "pt", "zh", "ru"] {
+            let ok = servir(&env, &get("/reporting/lang", &format!("l={c}"))).unwrap_or_else(|| panic!("route absente"));
+            assert_eq!((ok.code, en_tete(&ok, "set-cookie")), (303, Some(format!("lang={c}; Path=/; Max-Age=31536000; SameSite=Lax").as_str())));
+        }
         let mut r = get("/reporting/alerts", "");
         r.entetes = vec![("Cookie".into(), "lang=fr".into())];
         let page = servir(&env, &r).map(|x| corps(&x)).unwrap_or_default();
