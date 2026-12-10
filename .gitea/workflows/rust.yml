@@ -49,19 +49,26 @@ jobs:
           env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             cargo build --release --locked --offline -p banc-capture
           sha256sum target/release/banc-capture
-      # Dépôt par le protocole d'artefacts de l'exécuteur (v3), avec le jeton d'exécution propre au job : le jeton de dépôt n'a pas le droit d'écrire dans le registre de paquets (401, mesuré).
-      - name: banc-capture (dépôt en artefact)
+      # Dépôt par le protocole d'artefacts v4 de l'exécuteur (twirp), avec le jeton d'exécution propre au job, par l'adresse PUBLIQUE de Gitea (le proxy du bac à sable refuse
+      # l'adresse interne). Mesuré : le registre de paquets refuse le jeton de job (401) ; les artefacts v3 se déposent mais l'API de dépôt ne les liste pas (seuls les v4, `<nom>.zip`,
+      # se téléchargent par `gitea-api`). Le contenu est le binaire brut : le serveur ne regarde pas le zip, `gitea-api` le télécharge tel quel.
+      - name: banc-capture (dépôt en artefact v4)
         run: |
           set -eu
-          P=$(printf '%s' "$ACTIONS_RUNTIME_TOKEN" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#P} % 4 )) -ne 0 ]; do P="${P}="; done
-          echo "claims: $(printf '%s' "$P" | base64 -d 2>/dev/null | head -c 400) / GITHUB_RUN_ID=${GITHUB_RUN_ID:-} RUN_NUMBER=${GITHUB_RUN_NUMBER:-}"
           BIN=target/release/banc-capture
           N=$(stat -c %s "$BIN")
-          BASE="https://gitea.savethemall.eu/api/actions_pipeline/_apis/pipelines/workflows/${GITHUB_RUN_ID}/artifacts"
+          P=$(printf '%s' "$ACTIONS_RUNTIME_TOKEN" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#P} % 4 )) -ne 0 ]; do P="${P}="; done
+          SCP=$(printf '%s' "$P" | base64 -d | sed -n 's/.*"scp":"Actions.Results:\([0-9]*\):\([0-9]*\)".*/\1 \2/p')
+          RUN=${SCP% *}; JOB=${SCP#* }
+          test -n "$RUN" && test -n "$JOB"
+          T="https://gitea.savethemall.eu/twirp/github.actions.results.api.v1.ArtifactService"
           AUTH="Authorization: Bearer ${ACTIONS_RUNTIME_TOKEN}"
-          REP=$(curl -sS -H "$AUTH" -H 'Content-Type: application/json' -X POST "${BASE}?api-version=6.0-preview" -d '{"Type":"actions_storage","Name":"banc-capture"}'); echo "POST: $REP"; CONT=$(printf '%s' "$REP" | sed -n 's/.*"fileContainerResourceUrl":"\([^"]*\)".*/\1/p')
-          test -n "$CONT"
-          MD5=$(openssl dgst -md5 -binary "$BIN" | base64)
-          curl -sS -w " [%{http_code}]\n" -H "x-actions-results-md5: ${MD5}" -H "$AUTH" -H 'Content-Type: application/octet-stream' -H "Content-Range: bytes 0-$((N-1))/${N}" -X PUT --data-binary @"$BIN" "${CONT}?itemPath=banc-capture/banc-capture"
-          curl -sS -w " [%{http_code}]\n" -H "$AUTH" -H 'Content-Type: application/json' -X PATCH "${BASE}?api-version=6.0-preview&artifactName=banc-capture" -d "{\"Size\":${N}}"
-          echo "artefact banc-capture déposé (${N} octets)"
+          REP=$(curl -sS -H "$AUTH" -H 'Content-Type: application/json' -X POST "$T/CreateArtifact" -d "{\"workflow_run_backend_id\":\"${RUN}\",\"workflow_job_run_backend_id\":\"${JOB}\",\"name\":\"banc-capture\",\"version\":4}")
+          echo "CreateArtifact: $REP" | cut -c1-200
+          URL=$(printf '%s' "$REP" | sed -n 's/.*"signed_upload_url":"\([^"]*\)".*/\1/p' | sed 's/\\u0026/\&/g')
+          test -n "$URL"
+          curl -sS -w " [%{http_code}]\n" -H 'Content-Type: application/octet-stream' -X PUT --data-binary @"$BIN" "${URL}&comp=block&blockid=YmxvY2sx"
+          curl -sS -w " [%{http_code}]\n" -H 'Content-Type: application/xml' -X PUT -d '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><BlockList><Latest>YmxvY2sx</Latest></BlockList>' "${URL}&comp=blocklist"
+          H=$(sha256sum "$BIN" | cut -d' ' -f1)
+          curl -sS -w " [%{http_code}]\n" -H "$AUTH" -H 'Content-Type: application/json' -X POST "$T/FinalizeArtifact" -d "{\"workflow_run_backend_id\":\"${RUN}\",\"workflow_job_run_backend_id\":\"${JOB}\",\"name\":\"banc-capture\",\"size\":\"${N}\",\"hash\":\"sha256:${H}\"}"
+          echo "artefact banc-capture déposé (${N} octets, sha256 ${H})"
