@@ -84,6 +84,7 @@ mod llm;
 mod mcp;
 mod source;
 mod store;
+mod pages;
 mod ui;
 
 use http::{Reponse, Requete};
@@ -113,12 +114,19 @@ fn statique(web_dir: &str, relatif: &str) -> Reponse {
     }
 }
 
-fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete) -> Reponse {
+/// Réglages de l'interface lus à l'environnement au démarrage (`UI_AUTH`, `TRUST_USER_HEADER`) et fuseau d'affichage.
+struct Interface {
+    fuseau: tz::Fuseau,
+    sans_auth: bool,
+    en_tete_confiance: Option<String>,
+}
+
+fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now: i64) -> Reponse {
     if let Some(e) = etat {
-        if let Some(rep) = webhook::traiter(e, r, horloge::maintenant_ms(), &journal) {
+        if let Some(rep) = webhook::traiter(e, r, now, &journal) {
             return rep;
         }
-        if let Some(rep) = MCP.get().and_then(|m| m.traiter(e, r, horloge::maintenant_ms())) {
+        if let Some(rep) = MCP.get().and_then(|m| m.traiter(e, r, now)) {
             return rep;
         }
     }
@@ -131,6 +139,12 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete) -> R
     if r.methode == "GET" {
         if let Some(rel) = r.chemin.strip_prefix(&prefixe) {
             return statique(&cfg.web_dir, rel);
+        }
+    }
+    if let (Some(e), Some(i)) = (etat, UI.get()) {
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, now, log: &journal, sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        if let Some(rep) = pages::servir(&env, r) {
+            return rep;
         }
     }
     Reponse::texte(404, "not found")
@@ -190,7 +204,7 @@ fn main() {
         let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
             http::servir(flux, &|r| {
-                let rep = traiter(&cfg, etat.as_deref(), r);
+                let rep = traiter(&cfg, etat.as_deref(), r, horloge::maintenant_ms());
                 if r.chemin != "/healthz" {
                     let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, None, Some(&pair));
                     println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
@@ -218,6 +232,14 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     });
     let secret = cfg.webhook_secret.as_ref().map(|s| s.0.clone());
     let public = format!("{}{}", cfg.public_url, cfg.base_path);
+
+    // Interface web (U5) : fuseau d'affichage, authentification (OIDC : U6), logos.
+    let _ = UI.set(Interface {
+        fuseau: zone.clone(),
+        sans_auth: env("UI_AUTH").as_deref() == Some("none"),
+        en_tete_confiance: env("TRUST_USER_HEADER").filter(|v| !v.is_empty()).map(|v| v.to_lowercase()),
+    });
+    journal(&format!("logos: {} file(s) from {}", pages::charger_logos(&cfg.assets_dir), cfg.assets_dir));
 
     // Serveur MCP (unité 3) : mêmes outils que le TS, sur la même base que le webhook.
     {
@@ -340,6 +362,7 @@ fn lancer_revue(c: &std::sync::Arc<config::Config>, llm: llm::Llm, env: &(source
 }
 
 static MCP: std::sync::OnceLock<mcp::Mcp> = std::sync::OnceLock::new();
+static UI: std::sync::OnceLock<Interface> = std::sync::OnceLock::new();
 static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Vrai tant que le fil du collecteur n'a pas vidé son bucket de sortie.
 static COLLECTEUR_ACTIF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -390,7 +413,7 @@ mod tests {
 
     #[test]
     fn healthz_repond_json() {
-        let r = traiter(&cfg(), None, &get("/healthz"));
+        let r = traiter(&cfg(), None, &get("/healthz"), 0);
         assert_eq!(r.code, 200);
         assert!(String::from_utf8_lossy(&r.corps).contains("\"ok\":true"));
     }

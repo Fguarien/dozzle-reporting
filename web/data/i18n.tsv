@@ -1,0 +1,266 @@
+# clé<TAB>français<TAB>anglais — extrait de i18n.ts de l'ancien (FR/EN seulement : écart 38)
+overview	Vue d'ensemble	Overview
+findings	Constats	Findings
+updates	Mises à jour	Updates
+alerts	Alertes	Alerts
+logs	Logs	Logs
+metrics	Métriques	Metrics
+instances	Instances	Instances
+integrations	Intégrations	Integrations
+allInstances	Toutes les instances	All instances
+sentToday	{n} notification(s) envoyée(s) aujourd'hui	{n} notification(s) sent today
+noneToday	Aucune notification envoyée aujourd'hui	No notification sent today
+weekLine	Alertes cette semaine : {sent} envoyées, {quiet} gardées sous silence ({pct} %)	Alerts this week: {sent} sent, {quiet} kept quiet ({pct}%)
+viewAlerts	Voir les alertes	View alerts
+errChart	Erreurs dans le temps	Errors over time
+errLines	lignes d'erreur	error lines
+pinExit	Arrêts et OOM	Exits & OOM
+pinUpdate	Mises à jour	Updates
+lastSeen	Dernière fois {when}	Last seen {when}
+chartWin	Fenêtre	Window
+whatHappened	Ce qui s'est passé	What happened
+last24h	Dernières 24 heures	Last 24 hours
+worthFixing	Ce qui mérite d'être corrigé	What's worth fixing
+nothingToFix	Rien à corriger d'après la dernière revue des logs.	Nothing needs fixing as of the last log review.
+resources24h	Ressources · 24 h	Resources · 24h
+allMetrics	Toutes les métriques	All metrics
+acrossN	sur {n} conteneurs	across {n} containers
+cpu	CPU	CPU
+memory	Mémoire	Memory
+cpuNote	Un conteneur avec une limite CPU se mesure par rapport à cette limite : le CPU peut donc sembler élevé.	A container with a CPU limit reports against that limit, so CPU can read high.
+fixTitle	Suggestion de correction	Suggested fix
+fixFallback	Ouvrez les logs de {names}, repérez la première erreur après le dernier changement et corrigez celle-là d'abord.	Open the logs of {names}, find the first error after the last change and fix that one first.
+linesN	{n} lignes	{n} lines
+viewLogs	Voir les logs	View logs
+viewLogsArrow	Voir les logs	View logs
+reviewRests	Sur quoi repose la revue	What the review rests on
+prevNone	Aucun autre hôte n'a journalisé ceci ces 30 derniers jours.	No other host logged this in the last 30 days.
+prevSome	Journalisé par {n} autre(s) hôte(s) ces 30 derniers jours : cela vient probablement de l'appli, pas de cette installation.	Logged by {n} other host(s) in the last 30 days, so it likely comes from the app, not this setup.
+wasUseful	Était-ce utile ?	Was this useful?
+chkLogs	Lignes error et warn de {names} sur 24 h ({n} lignes)	Error and warn lines of {names} over 24 h ({n} lines)
+chkPrev	Même niveau et même nom de conteneur sur les autres hôtes, 30 jours	Same level and container name on the other hosts over 30 days
+chkAlerts	Alertes des mêmes conteneurs sur 24 h ({n})	Alerts of the same containers over 24 h ({n})
+chkFix	Suggestion de correction	Suggested fix
+noLines	Aucune ligne de log indexée pour ce constat pour l'instant.	No log line indexed for this finding yet.
+followUp	Question de suivi	Follow-up question
+agoNow	à l'instant	just now
+tipAlert	Alerte envoyée : {title}	Alert sent: {title}
+tipExit	Arrêt / OOM : {name}	Exit / OOM: {name}
+tipUpdate	Mise à jour : {name}	Update: {name}
+tipResolved	Résolu : {name}	Resolved: {name}
+tipErrN	{n} lignes d'erreur	{n} error lines
+tipErr1	1 ligne d'erreur	1 error line
+tipMatches	{n} correspondances de règles	{n} rule matches
+tipEvN	{n} événements	{n} events
+tipErrs	{n} erreurs	{n} errors
+tipWarns	{n} avertissements	{n} warnings
+tipLines	{n} lignes	{n} lines
+tipSample	Échantillon	Sample
+alertSent	Alerte envoyée	Alert sent
+suppressed	Gardée sous silence	Kept quiet
+muted	En sourdine	Muted
+resolved	Résolu	Resolved
+events	Événements	Events
+noAlerts	Aucune alerte sur cette période.	No alerts in this window.
+findingsIntro	Ce que la revue des logs a jugé utile de corriger, toutes instances confondues. Un constat reste ouvert tant que les erreurs continuent.	What the log review judged worth fixing, across every instance. Findings stay open until the errors behind them stop.
+nextReview	Prochaine revue {when} · quotidienne	Next review {when} · daily
+needsAttention	À traiter	Needs attention
+all	Tous	All
+ignored	Ignorés	Ignored
+noLlm	La revue des logs exige un LLM : renseigner LLM_BASE_URL.	The log review needs an LLM: set LLM_BASE_URL.
+updatesIntro	Chaque changement d'image ou de configuration, fait dans Dozzle ou en dehors.	Every container image and configuration change, whether it was made in Dozzle or outside it.
+noUpdates	Aucun changement enregistré.	No change recorded yet.
+alertsIntro	Ce qui vous est parvenu, les événements bruts derrière, et ce qui est en sourdine.	What reached you, the raw events behind it, and what is muted.
+noMutes	Rien n'est en sourdine.	Nothing is muted.
+logsIntro	Chaque ligne que les conteneurs ont journalisée, cherchable avec LogsQL.	Every line your containers have logged, searchable with LogsQL.
+search	Chercher	Search
+query	Texte ou regex	Text or regex
+container	Conteneur	Container
+window	Fenêtre	Window
+metricsIntro	CPU, mémoire, réseau et disque de chaque conteneur remonté par vos instances.	CPU, memory, network and disk for every container your instances report.
+running	En cours	Running
+sortBy	Trier par	Sort by
+peak	pic	peak
+ofLimit	de la limite	of limit
+hosts	hôtes	hosts
+containers	conteneurs	containers
+online	En ligne	Online
+offline	Hors ligne	Offline
+instancesIntro	Instances Dozzle suivies par ce serveur.	Dozzle instances this server reports on.
+integrationsIntro	Où partent les alertes et comment les clients IA se branchent.	Where alerts get delivered and how AI clients connect.
+mcpEndpoint	Point d'accès MCP	MCP endpoint
+notifyChannel	Canal de notification	Notification channel
+none	aucun	none
+theme	Thème	Theme
+auto	Auto	Auto
+light	Clair	Light
+dark	Sombre	Dark
+signOut	Se déconnecter	Sign out
+status	Statut	Status
+source	Règle	Rule
+level	Niveau	Level
+when	Quand	When
+absorbed	lots suivants absorbés	follow-up batches absorbed
+eventsN	{n} événement(s)	{n} event(s)
+daysOpen	ouvert depuis {n} jour(s)	open {n} day(s)
+why	Pourquoi c'est important	Why it matters
+fix	Correctif proposé	Suggested fix
+searchAsk	Chercher dans les logs…	Search logs or ask…
+showAll	Tout afficher ({n})	Show all {n}
+stillHappening	Toujours en cours · jour {n}	Still happening · day {n}
+cpuNow	CPU maintenant	CPU now
+ofTotal	{used} sur {total}	{used} of {total}
+newError	nouvelle erreur	new error
+firstSeen	Vu d'abord le {when}	First seen {when}
+selfHosted	SELF-HOSTED	SELF-HOSTED
+brand	Dozzle Cloud	Dozzle Cloud
+notifications	Notifications	Notifications
+chat	Chat	Chat
+mcp	MCP	MCP
+viewer	Conteneurs	Containers
+viewerSettings	Réglages	Settings
+muteNotif	Mettre les notifications en sourdine	Mute notifications
+notifChannels	Canaux de notification	Notification channels
+emailNotif	Notifications par e-mail	Email notifications
+dailyReport	Rapport quotidien	Daily report
+connectedNow	Connecté	Connected now
+filterContainers	Filtrer les conteneurs	Filter containers
+logsql	LogsQL	LogsQL
+volume	Volume	Volume
+method	Méthode	Method
+message	Message · chemin	Message · path
+duration	Durée	Duration
+changeTime	Changer l'heure	Change time
+ofN	{shown} sur {total}	{shown} of {total}
+allContainers	Tous les conteneurs	All containers
+muteHint	Couper temporairement tous les canaux. Les alertes restent enregistrées et visibles au tableau de bord.	Temporarily silence all notification channels. Alerts are still recorded and visible in the dashboard.
+mute1h	1 heure	1 hour
+mute8h	8 heures	8 hours
+muteTomorrow	Jusqu'à demain	Until tomorrow
+muteWeek	Jusqu'à la semaine prochaine	Until next week
+addChannel	Ajouter un canal	Add channel
+chatIntro	Pas de chat branché ici. Les alertes partent par le canal de notification.	Chat platforms are not wired here. Alerts go through the notification channel.
+backMetrics	Toutes les métriques	All metrics
+goLive	En direct	Go live
+liveOn	Direct	Live
+alertFired	Alerte déclenchée {when}	Alert fired {when}
+metricAlert	Alerte métrique	Metric alert
+eventsHint	Alertes et événements de cycle de vie sur cette fenêtre	Alerts and lifecycle events in this window
+stoppedChip	Arrêté	Stopped
+hostTotalsHint	Les totaux additionnent ce que rapportent les conteneurs : ce qui est hors conteneur n'est pas compté.	Totals add up what containers report, so anything outside a container is not counted.
+cpuPeak	Pic CPU	CPU peak
+memPeak	Pic mémoire	Mem peak
+network	Réseau	Network
+disk	Disque	Disk I/O
+agent	agent	agent
+serverRole	serveur	server
+open	Ouvrir	Open
+whatLogsShow	Ce que montrent les logs	What the logs show
+noChat	Aucune intégration chat configurée.	No chat integration configured.
+events24h	Dernières 24 heures	Last 24 hours
+evidence	Éléments de preuve	Evidence
+viewInLogs	Voir dans les logs	View in logs
+addedAfter	Ajouté après l'envoi de l'alerte ({n})	Added after the alert was sent ({n})
+sevWarning	Avertissement	Warning
+sevCritical	Critique	Critical
+sevInfo	Info	Info
+rulesMatched	Fréquence de déclenchement de vos règles	How often your rules matched
+matchesN	{n} déclenchements	{n} matches
+searchNotifs	Rechercher dans les notifications...	Search notifications...
+rangeOf	{a}-{b} sur {n}	{a}-{b} of {n}
+alertsMonth	{n} alertes ce mois-ci	{n} alerts this month
+nothingMutedT	Rien en sourdine	Nothing muted yet
+nothingMutedD	Mettez en sourdine une alerte récurrente depuis son mail, le chat intégré ou ses boutons de retour : les motifs apparaissent ici.	Mute a recurring alert from its email, the in-app chat, or its feedback buttons: muted patterns show up here.
+allStopped	Tous les conteneurs de cette fenêtre sont arrêtés.	Every container in this window has stopped.
+showStopped	Afficher les conteneurs arrêtés	Show stopped containers
+nothingIgnoredT	Rien d'ignoré	Nothing ignored
+nothingIgnoredD	Ignorez un constat qui ne vous intéresse pas : il disparaît d'ici et de vos rapports. Il vous attendra dans cet onglet.	Ignore a finding you do not care about and it stops showing up here and in your reports. It will be waiting on this tab.
+filterError	Erreur	Error
+filterWarn	Warn	Warn
+filterInfo	Info	Info
+hideNoise	Bruit de cycle de vie masqué (start/destroy). 	Lifecycle noise hidden (start/destroy). 
+showRaw	Voir les événements bruts	Show raw events
+hideRaw	Masquer start/destroy	Hide start/destroy
+instancesConnected	Instances Dozzle qui envoient des événements. {n} instance connectée.	Connected Dozzle instances sending events to this account. {n} instance connected.
+batchHourly	Envoi groupé à l'heure	Updates batch hourly
+primary	PRIMARY	PRIMARY
+avg	moy	avg
+backToAlerts	Retour aux alertes	Back to alerts
+openEvent	Ouvrir l'événement	Open event
+viewMetrics	Voir les métriques	View metrics
+muteThese	Mettre en sourdine	Mute these
+markFixed	Marquer comme corrigé	Mark as fixed
+rateUp	Utile	Useful
+rateDown	Trop bruyant	Too noisy
+cameBack	est revenu	came back
+askAbout	Demander à ce sujet	Ask about this
+askPlaceholder	Qu'est-il arrivé, pourquoi, et que faire ?	What happened, why, and what should I do?
+askSend	Demander	Ask
+markedFixed	Marqué comme corrigé.	Marked as fixed.
+mutedOk	En sourdine : les prochains matchs de ce motif restent silencieux.	Muted: new matches of this pattern stay quiet.
+askNeedLlm	Demander exige LLM_BASE_URL.	Ask needs LLM_BASE_URL.
+ignore	Ignorer	Ignore
+dailyReportLine	Envoyé par e-mail lorsqu'il y a quelque chose à signaler, et sur les canaux reliés à cette instance.	Emailed to you when there is something to report, plus any channels connected to this instance.
+emailMissing	L'e-mail n'est pas configuré.	Email is not configured.
+mutedUntil	En sourdine jusqu'au {when}	Muted until {when}
+unmute	Réactiver	Unmute
+chatVia	Diffusé par alerts-hub sur le canal {channel}. Discord, Telegram et Zulip sont le même flux.	Delivered by alerts-hub on channel {channel}. Discord, Telegram and Zulip are the same stream.
+chatConnected	Connecté	Connected
+mcpServer	URL du serveur	Server URL
+mcpMissing	Renseigner MCP_ADVERTISE_URL, l'adresse que les clients doivent utiliser.	Set MCP_ADVERTISE_URL to the address clients should use.
+createToken	Créer un jeton	Create token
+tokenOnce	Copier ce jeton maintenant. Il ne sera plus affiché.	Copy this token now. It is not shown again.
+tokenName	Nom	Name
+revoke	Révoquer	Revoke
+lastUsed	Dernier usage	Last used
+created	Créé	Created
+callsRecent	Appels récents	Recent calls
+noCalls	Aucun appel enregistré.	No call recorded yet.
+availableTools	Outils disponibles {n}	Available tools {n}
+toolParams	Paramètres	Parameters
+availableToolsTitle	Outils disponibles	Available tools
+toolRequired	obligatoire	required
+toolOptional	optionnel	optional
+toolNoParams	Aucun paramètre	No parameters
+famHistory	Historique	History
+famMetrics	Métriques	Metrics
+famRpc	Actions et RPC Dozzle	Actions and Dozzle RPC
+famMute	Sourdine et constats	Muting and findings
+famLogs	Recherche de logs	Log search
+famOther	Instances	Instances
+hostPage	Hôte	Host
+hostCores	{n} cœurs	{n} cores
+diskUsed	Disque utilisé	Disk used
+dockerVer	Docker {v}	Docker {v}
+hostCharts	Graphiques de l'hôte	Host charts
+containersOnHost	Conteneurs de cet hôte	Containers on this host
+stateCol	État	State
+backHost	Tous les hôtes	All hosts
+hostUnknown	Hôte inconnu	Unknown host
+litellmNote	Les appels qui passent par le serveur LiteLLM nommé dozzle sont comptés ici sous le nom litellm. La dépense par clé reste dans LiteLLM.	Calls that arrive through the LiteLLM server named dozzle are counted here as litellm. Per-key spend stays in LiteLLM.
+setupTitle	Brancher un client	Set up a client
+setup1	Dans Claude, Claude Code, Codex, Cursor, OpenCode ou MetaMCP, ajouter un serveur MCP HTTP.	In Claude, Claude Code, Codex, Cursor, OpenCode or MetaMCP, add an HTTP MCP server.
+setup2	Coller cette URL et envoyer le jeton dans Authorization: Bearer.	Paste this URL and send the token as Authorization: Bearer.
+setup3	Le jeton d'environnement de LiteLLM reste en place. Un jeton créé ici est une seconde clé, stockée sous forme de hash.	The env token used by LiteLLM stays in place. A token created here is a second key, stored as a hash.
+cpuNowHint	Somme de l'utilisation des hôtes (CPU conteneur ÷ cœurs). La vue d'ensemble garde la somme brute des conteneurs.	Sum of host utilization (container CPU ÷ cores). Overview keeps the raw container sum.
+connectedApps	Applications connectées	Connected apps
+live	Direct	Live
+tailing	Tailing	Tailing
+eventsLoaded	{n} événements chargés	{n} events loaded
+loadedIn	en {ms} ms	in {ms}ms
+dragToZoom	glisser pour zoomer	drag to zoom
+rangeNow	maintenant	now
+eventsWord	événements	events
+noLogMatch	Aucune ligne pour ce filtre.	No line matched this filter.
+logHint	L'index lit Docker via Dozzle. Les lignes apparaissent ici au fur et à mesure.	The index is reading Docker through Dozzle. Lines show up here as they are stored.
+logCap	Tous les conteneurs lit les {n} conteneurs en cours vus le plus récemment, sur {total}.	All containers reads the {n} running containers seen most recently, out of {total}.
+noSuchContainer	Aucun conteneur ne correspond à {name}.	No container matches {name}.
+rootUnclear	Cause racine encore inconnue	Root cause still unclear
+rootUnclearBody	Le tri standard n'a pas isolé la cause. Une investigation complète relit les logs récents de ce conteneur et les événements autour de l'alerte, puis demande au modèle de résumé la cause et le correctif.	Standard triage could not pin this down. A full investigation reads this container's recent logs and the events around the alert, then asks the summary model for the cause and the fix.
+runInvestigation	Lancer l'investigation	Run full investigation
+whatChecked	Ce qui a été vérifié ({n})	What was checked ({n})
+investigation	Investigation	Investigation
+investigatedAt	Investigué {when}	Investigated {when}
+checkedLogs	Logs error, warn et fatal de ce conteneur sur les 2 dernières heures	Error, warn and fatal logs of this container over the last 2 hours
+checkedEvents	Événements du conteneur dans les 15 minutes autour de l'alerte	Container events in the 15 minutes around the alert
+windowAll	Tout	All

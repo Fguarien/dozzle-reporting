@@ -1,0 +1,31 @@
+<div class="shell"><aside>
+  <div class="brand">{{logo_html}} {{brand}} <small>{{self_hosted}}</small></div>
+  <div class="inst">{{server_html}}<span class="grow" title="{{inst_label}}">{{inst_label}}</span>{{chevron_down_html}}</div>
+  <nav>
+    <a class="n" href="/">{{boxes_html}} {{viewer}}</a>
+    {{nav_overview_html}}
+    {{nav_findings_html}}
+    {{sub_findings_html}}
+    {{nav_updates_html}}
+    {{nav_alerts_html}}
+    {{sub_alerts_html}}
+    <hr>
+    {{nav_logs_html}}
+    {{nav_metrics_html}}
+    <hr>
+    {{nav_instances_html}}
+    {{nav_integrations_html}}
+    {{sub_integ_html}}
+  </nav>
+</aside>
+<div><header class="top">
+  <form class="search" action="{{base_html}}/logs">{{search_html}}<input name="q" placeholder="{{search_ask}}" value="{{q}}" autocomplete="off"><kbd>{{kbd_html}}</kbd></form>
+  <a class="iconbtn" href="/notifications" title="{{notifications}}">{{bell_html}}</a>
+  <a class="iconbtn" href="{{base_html}}" title="{{brand}}">{{cloud_html}}</a>
+  <a class="iconbtn" href="/settings" title="{{viewer_settings}}">{{cog_html}}</a>
+  <a class="iconbtn" href="{{base_html}}/ask" title="{{ask_about}}">{{sparkles_html}}</a>
+  <button class="iconbtn" type="button" onclick="cycleLang()" title="{{lang_autre}}">{{lang_maj}}</button>
+  <button class="iconbtn" type="button" id="themebtn" onclick="cycleTheme()" title="{{theme}}">{{sun_html}}</button>
+  {{avatar_html}}
+</header>
+<main>{{secours_html}}{{corps_html}}</main></div></div>

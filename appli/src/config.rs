@@ -41,6 +41,8 @@ pub struct Config {
     pub webhook_secret: Option<Secret>,
     /// `DOZZLE_INSTANCE_ID` (« main ») : la seule instance (écart 23).
     pub instance_id: String,
+    /// `DOZZLE_INSTANCE_NAME` (défaut : `DOZZLE_URL` tel que posée) : libellé de l'instance dans la barre latérale.
+    pub instance_nom: String,
     /// `WEBHOOK_BASE_URL` (défaut `http://localhost:<PORT>`), sans `/` final.
     pub webhook_base_url: String,
     /// `LLM_LANGUAGE == "fr"` → `fr`, sinon `en` (langue des rapports).
@@ -78,6 +80,7 @@ impl Config {
             webhook_secret_pose: lire(env, "WEBHOOK_SECRET").is_some(),
             webhook_secret: lire(env, "WEBHOOK_SECRET").map(Secret),
             instance_id: lire(env, "DOZZLE_INSTANCE_ID").unwrap_or_else(|| "main".into()),
+            instance_nom: lire(env, "DOZZLE_INSTANCE_NAME").or_else(|| lire(env, "DOZZLE_URL")).unwrap_or_default(),
             webhook_base_url: lire(env, "WEBHOOK_BASE_URL").unwrap_or_else(|| format!("http://localhost:{port}")).trim_end_matches('/').to_string(),
             langue: if lire(env, "LLM_LANGUAGE").as_deref() == Some("fr") { "fr".into() } else { "en".into() },
             zoneinfo_dir: lire(env, "ZONEINFO_DIR").unwrap_or_else(|| "/usr/share/zoneinfo".into()),
