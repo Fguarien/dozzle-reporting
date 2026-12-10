@@ -32,7 +32,7 @@ fn masque_jeton(corps: &str) -> String {
 /// En-têtes comparés. Le reste est du transport : `Date`, `Connection`, `Keep-Alive`, et le cadrage du corps (l'ancien répond en `Transfer-Encoding: chunked`, le port en `Content-Length` : écart 41).
 const ENTETES: [&str; 7] = ["content-type", "cache-control", "location", "x-frame-options", "referrer-policy", "x-content-type-options", "allow"];
 
-fn image_faketime(o: &Opts, base: &str) -> Result<String, String> {
+pub(crate) fn image_faketime(o: &Opts, base: &str) -> Result<String, String> {
     let etiquette = base.replacen("dzr-oracle:", "dzr-oracle-ft2:", 1);
     if ssh(o, &format!("docker image inspect {etiquette} >/dev/null 2>&1 && echo oui")).map(|s| s.trim() == "oui").unwrap_or(false) {
         return Ok(etiquette);
@@ -41,7 +41,7 @@ fn image_faketime(o: &Opts, base: &str) -> Result<String, String> {
     Ok(etiquette)
 }
 
-fn ecrire_horloge(o: &Opts, fichier: &str, quand: &str) -> Result<(), String> {
+pub(crate) fn ecrire_horloge(o: &Opts, fichier: &str, quand: &str) -> Result<(), String> {
     ssh(o, &format!("printf '%s\\n' '{quand}' > {fichier} && chmod 644 {fichier}")).map(|_| ())
 }
 

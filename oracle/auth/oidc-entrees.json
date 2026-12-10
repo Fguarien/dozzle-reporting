@@ -1,0 +1,1228 @@
+{
+ "horloge": "2026-12-08 10:00:00",
+ "now_s": 1796724000,
+ "client_id": "dzr",
+ "secret_client": "secret-client-de-test",
+ "secret_session": "0123456789abcdef0123456789abcdef",
+ "public_url": "https://dozzle.example.org",
+ "scenarios": [
+  {
+   "id": "anonyme",
+   "etapes": [
+    {
+     "id": "page-protegee",
+     "methode": "GET",
+     "chemin": "/reporting/alerts?tab=muted",
+     "cookies": []
+    },
+    {
+     "id": "racine",
+     "methode": "GET",
+     "chemin": "/reporting/",
+     "cookies": []
+    },
+    {
+     "id": "auth-inconnue",
+     "methode": "GET",
+     "chemin": "/reporting/auth/inconnue",
+     "cookies": []
+    },
+    {
+     "id": "page-avec-requete",
+     "methode": "GET",
+     "chemin": "/reporting/metrics?w=24h&x=%C3%A9",
+     "cookies": []
+    }
+   ]
+  },
+  {
+   "id": "login-nominal",
+   "etapes": [
+    {
+     "id": "login",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=%2Freporting%2Falerts%3Ftab%3Dmuted"
+    },
+    {
+     "id": "callback",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "page-avec-session",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [
+      "dzr_session"
+     ],
+     "sans_corps": true
+    },
+    {
+     "id": "logout",
+     "methode": "GET",
+     "chemin": "/reporting/auth/logout",
+     "cookies": [
+      "dzr_session"
+     ]
+    },
+    {
+     "id": "page-apres-logout",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [
+      "dzr_session"
+     ],
+     "sans_corps": true
+    }
+   ]
+  },
+  {
+   "id": "login-next",
+   "etapes": [
+    {
+     "id": "sans-next",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "autre-site",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=https%3A%2F%2Fevil.example"
+    },
+    {
+     "id": "double-barre",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=%2F%2Fevil.example"
+    },
+    {
+     "id": "antislash",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=%2Freporting%5Cx"
+    },
+    {
+     "id": "prefixe-voisin",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=%2Freportingx%2Fa"
+    },
+    {
+     "id": "racine-base",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=%2Freporting"
+    },
+    {
+     "id": "vide",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next="
+    }
+   ]
+  },
+  {
+   "id": "callback-refus",
+   "etapes": [
+    {
+     "id": "l1",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "etat-faux",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state=autre",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l2",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "erreur-idp",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?error=access_denied&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l3",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "sans-code",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l4",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "sans-cookie",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l5",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "flux-altere",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      },
+      "alterer": "dzr_flow"
+     }
+    },
+    {
+     "id": "flux-expire",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state=S",
+     "signer": {
+      "nom": "dzr_flow",
+      "charge": "{\"verifier\":\"v\",\"state\":\"S\",\"nonce\":\"N\",\"next\":\"/reporting/\",\"exp\":\"{now-10}\"}"
+     },
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l6",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "token-refuse",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      },
+      "token_statut": 400
+     }
+    },
+    {
+     "id": "l7",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "succes-puis-rejeu",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "rejeu",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "jetons",
+   "etapes": [
+    {
+     "id": "l1",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "expire",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now-100}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l2",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "nonce-faux",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "autre",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l3",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "aud-autre",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "autre",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l4",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "aud-multiple",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": [
+        "dzr",
+        "autre"
+       ],
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l5",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "aud-multiple-azp",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": [
+        "dzr",
+        "autre"
+       ],
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ],
+       "azp": "dzr"
+      }
+     }
+    },
+    {
+     "id": "l6",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "iss-faux",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "https://autre.example/",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l7",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "signature-fausse",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      },
+      "signature_fausse": true
+     }
+    },
+    {
+     "id": "l8",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "iat-futur",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+7200}",
+       "iat": "{now+3600}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l9",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "sans-sub",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l10",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "sans-nonce",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l11",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "nom-par-defaut",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "groups": "pas-un-tableau",
+       "name": "Ève Ä"
+      }
+     }
+    },
+    {
+     "id": "l12",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "sans-nom",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-1",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}"
+      }
+     }
+    },
+    {
+     "id": "l13",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "email-seul",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-2",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "email": "seul@example.org",
+       "groups": [
+        "a",
+        "b"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "groupe",
+   "env": {
+    "OIDC_REQUIRE_GROUP": "admins"
+   },
+   "etapes": [
+    {
+     "id": "l1",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "hors-groupe",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "autres"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l2",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "sans-groupes",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org"
+      }
+     }
+    },
+    {
+     "id": "l3",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "dans-le-groupe",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "l4",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "groupes-pas-un-tableau",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": "admins"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "session",
+   "etapes": [
+    {
+     "id": "valide",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [],
+     "signer": {
+      "nom": "dzr_session",
+      "charge": "{\"sub\":\"u-9\",\"name\":\"eve\",\"groups\":[],\"exp\":\"{now+3600}\"}"
+     },
+     "sans_corps": true
+    },
+    {
+     "id": "expiree",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [],
+     "signer": {
+      "nom": "dzr_session",
+      "charge": "{\"sub\":\"u-9\",\"name\":\"eve\",\"groups\":[],\"exp\":\"{now-1}\"}"
+     },
+     "sans_corps": true
+    },
+    {
+     "id": "secours-flag",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [],
+     "signer": {
+      "nom": "dzr_session",
+      "charge": "{\"sub\":\"u-9\",\"name\":\"eve\",\"groups\":[],\"breakglass\":true,\"exp\":\"{now+3600}\"}"
+     },
+     "sans_corps": true
+    },
+    {
+     "id": "falsifiee",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [],
+     "cookie_brut": "dzr_session=abc.def",
+     "sans_corps": true
+    },
+    {
+     "id": "sans-point",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [],
+     "cookie_brut": "dzr_session=abc",
+     "sans_corps": true
+    }
+   ]
+  },
+  {
+   "id": "deconnexion",
+   "etapes": [
+    {
+     "id": "logout-sans-decouverte",
+     "methode": "GET",
+     "chemin": "/reporting/auth/logout",
+     "cookies": []
+    },
+    {
+     "id": "login",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login"
+    },
+    {
+     "id": "callback",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state={state}",
+     "cookies": [
+      "dzr_flow"
+     ],
+     "idp": {
+      "claims": {
+       "iss": "{iss}",
+       "sub": "u-9",
+       "aud": "dzr",
+       "exp": "{now+300}",
+       "iat": "{now}",
+       "nonce": "{nonce}",
+       "preferred_username": "eve",
+       "email": "eve@example.org",
+       "groups": [
+        "admins"
+       ]
+      }
+     }
+    },
+    {
+     "id": "logout",
+     "methode": "GET",
+     "chemin": "/reporting/auth/logout",
+     "cookies": [
+      "dzr_session"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "secours-toujours",
+   "env": {
+    "OIDC_BREAKGLASS_HASH": "scrypt:1024:8:1:AAECAwQFBgcICQoLDA0ODw:DD1bG7I6mcZ_WifahQ1wkNp_6E-z5NtMxgX4rcte2Nc",
+    "OIDC_BREAKGLASS_MODE": "always",
+    "OIDC_BREAKGLASS_CIDRS": "0.0.0.0/0"
+   },
+   "etapes": [
+    {
+     "id": "formulaire",
+     "methode": "GET",
+     "chemin": "/reporting/auth/breakglass?next=%2Freporting%2Falerts",
+     "cookies": []
+    },
+    {
+     "id": "mauvais-mdp",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "mauvais-user",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=root&password=secours-essai-1&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "bon",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=secours-essai-1&next=%2Freporting%2Falerts",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "bon-next-hors-site",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=secours-essai-1&next=https%3A%2F%2Fevil.example",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "page-avec-session",
+     "methode": "GET",
+     "chemin": "/reporting/ask",
+     "cookies": [
+      "dzr_session"
+     ],
+     "sans_corps": true
+    },
+    {
+     "id": "sans-corps",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    }
+   ]
+  },
+  {
+   "id": "secours-limite",
+   "env": {
+    "OIDC_BREAKGLASS_HASH": "scrypt:1024:8:1:AAECAwQFBgcICQoLDA0ODw:DD1bG7I6mcZ_WifahQ1wkNp_6E-z5NtMxgX4rcte2Nc",
+    "OIDC_BREAKGLASS_MODE": "always",
+    "OIDC_BREAKGLASS_CIDRS": "0.0.0.0/0"
+   },
+   "etapes": [
+    {
+     "id": "echec-1",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "echec-2",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "echec-3",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "echec-4",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "echec-5",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "echec-6",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "bon-apres-limite",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=secours-essai-1&next=%2Freporting%2Falerts",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    }
+   ]
+  },
+  {
+   "id": "secours-inactif",
+   "etapes": [
+    {
+     "id": "formulaire",
+     "methode": "GET",
+     "chemin": "/reporting/auth/breakglass",
+     "cookies": []
+    },
+    {
+     "id": "post",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=secours-essai-1&next=%2Freporting%2Falerts",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    }
+   ]
+  },
+  {
+   "id": "secours-fournisseur-ok-mode-idp-down",
+   "env": {
+    "OIDC_BREAKGLASS_HASH": "scrypt:1024:8:1:AAECAwQFBgcICQoLDA0ODw:DD1bG7I6mcZ_WifahQ1wkNp_6E-z5NtMxgX4rcte2Nc",
+    "OIDC_BREAKGLASS_CIDRS": "0.0.0.0/0"
+   },
+   "etapes": [
+    {
+     "id": "formulaire",
+     "methode": "GET",
+     "chemin": "/reporting/auth/breakglass",
+     "cookies": []
+    },
+    {
+     "id": "post",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=secours-essai-1&next=%2Freporting%2Falerts",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    }
+   ]
+  },
+  {
+   "id": "secours-fournisseur-ko",
+   "env": {
+    "OIDC_BREAKGLASS_HASH": "scrypt:1024:8:1:AAECAwQFBgcICQoLDA0ODw:DD1bG7I6mcZ_WifahQ1wkNp_6E-z5NtMxgX4rcte2Nc",
+    "OIDC_BREAKGLASS_CIDRS": "0.0.0.0/0"
+   },
+   "etapes": [
+    {
+     "id": "login",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login?next=%2Freporting%2Fask",
+     "idp": {
+      "decouverte_statut": 503
+     }
+    },
+    {
+     "id": "formulaire",
+     "methode": "GET",
+     "chemin": "/reporting/auth/breakglass?next=%2Freporting%2Fask",
+     "cookies": []
+    },
+    {
+     "id": "mauvais-mdp",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=non&next=%2Freporting%2F",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "bon",
+     "methode": "POST",
+     "chemin": "/reporting/auth/breakglass",
+     "corps": "username=secours&password=secours-essai-1&next=%2Freporting%2Falerts",
+     "entetes": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     }
+    },
+    {
+     "id": "callback",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state=S",
+     "cookies": [
+      "dzr_flow"
+     ]
+    },
+    {
+     "id": "logout",
+     "methode": "GET",
+     "chemin": "/reporting/auth/logout",
+     "cookies": []
+    }
+   ]
+  },
+  {
+   "id": "fournisseur-ko-sans-secours",
+   "etapes": [
+    {
+     "id": "login",
+     "methode": "GET",
+     "chemin": "/reporting/auth/login",
+     "idp": {
+      "decouverte_statut": 503
+     }
+    },
+    {
+     "id": "callback",
+     "methode": "GET",
+     "chemin": "/reporting/auth/callback?code=c1&state=S",
+     "cookies": []
+    }
+   ]
+  }
+ ]
+}

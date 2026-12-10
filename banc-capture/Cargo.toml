@@ -11,3 +11,6 @@ description = "Harnais d'enregistrement de l'oracle : lance l'appli TS dozzle-re
 [dependencies]
 serde_json = "=1.0.154"
 regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode", "perf"] }
+# Faux fournisseur OIDC en HTTPS (oidc_banc.rs, tls_essai.rs : les mêmes fichiers que l'appli), mêmes versions exactes que le Cargo.lock de l'appli.
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+ring = "=0.17.14"

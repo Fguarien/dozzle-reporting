@@ -103,9 +103,10 @@
 //!     redirection de l'IdP (`authorization_endpoint`) reste publique : c'est le navigateur qui la suit.
 //! 54. U6 : divergences voulues : un cookie dont le `decodeURIComponent` échoue est tenu pour absent (l'ancien lève et répond 500) ; une IPv6 illisible n'est dans aucune plage ;
 //!     un préfixe CIDR vide vaut 0 (`Number("")`) ; `OIDC_BREAKGLASS_HASH` illisible rend 500 à la tentative (comme l'ancien qui lève). `clientIp` : ferme l'écart 3.
-//! 55. U6 : AUCUN oracle de l'ancien pour l'OIDC (il refuse `http://` et l'oracle n'a pas d'IdP ; le banc devrait être reconstruit avec un IdP, impossible sans cargo sur un hôte). Les
-//!     routes `/auth/*`, la session et la porte de secours sont couvertes par des tests de SPÉCIFICATION contre un faux fournisseur Rust (`auth/faux_idp.rs`, journal des requêtes à
-//!     l'octet), lus d'après `oidc-gate.ts`, `openid-client` 6.8.9 et `oauth4webapi` 3.8.8 ; seul le journal d'accès (`user=`, `ip=`) a un oracle (U0).
+//! 55. (FERMÉ par l'oracle OIDC de l'ancien, 2026-12-10) U6 : l'ancien refuse `http://` et l'oracle n'avait pas de fournisseur. Maintenant : un faux fournisseur HTTPS (`auth/oidc_banc.rs`, certificat
+//!     auto-signé, jeton RS256 de la clé d'essai) sert l'ancien (conteneur jetable de vm-compute-01, `NODE_EXTRA_CA_CERTS`, `--add-host`, horloge figée) ET le port (`auth/oracle_oidc.rs`) : 14 scénarios,
+//!     deux passes identiques, `oracle/auth/oidc-attendus.json`. Octet pour octet : statut, `Location`, `Set-Cookie` (flux et session), corps, requêtes reçues par le fournisseur ; seul l'aléatoire
+//!     est masqué (`<STATE>`, `<NONCE>`, `<CHALLENGE>`, `<VERIFIER>`, `<IDP>`, `<FLUX …>`) et la cohérence PKCE est CALCULÉE. Seuls les écarts 57 et 61 subsistent.
 //! 56. U6b (ferme 35 et 53) : pile TLS `rustls` 0.23.46 + `ring` 0.17.14, racines Mozilla EMBARQUÉES (`webpki-roots` 1.0.12, figées à la compilation : une racine révoquée ou ajoutée
 //!     attend une reconstruction ; le magasin système de l'image n'est pas lu). `TLS_CA_FILE` (variable NOUVELLE, PEM) ajoute des autorités (autorité interne du parc ; les tests y posent
 //!     la racine de leur certificat auto-signé). TLS 1.2 et 1.3, une connexion par requête (pas de reprise), certificat et nom TOUJOURS vérifiés. Une fin de flux sans `close_notify` est
@@ -123,6 +124,11 @@
 //! 60. U7 (ligne 4 de la parité Cloud) : le rapport quotidien ajoute, sous chaque constat OUVERT qui porte un correctif (`findings.fix`), une ligne « Comment corriger : … » (EN : « How to
 //!     fix: … »), blancs repliés, 240 caractères au plus ; sans correctif, rien. L'ancien `digest.ts` n'a pas cette ligne : seuls les cas d'oracle dont un constat a un `fix` pourraient
 //!     différer (aucun dans `oracle/u2`). Test de spécification dans `notify/digest.rs`. L'heure d'envoi (21:00, `REVIEW_HOUR`, pas 07:00) reste celle de l'ancien.
+//! 61. Oracle OIDC : la FORME des requêtes vers le fournisseur. L'ancien (`undici`) écrit `host:` en minuscules, `connection: keep-alive`, `accept-language: *`, `sec-fetch-mode: cors` et
+//!     `accept-encoding: br, gzip, deflate` ; le port écrit `Host:`, `Connection: close` et ne dit ni langue, ni mode, ni codage (il ne décompresse pas : un `accept-encoding` ferait compresser
+//!     la réponse). `oracle_oidc.rs` ramène les deux côtés à une forme canonique SANS ces quatre en-têtes (noms en minuscules, triés) ; chemin, hôte, `accept`, `content-type`, `user-agent`,
+//!     `content-length` et corps restent comparés à l'octet. Écart 57 vu par l'oracle : l'ancien accepte un jeton à signature fausse (302, session ouverte) ; le port le refuse (400) et lit `/jwks/` :
+//!     l'étape `jetons/signature-fausse` est vérifiée à part (400 contre 302), la requête `/jwks/` est retirée du côté du port avant comparaison.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -143,6 +149,8 @@ mod http;
 mod llm;
 mod mcp;
 mod source;
+#[cfg(test)]
+use source::tls_essai;
 mod store;
 mod pages;
 mod ui;

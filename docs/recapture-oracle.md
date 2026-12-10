@@ -123,16 +123,13 @@ Récupération et exécution, depuis vm-claude (le banc pilote vm-compute-01 par
 Première exécution (2026-12-10, binaire du run 15122, sha256 993276fd…) : `reseau` joint ; `u5` recapture 261 cas depuis l'ancien TS (`dzr-oracle:55b38ecf69f0`), deux passes
 identiques, sortie **identique à l'octet** à `oracle/u5/attendus.json` : le banc construit par la CI reproduit l'oracle.
 
-### Plan : oracle de l'OIDC de l'ancien (écart 55) — NON fait
+### Oracle de l'OIDC de l'ancien (écart 55) — FAIT le 2026-12-10
 
-Constat : l'ancien refuse `http://` (`tlsOnly`) et l'oracle n'a pas d'IdP. À faire, dans l'ordre :
-1. `banc-capture` gagne `rustls` + `ring` (déjà au `Cargo.lock`) et réutilise `source/tls_essai.rs` (`#[path]`, comme `faux_llm`) : un faux IdP HTTPS, certificat auto-signé
-   `idp.test`, journal de requêtes à l'octet, jetons d'identité signés RS256 (clé d'essai `auth/cle_essai_rsa.der`) ; le certificat n'est PAS cfg(test) pour le banc : sortir le
-   fabricant de certificat dans un module partagé sans dépendance de test.
-2. Le conteneur oracle reçoit `OIDC_ISSUER=https://idp.test:<port>/application/o/dozzle/`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET`, `--add-host idp.test:<IP du banc>`,
-   le PEM monté en lecture seule (copié par `scp` sur vm-compute-01, `NODE_EXTRA_CA_CERTS`). Pas d'Authentik réel, aucun secret du parc.
-3. Cas (entrées dans `oracle/auth/oidc-cas.json`) : login (cookie de flux, redirection PKCE, `next`), callback nominal, `state` faux, `error=`, jeton expiré, `nonce` faux,
-   `aud` multiple, hors groupe (403), déconnexion, porte de secours. Masques nommés : `state`, `nonce`, `code_challenge`, `exp`/`iat` (horloge figée par libfaketime comme U5),
-   valeurs de cookie signé (HMAC sur le secret d'essai : reproductibles si l'horloge est figée).
-4. Le port rejoue les MÊMES cas contre `Porte` (test `auth/oracle.rs`, comme `pages/oracle.rs`) ; deux passes de l'ancien, bruit classé, mutants inverses en CI.
-Taille estimée : un module de banc (~250 lignes), un module de test (~150), un fichier de cas ; non entrepris ici faute de temps, pas de blocage technique connu.
+Un fichier partagé, `appli/src/auth/oidc_banc.rs` : faux fournisseur HTTPS (`tls_essai.rs`, certificat auto-signé de `idp.test`, `serveur_sur("0.0.0.0:0")`), jeton RS256 signé de la clé d'essai
+`cle_essai_rsa.der`, journal de chaque requête À L'OCTET, et `jouer` (déroulé d'un scénario, masques nommés, PKCE calculé). Scénarios : `oracle/auth/oidc-entrees.json` (14 scénarios, 96 étapes :
+login et `next`, callback nominal et refusé, jetons expirés ou falsifiés, groupes, sessions, déconnexion, porte de secours dans ses quatre modes). Capture :
+
+    banc-capture oidc [--entrees oracle/auth/oidc-entrees.json] [--attendus oracle/auth/oidc-attendus.json]    # artefact de la CI, depuis vm-claude
+
+Un conteneur jetable par scénario sur vm-compute-01 (`--add-host idp.test:<IP de vm-claude>`, `NODE_EXTRA_CA_CERTS` = le PEM du banc copié par ssh), deux passes ; rien n'est écrit si elles diffèrent.
+Rejeu du port : `auth/oracle_oidc.rs` (test `la_porte_rejoue_l_oidc_de_l_ancien_a_l_octet`). Écarts : 57 et 61 (tête de `appli/src/main.rs`).
