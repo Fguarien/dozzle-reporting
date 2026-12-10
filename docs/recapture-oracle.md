@@ -103,3 +103,36 @@ vide, accentué, valide, de 50 caractères (rogné à 40) ; `revoke_token` (2, `
 `<PREFIXE_JETON_MCP>` ; rien d'autre n'est masqué, un préfixe semé (`dz_aaaaaaaa`) reste lisible. Les cas actuels n'ouvrent jamais la page qui montre le secret : pour la couvrir,
 ajouter après un `create_token` valide un `GET integrations?tab=mcp`, puis recapturer AVEC un `banc-capture` reconstruit (le masque est dedans ; l'exécutable de la session précède
 le masque). Tant que ce n'est pas fait, le test de spécification `reglages_poses_et_jeton_montre_une_fois` porte ce chemin.
+
+## `banc-capture` construit par la CI (2026-12-10, décision du coordinateur)
+
+Aucun cargo sur un hôte, `cb.sh` et les conteneurs `cargo` ad hoc sont abandonnés. Le workflow `rust.yml` construit `banc-capture` en release
+(`cargo build --release --locked --offline -p banc-capture`) puis le dépose en **artefact de run v4** nommé `banc-capture` (protocole twirp de l'exécuteur, jeton
+d'exécution du job, adresse publique de Gitea : le proxy du bac à sable refuse l'adresse interne). Mesuré : le registre de paquets refuse le jeton de job (401),
+les artefacts v3 se déposent mais l'API de dépôt ne les liste pas. Le contenu est le binaire brut, le serveur ne regarde pas le zip ; le sha256 est imprimé dans le journal
+du job.
+
+Récupération et exécution, depuis vm-claude (le banc pilote vm-compute-01 par ssh) :
+
+    gitea-api api GET /repos/analogique/dozzle-reporting/actions/artifacts      # id de l'artefact `banc-capture` le plus récent
+    gitea-api api GET /repos/analogique/dozzle-reporting/actions/artifacts/<id>/zip   # 302 : l'adresse signée `.../zip/raw?sig=…` est dans le message
+    curl -sS -o banc-capture '<adresse signée>' ; sha256sum banc-capture          # doit égaler le sha256 du journal du job
+    chmod +x banc-capture && banc-capture reseau                                   # le conteneur de vm-compute-01 joint-il cette machine ?
+    banc-capture u5 --attendus <sortie>                                            # recapture ; cmp avec oracle/u5/attendus.json
+
+Première exécution (2026-12-10, binaire du run 15122, sha256 993276fd…) : `reseau` joint ; `u5` recapture 261 cas depuis l'ancien TS (`dzr-oracle:55b38ecf69f0`), deux passes
+identiques, sortie **identique à l'octet** à `oracle/u5/attendus.json` : le banc construit par la CI reproduit l'oracle.
+
+### Plan : oracle de l'OIDC de l'ancien (écart 55) — NON fait
+
+Constat : l'ancien refuse `http://` (`tlsOnly`) et l'oracle n'a pas d'IdP. À faire, dans l'ordre :
+1. `banc-capture` gagne `rustls` + `ring` (déjà au `Cargo.lock`) et réutilise `source/tls_essai.rs` (`#[path]`, comme `faux_llm`) : un faux IdP HTTPS, certificat auto-signé
+   `idp.test`, journal de requêtes à l'octet, jetons d'identité signés RS256 (clé d'essai `auth/cle_essai_rsa.der`) ; le certificat n'est PAS cfg(test) pour le banc : sortir le
+   fabricant de certificat dans un module partagé sans dépendance de test.
+2. Le conteneur oracle reçoit `OIDC_ISSUER=https://idp.test:<port>/application/o/dozzle/`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `SESSION_SECRET`, `--add-host idp.test:<IP du banc>`,
+   le PEM monté en lecture seule (copié par `scp` sur vm-compute-01, `NODE_EXTRA_CA_CERTS`). Pas d'Authentik réel, aucun secret du parc.
+3. Cas (entrées dans `oracle/auth/oidc-cas.json`) : login (cookie de flux, redirection PKCE, `next`), callback nominal, `state` faux, `error=`, jeton expiré, `nonce` faux,
+   `aud` multiple, hors groupe (403), déconnexion, porte de secours. Masques nommés : `state`, `nonce`, `code_challenge`, `exp`/`iat` (horloge figée par libfaketime comme U5),
+   valeurs de cookie signé (HMAC sur le secret d'essai : reproductibles si l'horloge est figée).
+4. Le port rejoue les MÊMES cas contre `Porte` (test `auth/oracle.rs`, comme `pages/oracle.rs`) ; deux passes de l'ancien, bruit classé, mutants inverses en CI.
+Taille estimée : un module de banc (~250 lignes), un module de test (~150), un fichier de cas ; non entrepris ici faute de temps, pas de blocage technique connu.
