@@ -179,7 +179,7 @@ impl Porte {
                 if !matches!(flux.get("exp"), Some(J::Num(e)) if *e >= now as f64 / 1000.0) {
                     return Some(Ok(redirige(&format!("{b}/auth/login"))));
                 }
-                let c = match self.cfg.echanger(&f, &r.requete, &champ("verifier"), &champ("state"), &champ("nonce"), now, Duration::from_secs(30)) {
+                let c = match self.cfg.echanger(&f, &r.requete, (&champ("verifier"), &champ("state"), &champ("nonce")), now, Duration::from_secs(30)) {
                     Ok(c) => c,
                     Err(m) => {
                         log(&format!("oidc callback failed: {m}"));

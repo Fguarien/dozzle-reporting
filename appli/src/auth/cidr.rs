@@ -45,7 +45,7 @@ pub fn ip_vers_entier(ip: &str) -> Option<(bool, u128)> {
     };
     let trou = if ip.contains("::") { 8usize.checked_sub(h.len() + t.len())? } else { 0 };
     let mut parts: Vec<&str> = h;
-    parts.extend(std::iter::repeat("0").take(trou));
+    parts.extend(std::iter::repeat_n("0", trou));
     parts.extend(t);
     if parts.len() != 8 {
         return None;

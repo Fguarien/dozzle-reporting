@@ -213,7 +213,8 @@ impl ConfPorte {
 
     /// `authorizationCodeGrant` : contrôle de la réponse d'autorisation (`iss`, `state`, `error`, `code`), échange du code (client_secret_post, PKCE), puis des
     /// revendications du jeton d'identité. Rend les revendications, ou le message d'erreur de l'ancien (journalisé, jamais montré).
-    pub fn echanger(&self, f: &Fournisseur, requete: &str, verifier: &str, state: &str, nonce: &str, now_ms: i64, delai: Duration) -> Result<J, String> {
+    pub fn echanger(&self, f: &Fournisseur, requete: &str, flux: (&str, &str, &str), now_ms: i64, delai: Duration) -> Result<J, String> {
+        let (verifier, state, nonce) = flux;
         let params = crate::pages::url_search(requete);
         let un = |k: &str| params.iter().find(|(c, _)| c == k).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty());
         let iss = un("iss");
