@@ -90,3 +90,16 @@ Limite connue : le fuseau est celui de la configuration de l'oracle (UTC) ; un f
 `oracle/u5/entrees.json` passe à 215 cas (45 nouveaux : `findings*` pour onglets et fenêtres, `finding-1` à `finding-8`, FR, inconnu, `post-finding-*` pour ask, rate_up/down en bascule, ignore, fix, action inconnue ou absente, `post-metrique-ask*`).
 `dozzle_logs` de `c8hhhhhhhhhh` reçoit 3 lignes plus anciennes lues par `search_logs` (24 h) quand l'index n'a rien ; trois réponses du faux LiteLLM (`suggested fix…`, `Finding #1`, `Finding #2`).
 Le banc fixe `REVIEW_HOUR=99` : le port de test le fixe aussi. Aucun des 170 attendus précédents n'a changé. Écart 50 : voir la tête de `main.rs`.
+
+## Unité 5c, fin (page `integrations`, jetons MCP, sourdine globale)
+
+`oracle/u5/entrees.json` passe à 261 cas (46 nouveaux, `integrations-*`) et `semis_apres` gagne 4 jetons (`Claude Code`, `vieux`, `révoqué` révoqué, `Codex <b>` à `last_used = 0`) et
+17 lignes de `mcp_calls` (le plafond de 15 est atteint). Captés par `banc-capture u5` sur l'ancien TS, deux passes identiques ; les 215 attendus précédents sont inchangés.
+Couverts : les trois onglets, un onglet inconnu ou vide, FR et EN ; `mute_for` (1h, 8h, tomorrow, week, durée inconnue, durée absente) et `unmute` ; `create_token` avec nom invalide,
+vide, accentué, valide, de 50 caractères (rogné à 40) ; `revoke_token` (2, `abc`, 0, 1.5, absent, ` 4 `, `0x1`) ; une action inconnue (405).
+
+**Masque nommé `JETON_MCP`** (écart 51). Le secret d'un jeton frappé est aléatoire (`randomBytes(32)`) : libfaketime ne touche pas `getrandom`, rien ne le fige dans l'ancien.
+`banc-capture u5` et `pages/oracle.rs` remplacent donc `dz_` + 43 caractères base64url par `<JETON_MCP>`, et son préfixe de 11 caractères (celui que la liste des jetons affiche) par
+`<PREFIXE_JETON_MCP>` ; rien d'autre n'est masqué, un préfixe semé (`dz_aaaaaaaa`) reste lisible. Les cas actuels n'ouvrent jamais la page qui montre le secret : pour la couvrir,
+ajouter après un `create_token` valide un `GET integrations?tab=mcp`, puis recapturer AVEC un `banc-capture` reconstruit (le masque est dedans ; l'exécutable de la session précède
+le masque). Tant que ce n'est pas fait, le test de spécification `reglages_poses_et_jeton_montre_une_fois` porte ce chemin.

@@ -11,6 +11,24 @@ use serde_json::{json, Value};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+/// Masque nommé `JETON_MCP` (écart 51) : le secret d'un jeton MCP frappé par l'ancien (`dz_` + 43 caractères base64url) est aléatoire ; il devient
+/// `<JETON_MCP>` et son préfixe de 11 caractères `<PREFIXE_JETON_MCP>`. Même fonction que `appli/src/pages/oracle.rs` (`masque_jeton`).
+fn masque_jeton(corps: &str) -> String {
+    let octets = corps.as_bytes();
+    let mut i = 0;
+    while let Some(d) = corps[i..].find("dz_") {
+        let debut = i + d;
+        let fin = debut + 3 + 43;
+        let base64url = |c: &u8| c.is_ascii_alphanumeric() || *c == b'-' || *c == b'_';
+        if fin <= octets.len() && octets[debut + 3..fin].iter().all(base64url) && !octets.get(fin).is_some_and(base64url) {
+            let (secret, prefixe) = (&corps[debut..fin], &corps[debut..debut + 11]);
+            return corps.replace(secret, "<JETON_MCP>").replace(prefixe, "<PREFIXE_JETON_MCP>");
+        }
+        i = debut + 3;
+    }
+    corps.to_string()
+}
+
 /// En-têtes comparés. Le reste est du transport : `Date`, `Connection`, `Keep-Alive`, et le cadrage du corps (l'ancien répond en `Transfer-Encoding: chunked`, le port en `Content-Length` : écart 41).
 const ENTETES: [&str; 7] = ["content-type", "cache-control", "location", "x-frame-options", "referrer-policy", "x-content-type-options", "allow"];
 
@@ -108,6 +126,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         // Masque nommé (adresse du faux Dozzle, port aléatoire à chaque passe) : le port affiche `DOZZLE_URL=http://dozzle:8080`.
         let corps = String::from_utf8_lossy(&r.corps).replace(&format!("http://{}:{}", ip, dz.port), "http://dozzle:8080");
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
+        let corps = masque_jeton(&corps);
         let hdr: Vec<Value> = ENTETES.iter().filter_map(|k| r.entete(k).map(|v| json!([k, v]))).collect();
         sortie.push(json!({"id": texte(c, "id"), "statut": r.code, "entetes": hdr, "corps": corps, "llm": journal}));
     }
@@ -132,4 +151,17 @@ pub fn lancer(o: &Opts, entrees: &str, attendus: &str) -> Result<(), String> {
     std::fs::write(attendus, format!("[\n{}\n]\n", lignes.join(",\n"))).map_err(|e| e.to_string())?;
     println!("{} cas capturés depuis {etiquette}, deux passes identiques -> {attendus}", p1.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::masque_jeton;
+
+    #[test]
+    fn masque_le_secret_et_son_prefixe_seulement() {
+        let secret = format!("dz_{}Z", "AbC-_9".repeat(7));
+        let page = format!("<b>{secret}</b><i>{}…</i><i>dz_aaaaaaaa…</i>", &secret[..11]);
+        assert_eq!(masque_jeton(&page), "<b><JETON_MCP></b><i><PREFIXE_JETON_MCP>…</i><i>dz_aaaaaaaa…</i>");
+        assert_eq!(masque_jeton("dz_court"), "dz_court");
+    }
 }
