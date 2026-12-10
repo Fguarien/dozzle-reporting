@@ -520,6 +520,8 @@ fn avec_parametre(query: &[(String, String)], k: &str, v: &str) -> String {
 
 pub struct InfoHote {
     pub name: String,
+    pub typ: String,
+    pub agent: String,
     pub mem: f64,
     pub ncpu: f64,
 }
@@ -534,7 +536,8 @@ fn info_hote(p: &Page, instance: &str, id: &str) -> InfoHote {
         Some(J::Str(s)) => s.trim().parse().unwrap_or(0.0),
         _ => 0.0,
     };
-    InfoHote { name: if nom.is_empty() { id.to_string() } else { nom }, mem: nombre("memTotal"), ncpu: nombre("nCPU") }
+    let chaine = |k: &str| j.get(k).map(J::en_chaine).unwrap_or_default();
+    InfoHote { name: if nom.is_empty() { id.to_string() } else { nom }, typ: chaine("type"), agent: chaine("agentVersion"), mem: nombre("memTotal"), ncpu: nombre("nCPU") }
 }
 
 /// `hostUtil` : somme des CPU des conteneurs rapportée au nombre de cœurs (0 cœur : la somme brute).
@@ -1042,4 +1045,85 @@ pub fn page_detail_metrique(p: &Page, instance: &str, hote: &str, nom: &str, ask
         ],
     );
     layout(p, "/metrics", nom, &corps)
+}
+
+// ───────────────────────── instances (`/instances`) ─────────────────────────
+
+use std::sync::Mutex;
+
+/// `instanceVersions` : la version de Dozzle, gardée 10 minutes quand elle a été lue (une lecture vide n'est pas gardée).
+static VERSION_DOZZLE: Mutex<Option<(i64, String)>> = Mutex::new(None);
+
+pub fn version_dozzle(dz: Option<&Mutex<crate::source::dozzle::Dozzle>>, now: i64) -> Option<String> {
+    let mut cache = VERSION_DOZZLE.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((a, v)) = cache.as_ref() {
+        if now - a < 600_000 {
+            return Some(v.clone());
+        }
+    }
+    let v = dz?.lock().unwrap_or_else(|p| p.into_inner()).version_texte().unwrap_or_default();
+    if v.is_empty() {
+        return None;
+    }
+    *cache = Some((now, v.clone()));
+    Some(v)
+}
+
+/// `aliveCount` : les conteneurs que l'hôte rapporte encore (les fantômes restent `running` jusqu'au prochain instantané complet).
+fn vivants(p: &Page, instance: &str, host: &str) -> i64 {
+    let frais = p.now - FRAIS_MS;
+    let n = p.compte(
+        "SELECT count(*) n FROM live_metrics l JOIN containers c ON c.instance_id=l.instance_id AND c.id=l.container_id AND c.state='running' WHERE l.instance_id=? AND l.host=? AND l.ts>=?",
+        &[Val::Text(instance.into()), Val::Text(host.into()), Val::Int(frais)],
+    );
+    if p.compte("SELECT count(*) n FROM live_metrics WHERE ts>=?", &[Val::Int(frais)]) > 0 {
+        return n;
+    }
+    p.compte("SELECT count(*) n FROM containers WHERE instance_id=? AND host=? AND state='running' AND last_seen>?", &[Val::Text(instance.into()), Val::Text(host.into()), Val::Int(p.now - 600_000)])
+}
+
+/// `instancesPage`.
+pub fn page_instances(p: &Page, version: Option<&str>) -> String {
+    let id = p.cfg.instance_id.as_str();
+    let hotes = p.lignes("SELECT id, name FROM hosts WHERE instance_id=?", &[Val::Text(id.into())]);
+    let lignes: String = hotes
+        .iter()
+        .map(|h| {
+            let (hid, hnom) = (txt(&h[0]), txt(&h[1]));
+            let hi = info_hote(p, id, &hid);
+            let serveur = hi.typ == "local" || hi.typ == "server";
+            let ver = if serveur { etiquette_version(version.unwrap_or("")) } else { etiquette_version(&hi.agent) };
+            let nom = if !hi.name.is_empty() { hi.name.clone() } else if !hnom.is_empty() { hnom } else { hid.clone() };
+            gabarit(
+                "instance_hote",
+                &[("ico_html", &ico("server", "")), ("nom", &nom), ("role", &p.t(if serveur { "serverRole" } else { "agent" })), ("n", &vivants(p, id, &hid).to_string()), ("containers", &p.t("containers")), ("ver", &ver)],
+            )
+        })
+        .collect();
+    let conts: i64 = hotes.iter().map(|h| vivants(p, id, &txt(&h[0]))).sum();
+    let en_ligne = version.is_some();
+    let carte = gabarit(
+        "instance_carte",
+        &[
+            ("ico_server_html", &ico("server", "")),
+            ("nom", &p.cfg.instance_nom),
+            ("classe", if en_ligne { "ok" } else { "err" }),
+            ("etat", &p.t(if en_ligne { "online" } else { "offline" })),
+            ("base_html", p.base()),
+            ("ico_chart_html", &ico("chart", "")),
+            ("metrics", &p.t("metrics")),
+            ("url", &p.cfg.dozzle_url.trim_end_matches('/').to_string()),
+            ("open", &p.t("open")),
+            ("ico_ext_html", &ico("external", "")),
+            ("n_hosts", &hotes.len().to_string()),
+            ("hosts", &p.t("hosts")),
+            ("conts", &conts.to_string()),
+            ("containers", &p.t("containers")),
+            ("hotes_html", &lignes),
+            ("ico_clock_html", &ico("clock", "")),
+            ("daily", &p.t("dailyReportLine")),
+        ],
+    );
+    let corps = gabarit("instances_page", &[("ico_html", &ico("server", "")), ("instances", &p.t("instances")), ("connected", &p.tv("instancesConnected", &[("n", "1".to_string())])), ("items_html", &carte)]);
+    layout(p, "/instances", &p.t("instances"), &corps)
 }

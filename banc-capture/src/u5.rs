@@ -105,7 +105,8 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         let avant = llm.journal().len();
         let r = client::requete(&base, &texte(c, "methode"), &texte(c, "chemin"), &entetes, texte(c, "corps").as_bytes())?;
         let journal: Vec<String> = llm.journal().into_iter().skip(avant).collect();
-        let corps = String::from_utf8_lossy(&r.corps).to_string();
+        // Masque nommé (adresse du faux Dozzle, port aléatoire à chaque passe) : le port affiche `DOZZLE_URL=http://dozzle:8080`.
+        let corps = String::from_utf8_lossy(&r.corps).replace(&format!("http://{}:{}", ip, dz.port), "http://dozzle:8080");
         let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
         let hdr: Vec<Value> = ENTETES.iter().filter_map(|k| r.entete(k).map(|v| json!([k, v]))).collect();
         sortie.push(json!({"id": texte(c, "id"), "statut": r.code, "entetes": hdr, "corps": corps, "llm": journal}));

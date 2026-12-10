@@ -81,6 +81,9 @@ const GABARITS: &[(&str, &str)] = &[
     ("hote_inconnu", include_str!("../../../web/templates/hote_inconnu.html")),
     ("hote_retour", include_str!("../../../web/templates/hote_retour.html")),
     ("icone", include_str!("../../../web/templates/icone.html")),
+    ("instance_carte", include_str!("../../../web/templates/instance_carte.html")),
+    ("instance_hote", include_str!("../../../web/templates/instance_hote.html")),
+    ("instances_page", include_str!("../../../web/templates/instances_page.html")),
     ("invest_form", include_str!("../../../web/templates/invest_form.html")),
     ("invest_quand", include_str!("../../../web/templates/invest_quand.html")),
     ("layout", include_str!("../../../web/templates/layout.html")),
@@ -523,6 +526,8 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     if sub == "/settings" || sub == "/link" || sub.starts_with("/integrations/") {
         return Some(actions::voir_autre(&format!("{base}/integrations")));
     }
+    // `/instances` lit la version de Dozzle AVANT de prendre la base (appel réseau).
+    let version = if sub == "/instances" { synthese::version_dozzle(env.dz, env.now) } else { None };
     let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
     let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
     let html = match sub {
@@ -540,6 +545,7 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
             Some(Some((i, h, n))) => Some(synthese::page_detail_metrique(&page, &i, &h, &n, None, None)),
             _ => return Some(erreur_interne(env, chemin)),
         },
+        "/instances" => Some(synthese::page_instances(&page, version.as_deref())),
         "/updates" => Some(synthese::page_updates(&page)),
         s => {
             let id = s.strip_prefix("/alerts/").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));

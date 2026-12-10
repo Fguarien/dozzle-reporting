@@ -34,6 +34,8 @@ fn faux_dozzle(logs: Value) -> String {
         for flux in ecoute.incoming().flatten() {
             let mut lecteur = BufReader::new(&flux);
             let mut longueur = 0usize;
+            let mut ligne1 = String::new();
+            let _ = lecteur.read_line(&mut ligne1);
             loop {
                 let mut l = String::new();
                 if lecteur.read_line(&mut l).unwrap_or(0) == 0 || l.trim().is_empty() {
@@ -45,7 +47,14 @@ fn faux_dozzle(logs: Value) -> String {
             }
             let mut corps = vec![0u8; longueur];
             let _ = lecteur.read_exact(&mut corps);
-            let r = crate::source::faux_mcp::repondre(&String::from_utf8_lossy(&corps), &logs);
+            let texte = String::from_utf8_lossy(&corps).into_owned();
+            let r = if ligne1.starts_with("GET /api/version ") {
+                crate::source::faux_mcp::Rep { code: 200, ctype: "text/plain", corps: "v11.6.0".into(), extra: None }
+            } else if ligne1.starts_with("POST /api/containers/logs ") {
+                crate::source::faux_mcp::Rep { code: 200, ctype: "application/x-ndjson", corps: crate::source::faux_mcp::journal_http(&texte, &logs), extra: None }
+            } else {
+                crate::source::faux_mcp::repondre(&texte, &logs)
+            };
             let extra = r.extra.map(|e| format!("{e}\r\n")).unwrap_or_default();
             let _ = (&flux).write_all(format!("HTTP/1.1 {} X\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n{}", r.code, r.ctype, r.corps.len(), r.corps).as_bytes());
         }
@@ -60,7 +69,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
     faux.scenario(e["llm"].as_array().map(Vec::as_slice).unwrap_or(&[]));
     let url = faux.url();
     let env: Vec<(&str, String)> = vec![
-        ("DOZZLE_URL", faux_dozzle(e["dozzle_logs"].clone())),
+        ("DOZZLE_URL", "http://dozzle:8080".into()),
         ("DOZZLE_INSTANCE_NAME", "oracle".into()),
         ("LLM_BASE_URL", url),
         ("LLM_MODEL", "faux-modele".into()),
@@ -104,7 +113,7 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
         etat.db.lock().unwrap_or_else(|p| p.into_inner()).exec(sql.as_str().unwrap_or("")).unwrap_or_else(|e| panic!("semis_apres : {e} : {sql}"));
     }
     let now = ms(&chaine(&e, "horloge_cas"));
-    let mut client = crate::source::dozzle::Dozzle::new(&cfg.dozzle_url, crate::source::dozzle::Auth::Aucune, None, std::time::Duration::from_secs(20));
+    let mut client = crate::source::dozzle::Dozzle::new(&faux_dozzle(e["dozzle_logs"].clone()), crate::source::dozzle::Auth::Aucune, None, std::time::Duration::from_secs(20));
     client.undici = true;
     let dz = Mutex::new(client);
     let mut sortie = Vec::new();
