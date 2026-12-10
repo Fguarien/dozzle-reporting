@@ -120,6 +120,9 @@
 //!     `en`. `GET /lang?l=` accepte les sept codes ; le bouton de page reste un basculeur (FR→EN, EN→FR, autre langue→EN) : la page ne propose pas de menu, le choix passe par l'URL
 //!     `/lang?l=de` ou par le navigateur. Dates, heures, nombres, durées relatives et les quelques messages codés en dur (« Ask needs LLM_BASE_URL. »…) restent au format ANGLAIS dans les cinq
 //!     langues ajoutées ; la langue des rapports du LLM (`LLM_LANGUAGE`) reste fr ou en.
+//! 60. U7 (ligne 4 de la parité Cloud) : le rapport quotidien ajoute, sous chaque constat OUVERT qui porte un correctif (`findings.fix`), une ligne « Comment corriger : … » (EN : « How to
+//!     fix: … »), blancs repliés, 240 caractères au plus ; sans correctif, rien. L'ancien `digest.ts` n'a pas cette ligne : seuls les cas d'oracle dont un constat a un `fix` pourraient
+//!     différer (aucun dans `oracle/u2`). Test de spécification dans `notify/digest.rs`. L'heure d'envoi (21:00, `REVIEW_HOUR`, pas 07:00) reste celle de l'ancien.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
