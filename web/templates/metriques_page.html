@@ -1,0 +1,16 @@
+<h1>{{ico_html}} {{metrics}}</h1><p class="muted">{{intro}}</p>
+<form class="filters" method="get" action="{{base_html}}/metrics">
+<input name="q" placeholder="{{filtre}}" value="{{q}}">
+<select name="h" onchange="this.form.submit()">{{opts_h_html}}</select>
+<select name="state" onchange="this.form.submit()">{{opts_state_html}}</select>
+<select name="sort" onchange="this.form.submit()">{{opts_sort_html}}</select>
+</form>
+<div class="sum">
+  <div class="card"><div class="k">{{ico_cpu_html}} {{cpu_now}}</div><div class="v">{{util}}</div></div>
+  <div class="card"><div class="k">{{ico_mem_html}} {{memory}}</div><div class="v">{{mem_v}}</div></div>
+  <div class="card"><div class="k">{{ico_boxes_html}} {{containers}}</div><div class="v">{{n}}</div></div>
+  <div class="card"><div class="k">{{ico_server_html}} {{hosts}}</div><div class="v">{{nh}}</div></div>
+</div>
+<p class="muted">{{hint}}</p>
+<p class="muted">{{of_n}} · <a class="link" href="{{bascule_html}}">{{bascule_label}}</a></p>
+{{cartes_html}}

@@ -476,3 +476,305 @@ pub fn page_vue_ensemble(p: &Page) -> String {
     );
     layout(p, "", &p.t("overview"), &corps)
 }
+
+// ───────────────────────── métriques (`/metrics`) ─────────────────────────
+
+use super::alertes::nombre_js;
+use super::encoder_composant;
+use super::graphes::stride;
+
+/// `URLSearchParams.toString()` : espace en `+`, tout sauf `*-._` et les alphanumériques en `%XX`.
+fn forme_encoder(t: &str) -> String {
+    let mut o = String::new();
+    for b in t.bytes() {
+        if b.is_ascii_alphanumeric() || b"*-._".contains(&b) {
+            o.push(b as char);
+        } else if b == b' ' {
+            o.push('+');
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}
+
+/// `p.set(k, v)` puis `p.toString()` : la première valeur de `k` est remplacée, les autres retirées, sinon ajoutée à la fin.
+fn avec_parametre(query: &[(String, String)], k: &str, v: &str) -> String {
+    let mut sortie: Vec<(String, String)> = Vec::new();
+    let mut pose = false;
+    for (c, x) in query {
+        if c == k {
+            if !pose {
+                sortie.push((c.clone(), v.to_string()));
+                pose = true;
+            }
+        } else {
+            sortie.push((c.clone(), x.clone()));
+        }
+    }
+    if !pose {
+        sortie.push((k.to_string(), v.to_string()));
+    }
+    sortie.iter().map(|(c, x)| format!("{}={}", forme_encoder(c), forme_encoder(x))).collect::<Vec<_>>().join("&")
+}
+
+pub struct InfoHote {
+    pub name: String,
+    pub mem: f64,
+    pub ncpu: f64,
+}
+
+/// `hostInfo`.
+fn info_hote(p: &Page, instance: &str, id: &str) -> InfoHote {
+    let r = p.lignes("SELECT name, json FROM hosts WHERE instance_id=? AND id=?", &[Val::Text(instance.into()), Val::Text(id.into())]);
+    let (nom, json) = r.first().map_or((String::new(), String::new()), |l| (txt(&l[0]), txt(&l[1])));
+    let j = jsjson::lire(if json.is_empty() { "{}" } else { &json }).unwrap_or(J::Obj(vec![]));
+    let nombre = |k: &str| match j.get(k) {
+        Some(J::Num(n)) => *n,
+        Some(J::Str(s)) => s.trim().parse().unwrap_or(0.0),
+        _ => 0.0,
+    };
+    InfoHote { name: if nom.is_empty() { id.to_string() } else { nom }, mem: nombre("memTotal"), ncpu: nombre("nCPU") }
+}
+
+/// `hostUtil` : somme des CPU des conteneurs rapportée au nombre de cœurs (0 cœur : la somme brute).
+fn util_hote(p: &Page, instance: &str, host: &str, somme: f64) -> f64 {
+    let n = info_hote(p, instance, host).ncpu;
+    if n > 0.0 { somme / n } else { somme }
+}
+
+/// `hostMemTotal`.
+fn memoire_hotes(p: &Page) -> f64 {
+    p.lignes("SELECT json FROM hosts", &[]).iter().fold(0.0, |a, l| {
+        a + match jsjson::lire(&txt(&l[0])).ok().as_ref().and_then(|j| j.get("memTotal")) {
+            Some(J::Num(n)) => *n,
+            Some(J::Str(s)) => s.trim().parse().unwrap_or(0.0),
+            _ => 0.0,
+        }
+    })
+}
+
+/// `liveRows(…, false)` : la dernière heure agrégée connue de chaque conteneur (arrêtés compris).
+fn lignes_dernieres(p: &Page) -> Vec<Vive> {
+    let l = p.lignes(
+        "SELECT r.instance_id, r.host, r.container_name name, r.cpu_avg cpu, r.cpu_max cpu_pk, r.mem_avg mem, r.mem_pct_avg pct
+         FROM metric_roll r
+         JOIN (SELECT instance_id, container_id, max(ts) ts FROM metric_roll GROUP BY instance_id, container_id) x
+           ON x.instance_id=r.instance_id AND x.container_id=r.container_id AND x.ts=r.ts",
+        &[],
+    );
+    let mut sortie: Vec<Vive> = Vec::new();
+    for r in &l {
+        let v = Vive { instance: txt(&r[0]), host: txt(&r[1]), name: txt(&r[2]), cpu: reel(&r[3]), cpu_pk: reel(&r[4]), mem: reel(&r[5]), pct: reel(&r[6]) };
+        match sortie.iter_mut().find(|e| e.instance == v.instance && e.host == v.host && e.name == v.name) {
+            Some(e) => {
+                e.cpu += v.cpu;
+                e.mem += v.mem;
+                e.cpu_pk = e.cpu_pk.max(v.cpu_pk);
+                e.pct = e.pct.max(v.pct);
+            }
+            None => sortie.push(v),
+        }
+    }
+    sortie
+}
+
+type Serie = (Vec<f64>, Vec<f64>);
+
+/// `seriesAll` : moyennes horaires CPU et mémoire de tous les conteneurs depuis `from`, 48 points au plus.
+fn series_toutes(p: &Page, from: i64) -> Vec<(String, Serie)> {
+    let l = p.lignes("SELECT instance_id i, host h, container_name n, cpu_avg c, mem_avg m FROM metric_roll WHERE ts>=? ORDER BY i, h, n, ts", &[Val::Int(from)]);
+    let mut m: Vec<(String, Serie)> = Vec::new();
+    for r in &l {
+        let k = format!("{}|{}|{}", txt(&r[0]), txt(&r[1]), txt(&r[2]));
+        let e = match m.iter().position(|(c, _)| *c == k) {
+            Some(i) => &mut m[i].1,
+            None => {
+                m.push((k, (vec![], vec![])));
+                let n = m.len() - 1;
+                &mut m[n].1
+            }
+        };
+        e.0.push(reel(&r[3]));
+        e.1.push(reel(&r[4]));
+    }
+    m.into_iter().map(|(k, (c, mm))| (k, (stride(c, 48), stride(mm, 48)))).collect()
+}
+
+fn carte_metrique(p: &Page, r: &Vive, heures: f64, pic_cpu: f64, serie: &Serie, arrete: bool) -> String {
+    let (de, vers) = (p.now - (heures * H as f64) as i64, p.now);
+    let f_cpu = |v: f64| pct(Some(v));
+    let f_mem = |v: f64| fmt_bytes(Some(v));
+    let t_cpu = SparkTip { p, from: de, to: vers, fmt: &f_cpu, name: p.t("cpu") };
+    let t_mem = SparkTip { p, from: de, to: vers, fmt: &f_mem, name: p.t("memory") };
+    gabarit(
+        "metrique_carte",
+        &[
+            ("base_html", p.base()),
+            ("i_html", &encoder_composant(&r.instance)),
+            ("h_html", &encoder_composant(&r.host)),
+            ("n_html", &encoder_composant(&r.name)),
+            ("heures_html", &jsjson::nombre(heures)),
+            ("icones_html", &app_icones(p, &[r.name.as_str()])),
+            ("nom", &r.name),
+            ("stopped_html", &if arrete { gabarit("metrique_arret", &[("texte", &p.t("stoppedChip"))]) } else { String::new() }),
+            ("ico_expand_html", &ico("expand", "")),
+            ("ico_cpu_html", &ico("cpu", "")),
+            ("cpu", &p.t("cpu")),
+            ("cpu_v", &pct(Some(r.cpu))),
+            ("peak", &p.t("peak")),
+            ("pk", &pct(Some(pic_cpu))),
+            ("spark_cpu_html", &spark(&serie.0, "var(--cpu)", 220, 36, Some(&t_cpu))),
+            ("ico_mem_html", &ico("memory", "")),
+            ("memory", &p.t("memory")),
+            ("mem_v", &fmt_bytes(Some(r.mem))),
+            ("pct", &pct(Some(r.pct))),
+            ("of_limit", &p.t("ofLimit")),
+            ("spark_mem_html", &spark(&serie.1, "var(--mem)", 220, 36, Some(&t_mem))),
+        ],
+    )
+}
+
+fn option(v: &str, choisi: bool, label_html: &str) -> String {
+    gabarit("option", &[("v", v), ("sel", if choisi { "selected" } else { "" }), ("label_html", label_html)])
+}
+
+/// `metricsPage`.
+pub fn page_metriques(p: &Page) -> String {
+    let b = p.base();
+    let tri_mem = p.q("sort") == Some("memory");
+    let h = nombre_js(p.q("h").unwrap_or("24"));
+    // Écart 42 : `h` non numérique (NaN dans l'ancien, qui n'affiche alors plus aucune série) vaut 24.
+    let heures = if h.is_nan() { 24.0 } else { h.clamp(1.0, 720.0) };
+    let depuis = p.now - (heures * H as f64) as i64;
+    let hn = p.hotes();
+    let filtre = crate::alerts::rogne_js(p.q("q").unwrap_or("")).to_lowercase();
+    let en_cours = p.q("state") != Some("all");
+    let hote_f = p.q("host").unwrap_or("");
+    let courant = lignes_vives(p);
+    let courant_cles: Vec<String> = courant.iter().map(|r| format!("{}|{}|{}", r.instance, r.host, r.name)).collect();
+    let source = if en_cours { lignes_vives(p) } else { lignes_dernieres(p) };
+    let mut listees: Vec<Vive> = source.into_iter().filter(|r| (hote_f.is_empty() || r.host == hote_f) && (filtre.is_empty() || r.name.to_lowercase().contains(&filtre))).collect();
+    let pics: Vec<(String, f64)> = p
+        .lignes("SELECT instance_id, host, container_name, max(cpu_max) cpu, max(mem_max) mem FROM metric_roll WHERE ts>=? GROUP BY instance_id, host, container_name", &[Val::Int(depuis)])
+        .iter()
+        .map(|l| (format!("{}|{}|{}", txt(&l[0]), txt(&l[1]), txt(&l[2])), reel(&l[3])))
+        .collect();
+    listees.sort_by(|a, z| if tri_mem { z.mem.partial_cmp(&a.mem) } else { z.cpu.partial_cmp(&a.cpu) }.unwrap_or(std::cmp::Ordering::Equal));
+    let series = series_toutes(p, depuis);
+    let serie_de = |r: &Vive| series.iter().find(|(k, _)| *k == format!("{}|{}|{}", r.instance, r.host, r.name)).map(|(_, s)| s.clone()).unwrap_or_default();
+    let (cpu_total, mem_total, nb) = maintenant_stats(p);
+    let _ = cpu_total;
+    let ram_hotes = memoire_hotes(p);
+    let mut util = 0.0;
+    let mut vus: Vec<&str> = Vec::new();
+    for r in &courant {
+        if vus.contains(&r.host.as_str()) {
+            continue;
+        }
+        vus.push(&r.host);
+        let somme = courant.iter().filter(|x| x.host == r.host).fold(0.0, |a, x| a + x.cpu);
+        util += util_hote(p, &r.instance, &r.host, somme);
+    }
+    let mut par_hote: Vec<(String, Vec<&Vive>)> = Vec::new();
+    for r in &listees {
+        match par_hote.iter_mut().find(|(h, _)| *h == r.host) {
+            Some((_, v)) => v.push(r),
+            None => par_hote.push((r.host.clone(), vec![r])),
+        }
+    }
+    let (de, vers) = (p.now - (heures * H as f64) as i64, p.now);
+    let f_cpu = |v: f64| pct(Some(v));
+    let f_mem = |v: f64| fmt_bytes(Some(v));
+    let cartes: String = par_hote
+        .iter()
+        .map(|(hote, rs)| {
+            let cpu = rs.iter().fold(0.0, |a, r| a + r.cpu);
+            let mem = rs.iter().fold(0.0, |a, r| a + r.mem);
+            let hi = info_hote(p, &rs[0].instance, hote);
+            let util_ici = util_hote(p, &rs[0].instance, hote, cpu);
+            let mut hote_cpu: Vec<f64> = Vec::new();
+            let mut hote_mem: Vec<f64> = Vec::new();
+            for r in rs {
+                let s = serie_de(r);
+                let echelle = if hi.ncpu > 0.0 { hi.ncpu } else { 1.0 };
+                hote_cpu = s.0.iter().enumerate().map(|(i, v)| hote_cpu.get(i).copied().unwrap_or(0.0) + v / echelle).collect();
+                hote_mem = s.1.iter().enumerate().map(|(i, v)| hote_mem.get(i).copied().unwrap_or(0.0) + v).collect();
+            }
+            let t_cpu = SparkTip { p, from: de, to: vers, fmt: &f_cpu, name: p.t("cpu") };
+            let t_mem = SparkTip { p, from: de, to: vers, fmt: &f_mem, name: p.t("memory") };
+            let nom = if !hi.name.is_empty() { hi.name.clone() } else { hn.get(hote).cloned().filter(|n| !n.is_empty()).unwrap_or_else(|| hote.clone()) };
+            let cartes: String = rs
+                .iter()
+                .map(|r| {
+                    let cle = format!("{}|{}|{}", r.instance, r.host, r.name);
+                    let pic = r.cpu_pk.max(pics.iter().find(|(k, _)| *k == cle).map_or(0.0, |(_, v)| *v));
+                    carte_metrique(p, r, heures, pic, &serie_de(r), !courant_cles.contains(&cle))
+                })
+                .collect();
+            gabarit(
+                "metriques_hote",
+                &[
+                    ("ico_server_html", &ico("server", "")),
+                    ("base_html", b),
+                    ("hid_html", &encoder_composant(hote)),
+                    ("h_html", &jsjson::nombre(heures)),
+                    ("nom", &nom),
+                    ("n", &rs.len().to_string()),
+                    ("containers", &p.t("containers")),
+                    ("ico_cpu_html", &ico("cpu", "")),
+                    ("util", &pct(Some(util_ici))),
+                    ("spark_cpu_html", &spark(&hote_cpu, "var(--cpu)", 72, 18, Some(&t_cpu))),
+                    ("ico_mem_html", &ico("memory", "")),
+                    ("mem", &fmt_bytes(Some(mem))),
+                    ("limite", &if hi.mem != 0.0 { format!(" / {}", fmt_bytes(Some(hi.mem))) } else { String::new() }),
+                    ("spark_mem_html", &spark(&hote_mem, "var(--mem)", 72, 18, Some(&t_mem))),
+                    ("cartes_html", &cartes),
+                ],
+            )
+        })
+        .collect();
+    let qs = |k: &str, v: &str| format!("{b}/metrics?{}", avec_parametre(&p.query, k, v));
+    let sel_h = |v: f64| heures == v;
+    let opts_h = [option("1", sel_h(1.0), "1h"), option("6", sel_h(6.0), "6h"), option("24", sel_h(24.0), "24h"), option("168", sel_h(168.0), "7d")].concat();
+    let opts_state = [option("running", en_cours, &p.l("running")), option("all", !en_cours, &p.l("all"))].concat();
+    let tri = p.t("sortBy");
+    let opts_sort = [option("cpu", !tri_mem, &format!("{tri} CPU")), option("memory", tri_mem, &format!("{tri} {}", p.t("memory")))].concat();
+    let vide = if cartes.is_empty() && en_cours && filtre.is_empty() && hote_f.is_empty() {
+        gabarit("metriques_vide", &[("titre", &p.t("allStopped")), ("href_html", &qs("state", "all")), ("label", &p.t("showStopped"))])
+    } else {
+        String::new()
+    };
+    let corps = gabarit(
+        "metriques_page",
+        &[
+            ("ico_html", &ico("chart", "")),
+            ("metrics", &p.t("metrics")),
+            ("intro", &p.t("metricsIntro")),
+            ("base_html", b),
+            ("filtre", &p.t("filterContainers")),
+            ("q", p.q("q").unwrap_or("")),
+            ("opts_h_html", &opts_h),
+            ("opts_state_html", &opts_state),
+            ("opts_sort_html", &opts_sort),
+            ("ico_cpu_html", &ico("cpu", "")),
+            ("cpu_now", &p.t("cpuNow")),
+            ("util", &pct(Some(util))),
+            ("ico_mem_html", &ico("memory", "")),
+            ("memory", &p.t("memory")),
+            ("mem_v", &if ram_hotes != 0.0 { p.tv("ofTotal", &[("used", fmt_bytes(Some(mem_total))), ("total", fmt_bytes(Some(ram_hotes)))]) } else { fmt_bytes(Some(mem_total)) }),
+            ("ico_boxes_html", &ico("boxes", "")),
+            ("containers", &p.t("containers")),
+            ("n", &nb.to_string()),
+            ("ico_server_html", &ico("server", "")),
+            ("hosts", &p.t("hosts")),
+            ("nh", &vus.len().to_string()),
+            ("hint", &p.t("cpuNowHint")),
+            ("of_n", &p.tv("ofN", &[("shown", listees.len().to_string()), ("total", courant.len().max(listees.len()).to_string())])),
+            ("bascule_html", &qs("state", if en_cours { "all" } else { "running" })),
+            ("bascule_label", &p.t(if en_cours { "all" } else { "running" })),
+            ("cartes_html", &if cartes.is_empty() { vide } else { cartes }),
+        ],
+    );
+    layout(p, "/metrics", &p.t("metrics"), &corps)
+}
