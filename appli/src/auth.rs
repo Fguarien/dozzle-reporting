@@ -10,6 +10,8 @@ mod session;
 mod faux_idp;
 #[cfg(test)]
 mod tests_porte;
+#[cfg(test)]
+mod tests_tls;
 
 pub use cidr::{ip_client, parse_cidrs, Cidr};
 pub use porte::Porte;

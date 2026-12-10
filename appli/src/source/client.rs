@@ -3,6 +3,7 @@
 //! fermeture sont compris. Un corps de plus de `CORPS_MAX` est une erreur (la liste de Dozzle pèse ~0,5 Mo).
 
 use std::io::{Read, Write};
+use super::tls::{self, Flux};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
@@ -24,9 +25,13 @@ impl Rep {
     }
 }
 
-/// `http://hôte[:port]/chemin?requête` découpé.
+/// `http(s)://hôte[:port]/chemin?requête` découpé (port par défaut : 80, ou 443 en `https://`).
 pub fn decouper(url: &str) -> Result<(String, String), String> {
-    let reste = url.strip_prefix("http://").ok_or_else(|| format!("URL non http : {url}"))?;
+    let (reste, port_defaut) = match (url.strip_prefix("http://"), url.strip_prefix("https://")) {
+        (Some(r), _) => (r, 80),
+        (_, Some(r)) => (r, 443),
+        _ => return Err(format!("URL non http : {url}")),
+    };
     let (autorite, chemin) = match reste.find('/') {
         Some(i) => (&reste[..i], &reste[i..]),
         None => (reste, "/"),
@@ -34,8 +39,48 @@ pub fn decouper(url: &str) -> Result<(String, String), String> {
     if autorite.is_empty() {
         return Err(format!("URL sans hôte : {url}"));
     }
-    let hote = if autorite.contains(':') { autorite.to_string() } else { format!("{autorite}:80") };
+    let hote = if autorite.contains(':') { autorite.to_string() } else { format!("{autorite}:{port_defaut}") };
     Ok((hote, chemin.to_string()))
+}
+
+/// Ouvre la connexion TCP (bornée par `delai`) et, pour une URL `https://`, y pose la session TLS (nom vérifié = l'hôte de l'URL).
+fn ouvrir(url: &str, hote: &str, delai: Duration) -> Result<Flux, String> {
+    let adresses: Vec<_> = hote.to_socket_addrs().map_err(|e| format!("résolution de {hote} : {e}"))?.collect();
+    if adresses.is_empty() {
+        return Err(format!("{hote} : aucune adresse"));
+    }
+    // Toutes les adresses dans l'ordre (un nom peut rendre ::1 avant 127.0.0.1) : la première qui répond.
+    let mut derniere = String::new();
+    let mut ouverte = None;
+    for adr in &adresses {
+        match TcpStream::connect_timeout(adr, delai) {
+            Ok(s) => {
+                ouverte = Some(s);
+                break;
+            }
+            Err(e) => derniere = e.to_string(),
+        }
+    }
+    let tcp = ouverte.ok_or_else(|| format!("connexion à {hote} : {derniere}"))?;
+    tcp.set_read_timeout(Some(delai)).map_err(|e| e.to_string())?;
+    tcp.set_write_timeout(Some(delai)).map_err(|e| e.to_string())?;
+    if url.starts_with("https://") {
+        let nom = hote.rsplit_once(':').map_or(hote, |(n, _)| n).trim_matches(['[', ']']);
+        tls::envelopper(tcp, nom).map_err(|e| format!("TLS vers {hote} : {e}"))
+    } else {
+        Ok(Flux::Clair(tcp))
+    }
+}
+
+/// Autorité pour la ligne `Host` : le port par défaut du schéma est omis.
+fn autorite_host(url: &str, hote: &str) -> String {
+    let defaut = if url.starts_with("https://") { ":443" } else { ":80" };
+    hote.strip_suffix(defaut).unwrap_or(hote).to_string()
+}
+
+/// Un flux TLS fermé sans `close_notify` après une réponse complète n'est pas une erreur (serveurs `Connection: close`) ; la troncature se voit à `analyser`.
+fn fin_acceptable(e: &std::io::Error, flux: &Flux) -> bool {
+    flux.est_tls() && e.kind() == std::io::ErrorKind::UnexpectedEof
 }
 
 /// Encodage pour une valeur de paramètre d'URL (RFC 3986, tout sauf les non réservés).
@@ -98,12 +143,9 @@ pub fn requete(methode: &str, url: &str, entetes: &[(String, String)], corps: Op
     if entetes.iter().any(|(k, v)| k.contains(['\r', '\n']) || v.contains(['\r', '\n'])) {
         return Err("en-tête avec saut de ligne refusé".into());
     }
-    let adr = hote.to_socket_addrs().map_err(|e| format!("résolution de {hote} : {e}"))?.next().ok_or_else(|| format!("{hote} : aucune adresse"))?;
-    let mut flux = TcpStream::connect_timeout(&adr, delai).map_err(|e| format!("connexion à {hote} : {e}"))?;
-    flux.set_read_timeout(Some(delai)).map_err(|e| e.to_string())?;
-    flux.set_write_timeout(Some(delai)).map_err(|e| e.to_string())?;
+    let mut flux = ouvrir(url, &hote, delai)?;
     // `Host` fourni par l'appelant (U6 : l'émetteur OIDC est joint par une adresse interne mais se nomme par son adresse publique) : pas de second `Host`.
-    let hote_ligne = if entetes.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) { String::new() } else { format!("Host: {hote}\r\n") };
+    let hote_ligne = if entetes.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) { String::new() } else if url.starts_with("https://") { format!("Host: {}\r\n", autorite_host(url, &hote)) } else { format!("Host: {hote}\r\n") };
     let mut req = format!("{methode} {chemin} HTTP/1.1\r\n{hote_ligne}Connection: close\r\n");
     for (k, v) in entetes {
         req.push_str(&format!("{k}: {v}\r\n"));
@@ -116,8 +158,13 @@ pub fn requete(methode: &str, url: &str, entetes: &[(String, String)], corps: Op
     if let Some(c) = corps {
         flux.write_all(c).map_err(|e| format!("écriture du corps : {e}"))?;
     }
+    flux.flush().map_err(|e| format!("écriture : {e}"))?;
     let mut brut = Vec::new();
-    flux.take(CORPS_MAX as u64 + 65_536).read_to_end(&mut brut).map_err(|e| format!("lecture : {e}"))?;
+    if let Err(e) = (&mut flux).take(CORPS_MAX as u64 + 65_536).read_to_end(&mut brut) {
+        if !fin_acceptable(&e, &flux) {
+            return Err(format!("lecture : {e}"));
+        }
+    }
     if brut.len() > CORPS_MAX {
         return Err("réponse trop grosse".into());
     }
@@ -126,11 +173,15 @@ pub fn requete(methode: &str, url: &str, entetes: &[(String, String)], corps: Op
 
 /// Lit UNE réponse HTTP sur une connexion qui reste ouverte (`keep-alive`) : jusqu'à la fin annoncée par `Content-Length`,
 /// par le découpage `chunked` ou par la fermeture quand rien n'est annoncé.
-fn lire_une_reponse(mut flux: &TcpStream) -> Result<Vec<u8>, String> {
+fn lire_une_reponse(flux: &mut Flux) -> Result<Vec<u8>, String> {
     let mut brut: Vec<u8> = Vec::new();
     let mut tampon = [0u8; 16_384];
     loop {
-        let n = flux.read(&mut tampon).map_err(|e| format!("lecture : {e}"))?;
+        let n = match flux.read(&mut tampon) {
+            Ok(n) => n,
+            Err(e) if fin_acceptable(&e, flux) => 0,
+            Err(e) => return Err(format!("lecture : {e}")),
+        };
         if n == 0 {
             return Ok(brut);
         }
@@ -166,11 +217,8 @@ pub fn requete_undici(methode: &str, url: &str, entetes: &[(String, String)], co
     if entetes.iter().any(|(k, v)| k.contains(['\r', '\n']) || v.contains(['\r', '\n'])) {
         return Err("en-tête avec saut de ligne refusé".into());
     }
-    let adr = hote.to_socket_addrs().map_err(|e| format!("résolution de {hote} : {e}"))?.next().ok_or_else(|| format!("{hote} : aucune adresse"))?;
-    let flux = TcpStream::connect_timeout(&adr, delai).map_err(|e| format!("connexion à {hote} : {e}"))?;
-    flux.set_read_timeout(Some(delai)).map_err(|e| e.to_string())?;
-    flux.set_write_timeout(Some(delai)).map_err(|e| e.to_string())?;
-    let autorite = hote.strip_suffix(":80").unwrap_or(&hote);
+    let mut flux = ouvrir(url, &hote, delai)?;
+    let autorite = &autorite_host(url, &hote);
     let a = |n: &str| entetes.iter().any(|(k, _)| k.eq_ignore_ascii_case(n));
     let mut req = format!("{methode} {chemin} HTTP/1.1\r\nhost: {autorite}\r\nconnection: keep-alive\r\n");
     for (k, v) in entetes {
@@ -189,12 +237,12 @@ pub fn requete_undici(methode: &str, url: &str, entetes: &[(String, String)], co
         req.push_str("content-length: 0\r\n");
     }
     req.push_str("\r\n");
-    let mut sortie = &flux;
-    sortie.write_all(req.as_bytes()).map_err(|e| format!("écriture : {e}"))?;
+    flux.write_all(req.as_bytes()).map_err(|e| format!("écriture : {e}"))?;
     if let Some(c) = corps {
-        sortie.write_all(c).map_err(|e| format!("écriture du corps : {e}"))?;
+        flux.write_all(c).map_err(|e| format!("écriture du corps : {e}"))?;
     }
-    analyser(&lire_une_reponse(&flux)?)
+    flux.flush().map_err(|e| format!("écriture : {e}"))?;
+    analyser(&lire_une_reponse(&mut flux)?)
 }
 
 #[cfg(test)]
@@ -246,7 +294,8 @@ pub mod tests {
     fn decoupe_et_encode() {
         assert_eq!(decouper("http://prom:9090/api/v1?q=1").unwrap_or_default(), ("prom:9090".to_string(), "/api/v1?q=1".to_string()));
         assert_eq!(decouper("http://prom").unwrap_or_default().0, "prom:80");
-        assert!(decouper("https://x/").is_err());
+        assert_eq!(decouper("https://x/p").unwrap_or_default(), ("x:443".to_string(), "/p".to_string()));
+        assert!(decouper("ftp://x/").is_err());
         assert_eq!(encoder("a b{c}=\"é\""), "a%20b%7Bc%7D%3D%22%C3%A9%22");
     }
 
