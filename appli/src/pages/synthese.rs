@@ -1055,13 +1055,14 @@ use std::sync::Mutex;
 static VERSION_DOZZLE: Mutex<Option<(i64, String)>> = Mutex::new(None);
 
 pub fn version_dozzle(dz: Option<&Mutex<crate::source::dozzle::Dozzle>>, now: i64) -> Option<String> {
+    let dz = dz?;
     let mut cache = VERSION_DOZZLE.lock().unwrap_or_else(|p| p.into_inner());
     if let Some((a, v)) = cache.as_ref() {
         if now - a < 600_000 {
             return Some(v.clone());
         }
     }
-    let v = dz?.lock().unwrap_or_else(|p| p.into_inner()).version_texte().unwrap_or_default();
+    let v = dz.lock().unwrap_or_else(|p| p.into_inner()).version_texte().unwrap_or_default();
     if v.is_empty() {
         return None;
     }
@@ -1112,7 +1113,7 @@ pub fn page_instances(p: &Page, version: Option<&str>) -> String {
             ("base_html", p.base()),
             ("ico_chart_html", &ico("chart", "")),
             ("metrics", &p.t("metrics")),
-            ("url", &p.cfg.dozzle_url.trim_end_matches('/').to_string()),
+            ("url", p.cfg.dozzle_url.trim_end_matches('/')),
             ("open", &p.t("open")),
             ("ico_ext_html", &ico("external", "")),
             ("n_hosts", &hotes.len().to_string()),

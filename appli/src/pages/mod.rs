@@ -621,6 +621,18 @@ mod tests {
     }
 
     // Lignes d'événements : l'oracle de l'unité 5a n'en sème pas (faux Dozzle sans flux) ; ce test ne vaut QUE ce qu'il affirme — la lecture du code de l'ancien.
+    /// La branche « hors ligne » de `/instances` (Dozzle muet) : l'oracle ne l'atteint pas, le faux Dozzle répond toujours.
+    #[test]
+    fn instances_hors_ligne_quand_dozzle_ne_repond_pas() {
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        let logos = Logos::new();
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 500_000, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
+        let page = servir(&env, &get("/reporting/instances", "")).map(|x| corps(&x)).unwrap_or_default();
+        assert!(page.contains("chip err\">Offline</span>"), "{page}");
+        assert!(!page.contains("chip ok"));
+    }
+
     #[test]
     fn l_onglet_evenements_rend_les_lignes_de_la_base() {
         let (c, e) = (cfg(), etat());
