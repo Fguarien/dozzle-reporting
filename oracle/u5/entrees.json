@@ -32,6 +32,34 @@
   {
    "at": "2026-12-08 09:58:00",
    "corps": "{\"id\":\"n8\",\"type\":\"log\",\"container\":{\"id\":\"c5eeeeeeeeee\",\"name\":\"web-3\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"\\u00dcn\\u00efcode \\u00ab erreur \\u00bb \\u65e5\\u672c\\u8a9e \\u2014 panic: out of memory\",\"timestamp\":1796723880000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:58:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:00",
+   "corps": "{\"id\":\"b0\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"alpha subsystem failure\",\"timestamp\":1796723940000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:06",
+   "corps": "{\"id\":\"b1\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"bravo subsystem failure\",\"timestamp\":1796723946000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:06Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:12",
+   "corps": "{\"id\":\"b2\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"charlie subsystem failure\",\"timestamp\":1796723952000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:12Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:18",
+   "corps": "{\"id\":\"b3\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"delta subsystem failure\",\"timestamp\":1796723958000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:18Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:24",
+   "corps": "{\"id\":\"b4\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"echo subsystem failure\",\"timestamp\":1796723964000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:24Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:30",
+   "corps": "{\"id\":\"b5\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"foxtrot subsystem failure\",\"timestamp\":1796723970000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:30Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:59:36",
+   "corps": "{\"id\":\"b6\",\"type\":\"log\",\"container\":{\"id\":\"c6ffffffffff\",\"name\":\"burst-1\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"golf subsystem failure\",\"timestamp\":1796723976000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:59:36Z\"}"
   }
  ],
  "llm": [
@@ -299,6 +327,90 @@
    "id": "detail-8",
    "methode": "GET",
    "chemin": "/reporting/alerts/8",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-9",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/9",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-10",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/10",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-11",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/11",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-12",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/12",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-13",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/13",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-14",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/14",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-15",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/15",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-16",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/16",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-17",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/17",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-18",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/18",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-19",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/19",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-20",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/20",
    "entetes": {},
    "corps": ""
   },
