@@ -49,6 +49,12 @@ const GABARITS: &[(&str, &str)] = &[
     ("badge_nouveau", include_str!("../../../web/templates/badge_nouveau.html")),
     ("barre_alertes", include_str!("../../../web/templates/barre_alertes.html")),
     ("barre_evenements", include_str!("../../../web/templates/barre_evenements.html")),
+    ("detail_chip_alertes", include_str!("../../../web/templates/detail_chip_alertes.html")),
+    ("detail_evenement", include_str!("../../../web/templates/detail_evenement.html")),
+    ("detail_evstrip", include_str!("../../../web/templates/detail_evstrip.html")),
+    ("detail_marque", include_str!("../../../web/templates/detail_marque.html")),
+    ("detail_metrique", include_str!("../../../web/templates/detail_metrique.html")),
+    ("detail_tire", include_str!("../../../web/templates/detail_tire.html")),
     ("evcard", include_str!("../../../web/templates/evcard.html")),
     ("evcard_ligne", include_str!("../../../web/templates/evcard_ligne.html")),
     ("evenement_ligne", include_str!("../../../web/templates/evenement_ligne.html")),
@@ -64,6 +70,16 @@ const GABARITS: &[(&str, &str)] = &[
     ("graphe_legende", include_str!("../../../web/templates/graphe_legende.html")),
     ("graphe_pin", include_str!("../../../web/templates/graphe_pin.html")),
     ("graphe_tick", include_str!("../../../web/templates/graphe_tick.html")),
+    ("graphique", include_str!("../../../web/templates/graphique.html")),
+    ("graphique_hit", include_str!("../../../web/templates/graphique_hit.html")),
+    ("graphique_hits", include_str!("../../../web/templates/graphique_hits.html")),
+    ("graphique_lab", include_str!("../../../web/templates/graphique_lab.html")),
+    ("graphique_marque", include_str!("../../../web/templates/graphique_marque.html")),
+    ("graphique_pic", include_str!("../../../web/templates/graphique_pic.html")),
+    ("graphique_tick", include_str!("../../../web/templates/graphique_tick.html")),
+    ("graphique_vide", include_str!("../../../web/templates/graphique_vide.html")),
+    ("hote_inconnu", include_str!("../../../web/templates/hote_inconnu.html")),
+    ("hote_retour", include_str!("../../../web/templates/hote_retour.html")),
     ("icone", include_str!("../../../web/templates/icone.html")),
     ("invest_form", include_str!("../../../web/templates/invest_form.html")),
     ("invest_quand", include_str!("../../../web/templates/invest_quand.html")),
@@ -79,9 +95,11 @@ const GABARITS: &[(&str, &str)] = &[
     ("nav_sub", include_str!("../../../web/templates/nav_sub.html")),
     ("onglet", include_str!("../../../web/templates/onglet.html")),
     ("option", include_str!("../../../web/templates/option.html")),
+    ("option_sel_avant", include_str!("../../../web/templates/option_sel_avant.html")),
     ("pager", include_str!("../../../web/templates/pager.html")),
     ("pager_page", include_str!("../../../web/templates/pager_page.html")),
     ("paragraphe", include_str!("../../../web/templates/paragraphe.html")),
+    ("refresh_meta", include_str!("../../../web/templates/refresh_meta.html")),
     ("secours", include_str!("../../../web/templates/secours.html")),
     ("shell", include_str!("../../../web/templates/shell.html")),
     ("sourdine_ligne", include_str!("../../../web/templates/sourdine_ligne.html")),
@@ -154,6 +172,29 @@ pub fn url_search(texte: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// `decodeURIComponent` ; `None` quand la séquence est mal formée (l'ancien lève, la requête finit en 500).
+pub fn decoder_uri(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut o = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = b.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit))?;
+            o.push(u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()?);
+            i += 3;
+        } else {
+            o.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(o).ok()
+}
+
+fn erreur_interne(env: &Env, chemin: &str) -> Reponse {
+    (env.log)(&format!("error GET {chemin}: URI malformed"));
+    Reponse::texte(500, "internal error")
+}
+
 /// `windowMs` : `15m`, `6h`, `7d` en millisecondes ; tout autre texte est `None`.
 pub fn fenetre_ms(w: &str) -> Option<i64> {
     let u = w.chars().last()?;
@@ -175,6 +216,8 @@ pub struct Page<'a> {
     pub secours: bool,
     pub now: i64,
     pub query: Vec<(String, String)>,
+    /// `refreshSec` : rechargement automatique de la page (0 = aucun).
+    pub rafraichir: std::cell::Cell<i64>,
 }
 
 impl Page<'_> {
@@ -408,7 +451,7 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     );
     gabarit(
         "layout",
-        &[("lang", p.lang.code()), ("titre", titre), ("base", b), ("dict_html", "{\"fr\":{},\"en\":{}}"), ("umami_site", ""), ("shell_html", &shell)],
+        &[("lang", p.lang.code()), ("titre", titre), ("base", b), ("dict_html", "{\"fr\":{},\"en\":{}}"), ("umami_site", ""), ("shell_html", &shell), ("refresh_html", &(if p.rafraichir.get() > 0 { gabarit("refresh_meta", &[("n", &p.rafraichir.get().clamp(5, 60).to_string())]) } else { String::new() }))],
     )
 }
 
@@ -481,7 +524,7 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         return Some(actions::voir_autre(&format!("{base}/integrations")));
     }
     let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
-    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete) };
+    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete), rafraichir: std::cell::Cell::new(0) };
     let html = match sub {
         "/alerts" => Some(alertes::page_alertes(&page, "alerts")),
         "/alerts/events" => Some(alertes::page_alertes(&page, "events")),
@@ -489,6 +532,14 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         "/ask" => Some(alertes::page_ask(&page, None, None)),
         "" => Some(synthese::page_vue_ensemble(&page)),
         "/metrics" => Some(synthese::page_metriques(&page)),
+        s if s.strip_prefix("/metrics/host/").is_some_and(|h| !h.is_empty() && !h.contains('/')) => match decoder_uri(&s["/metrics/host/".len()..]) {
+            Some(h) => Some(synthese::page_hote(&page, &h)),
+            None => return Some(erreur_interne(env, chemin)),
+        },
+        s if synthese::cible_metrique(s).is_some() => match synthese::cible_metrique(s) {
+            Some(Some((i, h, n))) => Some(synthese::page_detail_metrique(&page, &i, &h, &n, None, None)),
+            _ => return Some(erreur_interne(env, chemin)),
+        },
         "/updates" => Some(synthese::page_updates(&page)),
         s => {
             let id = s.strip_prefix("/alerts/").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));

@@ -1,0 +1,21 @@
+<a class="back" href="{{base_html}}/metrics?h={{h}}">{{ico_html}} {{retour}}</a>
+<div class="pagehead"><h1>{{ico_chart_html}} {{nom}}</h1>
+  {{barre_html}}
+  <a class="pill" href="{{ici_html}}?h={{h}}{{live_q_html}}">{{ico_clock_html}} {{live_label}}</a><form><select name="h" onchange="this.form.submit()">{{opts_html}}</select></form>
+</div>
+{{ask_html}}
+<p class="muted">{{icones_html}}<a class="link" href="{{base_html}}/metrics/host/{{hid_html}}?h={{h}}">{{hote}}</a></p>
+{{tire_html}}
+<div class="sum">
+  <div class="card"><div class="k">{{ico_cpu_html}} {{cpu_now}}</div><div class="v">{{cpu_v}}</div></div>
+  <div class="card"><div class="k">{{cpu_peak}}</div><div class="v">{{cpu_pk}}</div></div>
+  <div class="card"><div class="k">{{ico_mem_html}} {{memory}}</div><div class="v">{{mem_v}}<div class="l">{{pct}} {{of_limit}}</div></div></div>
+  <div class="card"><div class="k">{{mem_peak}}</div><div class="v">{{mem_pk}}</div></div>
+</div>
+{{evstrip_html}}
+<div class="legend"><span><b style="background:var(--cpu)"></b>{{avg}}</span><span><b style="background:#d97706"></b>{{peak}}</span></div>
+<h2>{{cpu}} % <span class="muted lgd"><b style="background:var(--cpu)"></b>{{avg}} <b style="background:#d97706"></b>{{peak}}</span></h2><p class="muted">{{cpu_note}}</p><div class="card">{{g_cpu_html}}</div>
+<h2>{{memory}} <span class="muted lgd"><b style="background:var(--mem)"></b>{{avg}} <b style="background:#d97706"></b>{{peak}}</span></h2><div class="card">{{g_mem_html}}</div>
+<h2>{{network}} B/s <span class="muted lgd"><b style="background:var(--cpu)"></b>rx <b style="background:#d97706"></b>tx</span></h2><div class="card">{{g_net_html}}</div>
+<h2>{{disk}} B/s <span class="muted lgd"><b style="background:var(--mem)"></b>read <b style="background:#d97706"></b>write</span></h2><div class="card">{{g_disk_html}}</div>
+<h2>{{events}}</h2>{{evenements_html}}

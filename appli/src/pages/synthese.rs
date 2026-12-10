@@ -778,3 +778,268 @@ pub fn page_metriques(p: &Page) -> String {
     );
     layout(p, "/metrics", &p.t("metrics"), &corps)
 }
+
+// ───────────────────────── page d'un hôte et détail d'un conteneur ─────────────────────────
+
+use super::decoder_uri;
+use super::graphes::{graphique, stride_f, AlerteTip, Graphique, Point};
+
+/// `/metrics/<instance>/<hôte>/<conteneur>` : `None` si le chemin n'a pas cette forme, `Some(None)` si un segment est mal encodé.
+pub fn cible_metrique(sub: &str) -> Option<Option<(String, String, String)>> {
+    let reste = sub.strip_prefix("/metrics/")?;
+    let segments: Vec<&str> = reste.split('/').collect();
+    if segments.len() != 3 || segments.iter().any(|s| s.is_empty()) {
+        return None;
+    }
+    let d: Vec<Option<String>> = segments.iter().map(|s| decoder_uri(s)).collect();
+    Some(match (&d[0], &d[1], &d[2]) {
+        (Some(a), Some(b), Some(c)) => Some((a.clone(), b.clone(), c.clone())),
+        _ => None,
+    })
+}
+
+/// `verLabel` : « v11.3.4 » sans doubler le `v`.
+fn etiquette_version(v: &str) -> String {
+    let s = v.trim().trim_start_matches(['v', 'V']);
+    if s.is_empty() { "?".into() } else { format!("v{s}") }
+}
+
+fn heures_demandees(p: &Page) -> f64 {
+    let h = nombre_js(p.q("h").unwrap_or("24"));
+    // Écart 42 : `h` non numérique (NaN dans l'ancien) vaut 24.
+    if h.is_nan() { 24.0 } else { h.clamp(1.0, 720.0) }
+}
+
+fn options_heures(heures: f64, valeur_avant: bool) -> String {
+    [1.0, 6.0, 24.0, 168.0]
+        .iter()
+        .map(|x| {
+            let label = if *x == 168.0 { "7d".to_string() } else { format!("{}h", jsjson::nombre(*x)) };
+            if valeur_avant { option(&jsjson::nombre(*x), heures == *x, &label) } else { gabarit("option_sel_avant", &[("sel", if heures == *x { "selected" } else { "" }), ("v", &jsjson::nombre(*x)), ("label_html", &label)]) }
+        })
+        .collect()
+}
+
+fn entier_nul(v: &Val) -> bool {
+    matches!(v, Val::Null)
+}
+
+/// `hostPage`.
+pub fn page_hote(p: &Page, hote: &str) -> String {
+    let b = p.base();
+    let Some(ligne) = p.lignes("SELECT instance_id, name, json FROM hosts WHERE id=? LIMIT 1", &[Val::Text(hote.into())]).into_iter().next() else {
+        let corps = gabarit("hote_inconnu", &[("base_html", b), ("ico_html", &ico("chevronRight", "")), ("label", &p.t("backHost")), ("texte", &p.t("hostUnknown"))]);
+        return layout(p, "/metrics", &p.t("hostUnknown"), &corps);
+    };
+    let inst = txt(&ligne[0]);
+    let heures = heures_demandees(p);
+    let depuis = p.now - (heures * H as f64) as i64;
+    let hi = info_hote(p, &inst, hote);
+    let j = jsjson::lire(&txt(&ligne[2])).unwrap_or(J::Obj(vec![]));
+    let num = |k: &str| match j.get(k) {
+        Some(J::Num(n)) => *n,
+        Some(J::Str(s)) => s.trim().parse().unwrap_or(0.0),
+        _ => 0.0,
+    };
+    let type_hote = jsjson::lire(&txt(&ligne[2])).ok().and_then(|j| j.get("type").map(J::en_chaine)).unwrap_or_default();
+    let agent = jsjson::lire(&txt(&ligne[2])).ok().and_then(|j| j.get("agentVersion").map(J::en_chaine)).unwrap_or_default();
+    let docker = j.get("dockerVersion").filter(|v| v.truthy()).map(J::en_chaine);
+    let (d_tot, d_libre) = (num("diskTotal"), num("diskFree"));
+    let d_utilise = if d_tot > 0.0 { d_tot - d_libre } else { 0.0 };
+    let vives: Vec<Vive> = lignes_vives(p).into_iter().filter(|r| r.instance == inst && r.host == hote).collect();
+    let dernieres: Vec<Vive> = lignes_dernieres(p).into_iter().filter(|r| r.instance == inst && r.host == hote).collect();
+    let connus = p.lignes("SELECT name, max(state) state FROM containers WHERE instance_id=? AND host=? GROUP BY name", &[Val::Text(inst.clone()), Val::Text(hote.into())]);
+    let tous: Vec<(Vive, String)> = connus
+        .iter()
+        .map(|k| {
+            let nom = txt(&k[0]);
+            let etat = txt(&k[1]);
+            let v = vives.iter().rev().find(|r| r.name == nom).or_else(|| if etat == "running" { dernieres.iter().rev().find(|r| r.name == nom) } else { None });
+            (Vive { instance: inst.clone(), host: hote.to_string(), name: nom, cpu: v.map_or(0.0, |v| v.cpu), cpu_pk: v.map_or(0.0, |v| v.cpu_pk), mem: v.map_or(0.0, |v| v.mem), pct: v.map_or(0.0, |v| v.pct) }, etat)
+        })
+        .collect();
+    let en_marche: Vec<&(Vive, String)> = tous.iter().filter(|(_, e)| e == "running").collect();
+    let cpu_somme = en_marche.iter().fold(0.0, |a, (r, _)| a + r.cpu);
+    let mem_somme = en_marche.iter().fold(0.0, |a, (r, _)| a + r.mem);
+    let util = util_hote(p, &inst, hote, cpu_somme);
+    let ncpu = if hi.ncpu > 0.0 { hi.ncpu } else { 1.0 };
+    let roule = p.lignes(
+        "SELECT ts t, sum(cpu_avg) cpu, sum(cpu_max) cpuPk, sum(mem_avg) mem, sum(mem_max) memPk, sum(net_rx) rx, sum(net_tx) tx, sum(disk_r) dr, sum(disk_w) dw
+         FROM metric_roll WHERE instance_id=? AND host=? AND ts>=? GROUP BY ts ORDER BY ts",
+        &[Val::Text(inst.clone()), Val::Text(hote.into()), Val::Int(depuis)],
+    );
+    let s: Vec<Vec<Val>> = stride_f(roule, (heures * 4.0).min(120.0));
+    let nom_hote = hi.name.clone();
+    let alertes: Vec<AlerteTip> = p
+        .lignes("SELECT ts, title FROM alerts WHERE instance_id=? AND host=? AND ts>=? AND status='sent' ORDER BY ts LIMIT 400", &[Val::Text(inst.clone()), Val::Text(hote.into()), Val::Int(depuis)])
+        .iter()
+        .map(|l| AlerteTip { ts: ent(&l[0]), title: txt(&l[1]), host: nom_hote.clone() })
+        .collect();
+    let f_pct = |n: f64| format!("{}%", arrondi_js(n));
+    let f_bytes = |n: f64| fmt_bytes(Some(n));
+    let f_debit = |n: f64| format!("{}/s", fmt_bytes(Some(n)));
+    let pt = |a: &dyn Fn(&[Val]) -> f64, pic: &dyn Fn(&[Val]) -> Option<f64>, lim: &dyn Fn(&[Val]) -> Option<f64>| -> Vec<Point> { s.iter().map(|l| Point { t: ent(&l[0]), a: a(l), p: pic(l), lim: lim(l) }).collect() };
+    let g = |serie: Vec<Point>, couleur: &str, fmt: &dyn Fn(f64) -> String, nom_a: &str, nom_p: &str, lim: bool| {
+        graphique(p, &serie, &Graphique { w: 520.0, h: 150.0, couleur, fmt, marques: &[], nom_a: nom_a.into(), nom_p: Some(nom_p.into()), nom_lim: lim.then(|| "limit".to_string()), alertes: &alertes })
+    };
+    let g_cpu = g(pt(&|l| reel(&l[1]) / ncpu, &|l| Some(reel(&l[2]) / ncpu), &|_| None), "var(--cpu)", &f_pct, &p.t("avg"), &p.t("peak"), false);
+    let g_mem = g(pt(&|l| reel(&l[3]), &|l| Some(reel(&l[4])), &|_| (hi.mem != 0.0).then_some(hi.mem)), "var(--mem)", &f_bytes, &p.t("avg"), &p.t("peak"), true);
+    let g_net = g(pt(&|l| reel(&l[5]), &|l| Some(reel(&l[6])), &|_| None), "var(--cpu)", &f_debit, "rx", "tx", false);
+    let g_disk = g(pt(&|l| reel(&l[7]), &|l| Some(reel(&l[8])), &|_| None), "var(--mem)", &f_debit, "read", "write", false);
+    let series = series_toutes(p, depuis);
+    let serie_de = |r: &Vive| series.iter().find(|(k, _)| *k == format!("{}|{}|{}", r.instance, r.host, r.name)).map(|(_, s)| s.clone()).unwrap_or_default();
+    let mut tries: Vec<&(Vive, String)> = tous.iter().collect();
+    tries.sort_by(|a, z| z.0.cpu.partial_cmp(&a.0.cpu).unwrap_or(std::cmp::Ordering::Equal));
+    let cartes: String = tries.iter().map(|(r, e)| carte_metrique(p, r, heures, r.cpu_pk, &serie_de(r), e != "running")).collect();
+    let docker_txt = docker.map(|v| format!(" · {}", p.tv("dockerVer", &[("v", crate::ui::echapper(&v))]))).unwrap_or_default();
+    let corps = gabarit(
+        "hote_retour",
+        &[
+            ("base_html", b),
+            ("h", &jsjson::nombre(heures)),
+            ("ico_html", &ico("chevronRight", "")),
+            ("label", &p.t("backHost")),
+            ("ico_server_html", &ico("server", "")),
+            ("nom", &nom_hote),
+            ("opts_html", &options_heures(heures, true)),
+            ("type", &type_hote),
+            ("coeurs", &if hi.ncpu != 0.0 { format!(" · {}", p.tv("hostCores", &[("n", jsjson::nombre(hi.ncpu))])) } else { String::new() }),
+            ("docker", &docker_txt),
+            ("agent", &if agent.is_empty() { String::new() } else { format!(" · agent {}", etiquette_version(&agent)) }),
+            ("disque", &if d_tot != 0.0 { format!(" · {} {}", p.t("diskUsed"), p.tv("ofTotal", &[("used", fmt_bytes(Some(d_utilise))), ("total", fmt_bytes(Some(d_tot)))])) } else { String::new() }),
+            ("ico_cpu_html", &ico("cpu", "")),
+            ("cpu_now", &p.t("cpuNow")),
+            ("util", &pct(Some(util))),
+            ("ico_mem_html", &ico("memory", "")),
+            ("memory", &p.t("memory")),
+            ("mem_v", &if hi.mem != 0.0 { p.tv("ofTotal", &[("used", fmt_bytes(Some(mem_somme))), ("total", fmt_bytes(Some(hi.mem)))]) } else { fmt_bytes(Some(mem_somme)) }),
+            ("ico_boxes_html", &ico("boxes", "")),
+            ("containers", &p.t("containers")),
+            ("n_run", &en_marche.len().to_string()),
+            ("n_all", &tous.len().to_string()),
+            ("hint", &p.t("hostTotalsHint")),
+            ("cpu_note", &p.t("cpuNote")),
+            ("cpu", &p.t("cpu")),
+            ("avg", &p.t("avg")),
+            ("peak", &p.t("peak")),
+            ("g_cpu_html", &g_cpu),
+            ("g_mem_html", &g_mem),
+            ("network", &p.t("network")),
+            ("g_net_html", &g_net),
+            ("disk", &p.t("disk")),
+            ("g_disk_html", &g_disk),
+            ("sur_hote", &p.t("containersOnHost")),
+            ("cartes_html", &cartes),
+        ],
+    );
+    let _ = entier_nul;
+    layout(p, "/metrics", &if nom_hote.is_empty() { hote.to_string() } else { nom_hote.clone() }, &corps)
+}
+
+/// `metricDetail`.
+pub fn page_detail_metrique(p: &Page, instance: &str, hote: &str, nom: &str, ask: Option<&str>, avis: Option<&str>) -> String {
+    let b = p.base();
+    let heures = heures_demandees(p);
+    let depuis = p.now - (heures * H as f64) as i64;
+    let pts = (heures * 4.0).min(120.0);
+    let rows = p.lignes(
+        "SELECT ts t, cpu_avg cpu, cpu_max cpuPk, mem_avg mem, mem_max memPk, mem_pct_avg pct, net_rx rx, net_tx tx, disk_r dr, disk_w dw
+         FROM metric_roll WHERE instance_id=? AND host=? AND container_name=? AND ts>=? ORDER BY ts",
+        &[Val::Text(instance.into()), Val::Text(hote.into()), Val::Text(nom.into()), Val::Int(depuis)],
+    );
+    let s = stride_f(rows, pts);
+    let vive = p.lignes(
+        "SELECT coalesce(sum(cpu),0) cpu, coalesce(sum(mem),0) mem, max(mem_pct) pct, count(*) n FROM live_metrics WHERE instance_id=? AND host=? AND container_name=? AND ts>=?",
+        &[Val::Text(instance.into()), Val::Text(hote.into()), Val::Text(nom.into()), Val::Int(p.now - FRAIS_MS)],
+    );
+    let v = &vive[0];
+    let (v_cpu, v_mem, n_vives) = (reel(&v[0]), reel(&v[1]), ent(&v[3]));
+    let dernier: Option<(f64, f64, f64)> = if n_vives > 0 { Some((v_cpu, v_mem, reel(&v[2]))) } else { s.last().map(|l| (reel(&l[1]), reel(&l[3]), reel(&l[5]))) };
+    let cpu_pic = s.iter().fold(0.0_f64, |a, l| a.max(reel(&l[2]))).max(v_cpu);
+    let mem_pic = s.iter().fold(0.0_f64, |a, l| a.max(reel(&l[4]))).max(v_mem);
+    let ev = p.lignes("SELECT ts,name,level,detail FROM events WHERE instance_id=? AND host=? AND container_name=? AND ts>=? AND name NOT IN ('start') ORDER BY ts DESC LIMIT 50", &[Val::Text(instance.into()), Val::Text(hote.into()), Val::Text(nom.into()), Val::Int(depuis)]);
+    let hi = info_hote(p, instance, hote);
+    let alertes = p.lignes("SELECT id, ts, title FROM alerts WHERE instance_id=? AND host=? AND container_name=? AND ts>=? ORDER BY ts", &[Val::Text(instance.into()), Val::Text(hote.into()), Val::Text(nom.into()), Val::Int(depuis)]);
+    let marques: Vec<i64> = alertes.iter().map(|a| ent(&a[1])).collect();
+    let en_direct = p.q("live") == Some("1");
+    if en_direct {
+        p.rafraichir.set(10);
+    }
+    let ici = format!("{b}/metrics/{}/{}/{}", encoder_composant(instance), encoder_composant(hote), encoder_composant(nom));
+    let h_txt = jsjson::nombre(heures);
+    let etendue = ((p.now - depuis) as f64).max(1.0);
+    let marques_html: String = alertes
+        .iter()
+        .map(|a| gabarit("detail_marque", &[("titre", &txt(&a[2])), ("base_html", b), ("id", &ent(&a[0]).to_string()), ("gauche", &to_fixed((ent(&a[1]) - depuis) as f64 / etendue * 100.0, 2))]))
+        .collect();
+    let puce = if alertes.is_empty() { String::new() } else { gabarit("detail_chip_alertes", &[("label", &p.t("metricAlert")), ("n", &alertes.len().to_string())]) };
+    let evstrip = gabarit("detail_evstrip", &[("events", &p.t("events")), ("hint", &p.t("eventsHint")), ("chip_html", &puce), ("marques_html", &marques_html)]);
+    let tire = alertes.last().map(|a| gabarit("detail_tire", &[("texte", &p.tv("alertFired", &[("when", p.heure(ent(&a[1]), true))]))])).unwrap_or_default();
+    let alertes_tip: Vec<AlerteTip> = alertes.iter().map(|a| AlerteTip { ts: ent(&a[1]), title: txt(&a[2]), host: hote.to_string() }).collect();
+    let f_pct = |n: f64| format!("{}%", arrondi_js(n));
+    let f_bytes = |n: f64| fmt_bytes(Some(n));
+    let f_debit = |n: f64| format!("{}/s", fmt_bytes(Some(n)));
+    let pt = |a: &dyn Fn(&[Val]) -> f64, pic: &dyn Fn(&[Val]) -> Option<f64>, lim: &dyn Fn(&[Val]) -> Option<f64>| -> Vec<Point> { s.iter().map(|l| Point { t: ent(&l[0]), a: a(l), p: pic(l), lim: lim(l) }).collect() };
+    let g = |serie: Vec<Point>, couleur: &str, h: f64, fmt: &dyn Fn(f64) -> String, nom_a: &str, nom_p: &str, lim: bool| {
+        graphique(p, &serie, &Graphique { w: 720.0, h, couleur, fmt, marques: &marques, nom_a: nom_a.into(), nom_p: Some(nom_p.into()), nom_lim: lim.then(|| "limit".to_string()), alertes: &alertes_tip })
+    };
+    let g_cpu = g(pt(&|l| reel(&l[1]), &|l| Some(reel(&l[2])), &|_| None), "var(--cpu)", 180.0, &f_pct, &p.t("avg"), &p.t("peak"), false);
+    let g_mem = g(pt(&|l| reel(&l[3]), &|l| Some(reel(&l[4])), &|l| (reel(&l[5]) > 0.0).then(|| reel(&l[3]) / reel(&l[5]) * 100.0)), "var(--mem)", 180.0, &f_bytes, &p.t("avg"), &p.t("peak"), true);
+    let g_net = g(pt(&|l| reel(&l[6]), &|l| Some(reel(&l[7])), &|_| None), "var(--cpu)", 140.0, &f_debit, "rx", "tx", false);
+    let g_disk = g(pt(&|l| reel(&l[8]), &|l| Some(reel(&l[9])), &|_| None), "var(--mem)", 140.0, &f_debit, "read", "write", false);
+    let evenements: String = if ev.is_empty() {
+        gabarit("arrive_vide", &[])
+    } else {
+        ev.iter().map(|e| gabarit("detail_evenement", &[("quand", &p.heure(ent(&e[0]), true)), ("classe", if txt(&e[2]) == "error" { "err" } else { "q" }), ("nom", &txt(&e[1]))])).collect()
+    };
+    let url_action = format!("{ici}?h={h_txt}");
+    let nom_hote = if hi.name.is_empty() { p.hotes().get(hote).cloned().unwrap_or_else(|| hote.to_string()) } else { hi.name.clone() };
+    let corps = gabarit(
+        "detail_metrique",
+        &[
+            ("base_html", b),
+            ("h", &h_txt),
+            ("ico_html", &ico("chevronRight", "")),
+            ("retour", &p.t("backMetrics")),
+            ("ico_chart_html", &ico("chart", "")),
+            ("nom", nom),
+            ("barre_html", &super::alertes::barre_actions(p, &url_action, false, false, true, false, None)),
+            ("ici_html", &ici),
+            ("live_q_html", if en_direct { "" } else { "&live=1" }),
+            ("ico_clock_html", &ico("clock", "")),
+            ("live_label", &p.t(if en_direct { "liveOn" } else { "goLive" })),
+            ("opts_html", &options_heures(heures, false)),
+            ("ask_html", &super::alertes::boite_demander(p, &url_action, ask, avis)),
+            ("icones_html", &app_icones(p, &[nom])),
+            ("hid_html", &encoder_composant(hote)),
+            ("hote", &nom_hote),
+            ("tire_html", &tire),
+            ("ico_cpu_html", &ico("cpu", "")),
+            ("cpu_now", &p.t("cpuNow")),
+            ("cpu_v", &pct(dernier.map(|d| d.0))),
+            ("cpu_peak", &p.t("cpuPeak")),
+            ("cpu_pk", &pct(Some(cpu_pic))),
+            ("ico_mem_html", &ico("memory", "")),
+            ("memory", &p.t("memory")),
+            ("mem_v", &fmt_bytes(dernier.map(|d| d.1))),
+            ("pct", &pct(dernier.map(|d| d.2))),
+            ("of_limit", &p.t("ofLimit")),
+            ("mem_peak", &p.t("memPeak")),
+            ("mem_pk", &fmt_bytes(Some(mem_pic))),
+            ("evstrip_html", &evstrip),
+            ("avg", &p.t("avg")),
+            ("peak", &p.t("peak")),
+            ("cpu", &p.t("cpu")),
+            ("cpu_note", &p.t("cpuNote")),
+            ("g_cpu_html", &g_cpu),
+            ("g_mem_html", &g_mem),
+            ("network", &p.t("network")),
+            ("g_net_html", &g_net),
+            ("disk", &p.t("disk")),
+            ("g_disk_html", &g_disk),
+            ("events", &p.t("events")),
+            ("evenements_html", &evenements),
+        ],
+    );
+    layout(p, "/metrics", nom, &corps)
+}

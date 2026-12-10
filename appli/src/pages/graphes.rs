@@ -124,3 +124,139 @@ pub fn serie_pour(p: &Page, instance: &str, host: &str, nom: &str, from: i64, ch
     );
     stride(l.iter().map(|r| reel(&r[0])).collect(), points)
 }
+
+/// Un point d'un graphique : instant, valeur moyenne, pic et limite facultatifs.
+pub struct Point {
+    pub t: i64,
+    pub a: f64,
+    pub p: Option<f64>,
+    pub lim: Option<f64>,
+}
+
+pub struct AlerteTip {
+    pub ts: i64,
+    pub title: String,
+    pub host: String,
+}
+
+pub struct Graphique<'a> {
+    pub w: f64,
+    pub h: f64,
+    pub couleur: &'a str,
+    pub fmt: &'a dyn Fn(f64) -> String,
+    pub marques: &'a [i64],
+    pub nom_a: String,
+    pub nom_p: Option<String>,
+    pub nom_lim: Option<String>,
+    pub alertes: &'a [AlerteTip],
+}
+
+/// `stride` sur un nombre de points fractionnaire (`hours * 4`).
+pub fn stride_f<T: Clone>(v: Vec<T>, points: f64) -> Vec<T> {
+    if v.len() as f64 <= points {
+        return v;
+    }
+    let pas = (v.len() as f64 / points).ceil().max(1.0) as usize;
+    v.into_iter().enumerate().filter(|(i, _)| i % pas == 0).map(|(_, x)| x).collect()
+}
+
+/// `toLocaleString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: true })`.
+fn etiquette_axe(p: &Page, ms: i64) -> String {
+    let (_, m, d, h, mn) = murale(p.fz, ms);
+    let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+    format!("{d} {}, {h12:02}:{mn:02} {}", MOIS_EN[m - 1], if h < 12 { "am" } else { "pm" })
+}
+
+/// `chart` + `chartHits` : graphique SVG des moyennes (et pics) avec infobulles et repères d'alertes.
+pub fn graphique(p: &Page, serie: &[Point], g: &Graphique) -> String {
+    use crate::jsjson::nombre as nb;
+    let (ws, hs) = (nb(g.w), nb(g.h));
+    if serie.len() < 2 {
+        return gabarit("graphique_vide", &[("w", &ws), ("h", &hs)]);
+    }
+    let (pad_l, pad_r, pad_t, pad_b) = (48.0_f64, 8.0_f64, 8.0_f64, 22.0_f64);
+    let (iw, ih) = (g.w - pad_l - pad_r, g.h - pad_t - pad_b);
+    let max = serie.iter().fold(1e-9_f64, |a, s| a.max(s.a.max(s.p.unwrap_or(0.0))));
+    let n = serie.len();
+    let x = |i: usize| pad_l + (i as f64 / (n - 1) as f64) * iw;
+    let y = |v: f64| pad_t + ih - (v / max) * ih;
+    let avg: Vec<String> = serie.iter().enumerate().map(|(i, s)| format!("{},{}", to_fixed(x(i), 1), to_fixed(y(s.a), 1))).collect();
+    let pic: Vec<String> = if serie[0].p.is_some() { serie.iter().enumerate().map(|(i, s)| format!("{},{}", to_fixed(x(i), 1), to_fixed(y(s.p.unwrap_or(0.0)), 1))).collect() } else { vec![] };
+    let ticks: String = [0.0, 0.5, 1.0]
+        .iter()
+        .map(|f| {
+            let v = max * f;
+            let yy = y(v);
+            gabarit("graphique_tick", &[("x1", &nb(pad_l)), ("x2", &nb(g.w - pad_r)), ("y", &nb(yy)), ("tx", &nb(pad_l - 6.0)), ("ty", &nb(yy + 3.0)), ("texte", &(g.fmt)(v))])
+        })
+        .collect();
+    let n_lab = n.min(6);
+    let labs: String = (0..n_lab)
+        .map(|i| {
+            let idx = arrondi_js(i as f64 / (n_lab - 1) as f64 * (n - 1) as f64) as usize;
+            gabarit("graphique_lab", &[("x", &nb(x(idx))), ("y", &nb(g.h - 6.0)), ("texte", &etiquette_axe(p, serie[idx].t))])
+        })
+        .collect();
+    let marques: String = g
+        .marques
+        .iter()
+        .map(|mt| {
+            let mut k = 0;
+            for i in 1..n {
+                if ((serie[i].t - mt).abs()) < ((serie[k].t - mt).abs()) {
+                    k = i;
+                }
+            }
+            if *mt < serie[0].t || *mt > serie[n - 1].t {
+                return String::new();
+            }
+            gabarit("graphique_marque", &[("x", &to_fixed(x(k), 1)), ("y1", &nb(pad_t)), ("y2", &nb(pad_t + ih))])
+        })
+        .collect();
+    let sw = iw / (n - 1) as f64;
+    let rects: String = serie
+        .iter()
+        .enumerate()
+        .map(|(i, pt)| {
+            let lo = if i == 0 { pt.t as f64 } else { (serie[i - 1].t + pt.t) as f64 / 2.0 };
+            let hi = if i == n - 1 { (pt.t + 1) as f64 } else { (pt.t + serie[i + 1].t) as f64 / 2.0 };
+            let e: Vec<J> = g
+                .alertes
+                .iter()
+                .filter(|a| a.ts as f64 >= lo && (a.ts as f64) < hi)
+                .take(8)
+                .map(|a| J::Obj(vec![("s".into(), s(&p.tv("tipAlert", &[("title", a.title.clone())]))), ("t".into(), s(&format!("{}{}", p.heure(a.ts, false), if a.host.is_empty() { String::new() } else { format!(" · {}", a.host) }))), ("k".into(), J::Num(0.0))]))
+                .collect();
+            let mut lignes = vec![J::Obj(vec![("n".into(), s(&g.nom_a)), ("v".into(), s(&(g.fmt)(pt.a))), ("c".into(), s(g.couleur))])];
+            if let (Some(v), Some(nom)) = (pt.p, &g.nom_p) {
+                lignes.push(J::Obj(vec![("n".into(), s(nom)), ("v".into(), s(&(g.fmt)(v))), ("c".into(), s("#d97706"))]));
+            }
+            if let (Some(v), Some(nom)) = (pt.lim, &g.nom_lim) {
+                lignes.push(J::Obj(vec![("n".into(), s(nom)), ("v".into(), s(&(g.fmt)(v))), ("c".into(), s("var(--muted)"))]));
+            }
+            let x0 = (x(i) - sw / 2.0).max(x(0));
+            let x1 = (x(i) + sw / 2.0).min(x(n - 1) + 1.0);
+            // Ordre des clés de l'ancien : `h, s, y, e` ; `y` figure dans le JSON ET dans `data-y`.
+            let ta = tip_attr(vec![("h", s(&stamp(p, pt.t))), ("s", J::Arr(lignes)), ("y", J::Num(y(pt.a))), ("e", J::Arr(e))], Some(x(i)), Some(y(pt.a)));
+            gabarit("graphique_hit", &[("x", &to_fixed(x0, 1)), ("y", &nb(pad_t)), ("larg", &to_fixed((x1 - x0).max(1.0), 1)), ("h", &nb(ih)), ("tip_html", &ta)])
+        })
+        .collect();
+    let hits = gabarit("graphique_hits", &[("pad_t", &nb(pad_t)), ("y2", &nb(pad_t + ih)), ("color", g.couleur), ("rects_html", &rects)]);
+    gabarit(
+        "graphique",
+        &[
+            ("w", &ws),
+            ("h", &hs),
+            ("ticks_html", &ticks),
+            ("pad_l", &nb(pad_l)),
+            ("base", &nb(pad_t + ih)),
+            ("avg_html", &avg.join(" ")),
+            ("fin", &nb(pad_l + iw)),
+            ("color", g.couleur),
+            ("peak_html", &if pic.is_empty() { String::new() } else { gabarit("graphique_pic", &[("pts_html", &pic.join(" "))]) }),
+            ("marks_html", &marques),
+            ("hits_html", &hits),
+            ("labs_html", &labs),
+        ],
+    )
+}

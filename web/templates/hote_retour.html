@@ -1,0 +1,19 @@
+<a class="back" href="{{base_html}}/metrics?h={{h}}">{{ico_html}} {{label}}</a>
+<div class="pagehead"><h1>{{ico_server_html}} {{nom}}</h1>
+  <form><select name="h" onchange="this.form.submit()">{{opts_html}}</select></form></div>
+<p class="muted">{{type}}{{coeurs}}{{docker}}{{agent}}{{disque}}</p>
+<div class="sum3">
+  <div class="card"><div class="k">{{ico_cpu_html}} {{cpu_now}}</div><div class="v">{{util}}</div></div>
+  <div class="card"><div class="k">{{ico_mem_html}} {{memory}}</div><div class="v">{{mem_v}}</div></div>
+  <div class="card"><div class="k">{{ico_boxes_html}} {{containers}}</div><div class="v">{{n_run}}<span class="l"> / {{n_all}}</span></div></div>
+</div>
+<p class="muted">{{hint}}</p>
+<div class="grid2m">
+  <p class="muted">{{cpu_note}}</p>
+  <div class="card"><div class="legend"><span>{{cpu}} %</span><span><b style="background:var(--cpu)"></b>{{avg}}</span><span><b style="background:#d97706"></b>{{peak}}</span></div>{{g_cpu_html}}</div>
+  <div class="card"><div class="legend"><span>{{memory}}</span><span><b style="background:var(--mem)"></b>{{avg}}</span><span><b style="background:#d97706"></b>{{peak}}</span></div>{{g_mem_html}}</div>
+  <div class="card"><div class="legend"><span>{{network}} B/s</span><span><b style="background:var(--cpu)"></b>rx</span><span><b style="background:#d97706"></b>tx</span></div>{{g_net_html}}</div>
+  <div class="card"><div class="legend"><span>{{disk}} B/s</span><span><b style="background:var(--mem)"></b>read</span><span><b style="background:#d97706"></b>write</span></div>{{g_disk_html}}</div>
+</div>
+<h2>{{sur_hote}} <span class="muted">{{n_all}}</span></h2>
+<div class="grid2m">{{cartes_html}}</div>

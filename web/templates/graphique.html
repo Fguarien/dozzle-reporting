@@ -1,0 +1,9 @@
+<svg class="chart" viewBox="0 0 {{w}} {{h}}" width="100%" height="{{h}}" preserveAspectRatio="none">
+    {{ticks_html}}
+    <polygon points="{{pad_l}},{{base}} {{avg_html}} {{fin}},{{base}}" fill="{{color}}" opacity=".16"/>
+    <polyline points="{{avg_html}}" fill="none" stroke="{{color}}" stroke-width="1.6"/>
+    {{peak_html}}
+    {{marks_html}}
+    {{hits_html}}
+    {{labs_html}}
+  </svg>
