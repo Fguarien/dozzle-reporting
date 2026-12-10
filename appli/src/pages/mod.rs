@@ -406,6 +406,27 @@ pub fn app_icones(p: &Page, noms: &[&str]) -> String {
 }
 
 // ───────────────────────── socle de page ─────────────────────────
+/// Écart 64 : bloc de menu vers les pages `/ext/*` (U7c), posé seulement quand `EXT_MENU=1` ; vide sinon (le gabarit de l'ancien reste identique à l'octet).
+fn menu_ext(p: &Page, actif: &str) -> String {
+    if !p.cfg.ext_menu {
+        return String::new();
+    }
+    let fr = p.lang == Lang::Fr;
+    let lib = |f: &'static str, e: &'static str| if fr { f } else { e };
+    let mut s = String::from("<hr>");
+    for (href, icone, f, e) in [
+        ("/ext/ongoing", "bell", "Toujours en cours", "Still ongoing"),
+        ("/ext/changes", "refresh", "Qu'est-ce qui a changé", "What changed"),
+        ("/ext/containers", "boxes", "État des conteneurs", "Container status"),
+        ("/ext/recurrence", "chart", "Récurrence", "Recurrence"),
+        ("/ext/baseline", "terminal", "Référence", "Baseline"),
+    ] {
+        let on = if actif.starts_with(href) { "on" } else { "" };
+        s.push_str(&gabarit("nav_item", &[("on", on), ("base_html", p.base()), ("href_html", href), ("icone_html", &ico(icone, "")), ("label", lib(f, e)), ("extra_html", "")]));
+    }
+    s
+}
+
 pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     let b = p.base();
     let on = |h: &str| if actif == h || (!h.is_empty() && actif.starts_with(h)) { "on" } else { "" };
@@ -490,7 +511,7 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
             ("nav_metrics_html", &item("/metrics", "metrics", "chart", "")),
             ("nav_instances_html", &item("/instances", "instances", "server", &chevron)),
             ("nav_integrations_html", &item("/integrations", "integrations", "puzzle", &chevron)),
-            ("sub_integ_html", &sub_integ),
+            ("sub_integ_html", &format!("{sub_integ}{}", menu_ext(p, actif))),
             ("base_html", b),
             ("search_html", &ico("search", "")),
             ("search_ask", &p.t("searchAsk")),

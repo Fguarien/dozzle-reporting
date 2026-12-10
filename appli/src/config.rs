@@ -39,6 +39,8 @@ pub struct Config {
     pub webhook_secret_pose: bool,
     /// `DIGEST_NOUVEAU_SEULEMENT` (écart 62, ligne 19 de la parité Cloud) : le rapport quotidien ne dit que les nouveautés.
     pub digest_nouveau_seulement: bool,
+    /// `EXT_MENU=1` (écart 64, décision 14 de la bascule U8) : liens de menu vers les pages `/ext/*`. Désarmé : aucune page de l'ancien ne change d'un octet.
+    pub ext_menu: bool,
     /// `WEBHOOK_SECRET` : jeton porteur attendu sur le webhook, et envoyé à Dozzle dans l'en-tête du dispatcher.
     pub webhook_secret: Option<Secret>,
     /// `DOZZLE_INSTANCE_ID` (« main ») : la seule instance (écart 23).
@@ -101,6 +103,7 @@ impl Config {
             mcp_token_pose: lire(env, "MCP_TOKEN").is_some(),
             webhook_secret_pose: lire(env, "WEBHOOK_SECRET").is_some(),
             digest_nouveau_seulement: matches!(lire(env, "DIGEST_NOUVEAU_SEULEMENT").as_deref(), Some("1" | "true")),
+            ext_menu: matches!(lire(env, "EXT_MENU").as_deref(), Some("1" | "true")),
             webhook_secret: lire(env, "WEBHOOK_SECRET").map(Secret),
             instance_id: lire(env, "DOZZLE_INSTANCE_ID").unwrap_or_else(|| "main".into()),
             instance_nom: lire(env, "DOZZLE_INSTANCE_NAME").or_else(|| lire(env, "DOZZLE_URL")).unwrap_or_default(),
