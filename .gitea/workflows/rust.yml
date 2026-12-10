@@ -65,7 +65,7 @@ jobs:
           AUTH="Authorization: Bearer ${ACTIONS_RUNTIME_TOKEN}"
           REP=$(curl -sS -H "$AUTH" -H 'Content-Type: application/json' -X POST "$T/CreateArtifact" -d "{\"workflow_run_backend_id\":\"${RUN}\",\"workflow_job_run_backend_id\":\"${JOB}\",\"name\":\"banc-capture\",\"version\":4}")
           echo "CreateArtifact: $REP" | cut -c1-200
-          URL=$(printf '%s' "$REP" | sed -n 's/.*"signed_upload_url":"\([^"]*\)".*/\1/p' | sed 's/\\u0026/\&/g')
+          URL=$(printf '%s' "$REP" | sed -n 's/.*"signedUploadUrl":"\([^"]*\)".*/\1/p' | sed 's/\\u0026/\&/g')
           test -n "$URL"
           curl -sS -w " [%{http_code}]\n" -H 'Content-Type: application/octet-stream' -X PUT --data-binary @"$BIN" "${URL}&comp=block&blockid=YmxvY2sx"
           curl -sS -w " [%{http_code}]\n" -H 'Content-Type: application/xml' -X PUT -d '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><BlockList><Latest>YmxvY2sx</Latest></BlockList>' "${URL}&comp=blocklist"
