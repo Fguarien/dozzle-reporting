@@ -4,6 +4,7 @@
 
 mod actions;
 mod alertes;
+pub mod extensions;
 pub mod journaux;
 mod logs;
 mod trouvailles;
@@ -163,6 +164,9 @@ const GABARITS: &[(&str, &str)] = &[
     ("trouvailles_groupe", include_str!("../../../web/templates/trouvailles_groupe.html")),
     ("trouvailles_hote", include_str!("../../../web/templates/trouvailles_hote.html")),
     ("trouvailles_ignorees_vide", include_str!("../../../web/templates/trouvailles_ignorees_vide.html")),
+    ("ext_page", include_str!("../../../web/templates/ext_page.html")),
+    ("ext_section", include_str!("../../../web/templates/ext_section.html")),
+    ("ext_ligne", include_str!("../../../web/templates/ext_ligne.html")),
     ("trouvailles_inconnue", include_str!("../../../web/templates/trouvailles_inconnue.html")),
     ("trouvailles_ligne_groupe", include_str!("../../../web/templates/trouvailles_ligne_groupe.html")),
     ("trouvailles_ligne_preuve", include_str!("../../../web/templates/trouvailles_ligne_preuve.html")),
@@ -642,6 +646,11 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         "/integrations" => Some(integrations::page(&page)),
         "/instances" => Some(synthese::page_instances(&page, version.as_deref())),
         "/updates" => Some(synthese::page_updates(&page)),
+        "/ext/ongoing" => Some(extensions::page_en_cours(&page)),
+        "/ext/changes" => Some(extensions::page_changements(&page)),
+        "/ext/containers" => Some(extensions::page_conteneurs(&page)),
+        "/ext/recurrence" => Some(extensions::page_recurrence(&page)),
+        "/ext/baseline" => Some(extensions::page_reference(&page)),
         s => {
             let id = s.strip_prefix("/alerts/").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             id.map(|n| alertes::page_detail(&page, n.parse::<f64>().map_or(i64::MAX, |f| f as i64), None, None))

@@ -435,7 +435,7 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
                         Err(m) => journal(&format!("planification: {m}")),
                     }
                 }
-                match notify::planif::tick(&d, &zone, i64::from(c.review_hour), &c.langue, now) {
+                match notify::planif::tick_avec(&d, &zone, i64::from(c.review_hour), &c.langue, now, c.digest_nouveau_seulement) {
                     Ok(v) => {
                         for (sujet, texte) in v {
                             notify::notifier(&d, &canaux, &sujet, &texte, horloge::maintenant_ms(), &journal);
