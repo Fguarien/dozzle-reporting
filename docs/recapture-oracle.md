@@ -24,3 +24,29 @@ Le programme de session (module ES lu sur l'entrée standard) importe les module
 Les entrées se collent dans le programme de session (constante `SC` ou `CASES`). Les sorties s'écrasent : relire `git diff` avant de committer,
 un attendu qui change doit s'expliquer par un changement de l'ancien code, jamais par le port.
 Outil de recapture versionné : à écrire en Rust (binaire du port qui pilote `docker run` et capture la sortie) ; non fait.
+
+## Unité 4 (LLM) — `oracle/u4/{entrees,attendus}.json`
+
+Même principe, avec un VOISIN en plus : le faux LiteLLM. Un seul fichier Rust, `appli/src/llm/faux.rs`, sert l'ancien code (ici) et le port (les
+tests) ; il journalise chaque requête reçue À L'OCTET (seule la valeur de `host:` est masquée, `<LLM>`) et répond selon les règles du scénario.
+
+1. Sur vm-claude, le faux écoute sur le LAN (le conteneur jetable, sur vm-docker, doit l'atteindre ; aucun appel LiteLLM réel, jamais) :
+
+       banc-capture llm-faux --port 18099
+
+2. Le programme de session (module ES, scratch, non versionné) reçoit `entrees.json` en tête de fichier (`const INP = …`), importe de
+   `/app/dist` : `store/db.js` (`openDb(":memory:")`), `config.js` (`loadConfig()` réel, variables `LLM_*` posées par scénario), `dozzle/client.js`
+   (un vrai `DozzleClient` dont `nativeTool` est remplacé : il enregistre `[nom, JSON.stringify(args)]` et rend le texte scripté), `llm/review.js`.
+   `Date.now` est figée à 1000 pendant l'appel (les `ms=` des journaux valent 0). Avant chaque scénario il fait `POST /__scenario` (règles de
+   réponse), après : `GET /__journal`. Chaque chaîne de sortie passe par `toWellFormed()` (écart 4, jamais dans le port).
+
+       ssh <hôte docker> 'docker run --rm --read-only --tmpfs /tmp --entrypoint node -i dozzle-reporting:local --input-type=module' \
+           < <programme>.mjs > <sortie>.json
+
+3. DEUX passes, comparées (`cmp`) : identiques, sinon le bruit se classe avant de committer. Le fichier committé porte un scénario par ligne :
+   `resultats`, `journal` (requêtes brutes), `logs`, `outils` (appels à `get_container_logs` avec leurs arguments exacts), `etat` (`findings`, `kv`),
+   `llm` (configuration lue par `loadConfig`, clé masquée).
+
+Les scénarios (129) : environnement (barre finale, clé absente/vide, modèles par défaut, 7 langues), chaque forme de réponse de `chat` (contenu,
+`reasoning_content`, `reasoning`, vide, null, corps `null`, `choices` absent/null/vide, 422/429/500, coupure, lenteur, injoignable, 23 JSON illisibles),
+`ask`, `investigate`, `summarizeAlert`, `ensureFix`, et la revue (repli par bloc, bloc en échec, blocs aux limites, réconciliation, réouverture).
