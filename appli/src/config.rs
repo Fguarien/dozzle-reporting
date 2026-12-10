@@ -47,6 +47,8 @@ pub struct Config {
     pub langue: String,
     /// `ZONEINFO_DIR` (défaut `/usr/share/zoneinfo`) : fichiers TZif des fuseaux (écart 19).
     pub zoneinfo_dir: String,
+    /// Présent seulement quand `LLM_BASE_URL` est posée (unité 4).
+    pub llm: Option<crate::llm::Llm>,
 }
 
 impl Config {
@@ -79,6 +81,7 @@ impl Config {
             webhook_base_url: lire(env, "WEBHOOK_BASE_URL").unwrap_or_else(|| format!("http://localhost:{port}")).trim_end_matches('/').to_string(),
             langue: if lire(env, "LLM_LANGUAGE").as_deref() == Some("fr") { "fr".into() } else { "en".into() },
             zoneinfo_dir: lire(env, "ZONEINFO_DIR").unwrap_or_else(|| "/usr/share/zoneinfo".into()),
+            llm: crate::llm::Llm::depuis(env),
         })
     }
 }

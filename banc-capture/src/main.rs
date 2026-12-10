@@ -16,6 +16,9 @@
 
 mod client;
 mod fake;
+// Le MÊME fichier que les tests de l'appli : un seul faux LiteLLM pour l'ancien code (ici) et pour le port (là-bas).
+#[path = "../../appli/src/llm/faux.rs"]
+mod faux_llm;
 mod masques;
 
 use std::net::UdpSocket;
@@ -253,6 +256,15 @@ fn capture(o: &Opts) -> Result<(), String> {
     Ok(())
 }
 
+/// `banc-capture llm-faux --port N` : le faux LiteLLM de l'unité 4, au premier plan (interrompu par l'appelant).
+fn faux_llm_servir(port: u16) -> Result<(), String> {
+    let f = faux_llm::Faux::demarrer(&format!("0.0.0.0:{port}"))?;
+    println!("faux LiteLLM sur :{}", f.port);
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let valeur = |nom: &str| args.iter().position(|a| a == nom).and_then(|i| args.get(i + 1)).cloned();
@@ -266,6 +278,7 @@ fn main() {
     let r = match args.first().map(String::as_str) {
         Some("reseau") => reseau(&o),
         Some("image") => image(&o).map(|_| ()),
+        Some("llm-faux") => faux_llm_servir(valeur("--port").and_then(|p| p.parse().ok()).unwrap_or(18_099)),
         Some("capture") => capture(&o),
         Some("comparer") => match (args.get(1), args.get(2)) {
             (Some(a), Some(b)) => comparer(Path::new(a), Path::new(b)).map(|r| print!("{r}")).map_err(|r| r.trim_end().to_string()),

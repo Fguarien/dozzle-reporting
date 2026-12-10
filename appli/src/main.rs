@@ -37,6 +37,7 @@
 //!     le même ordre) ; le banc ne masque que le port de la ligne `host:` (`<HUB>`, `<DOZZLE>`), il change à chaque essai.
 //! 22. Les variables des canaux (`SMTP_*`, `NOTIFY_*`) sont lues au démarrage, le TS les relit à chaque envoi. Le résumé LLM de l'alerte
 //!     (`summarizeAlert`) est l'unité 4 : en attendant, le corps de la notification est l'échantillon brut (le TS sans `LLM_BASE_URL`).
+//!     U4 : FERMÉ pour le résumé (`summarizeAlert`, modèle `LLM_SUMMARY_MODEL`) ; seule la lecture des variables au démarrage reste.
 //! 23. Une seule instance Dozzle (`DOZZLE_INSTANCE_ID`, « main ») ; `DOZZLE_INSTANCES` n'est pas porté.
 //! 24. Hub en `http://` seulement (une URL `https://` donne « notify failed: fetch failed ») ; les redirections ne sont pas suivies.
 //! 25. EXTENSION 4317 : résumé hebdomadaire du problème principal (règle dans `notify/hebdo.rs`, planifié par `notify/planif.rs`, lundi à
@@ -48,6 +49,20 @@
 //!     incohérent : V8 range alors par insertion dichotomique, imitée ici (exacte pour moins de 64 lignes, ordre non garanti au-delà).
 //! 28. U3 : `Date.parse` : seules les formes ISO 8601 (`AAAA[-MM[-JJ]][T| ]HH:MM[:SS[.fff]][Z|±HH:MM]`) sont reconnues ; les formes de l'ancien
 //!     analyseur de V8 (« Jan 14 2027 », `2027/01/14`, `2027-1-4`) donnent « invalide » ici, une date valide là-bas.
+//! 29. U4 : `LLM_TIMEOUT_MS` et `LLM_CHUNK_CHARS` sont lues au démarrage (le TS les relit à chaque appel). Un délai négatif, infini ou
+//!     illisible vaut 300 000 (le TS lève une erreur à chaque appel). Le délai borne la connexion et chaque lecture du port (pas la durée totale) :
+//!     même message d'erreur (`The operation was aborted due to timeout`, `fetch failed`).
+//! 30. U4 : un champ de réponse du LLM qui n'est pas une chaîne (`reasoning_content: 5`) est converti en texte ; le TS le rend tel quel puis échoue plus loin.
+//! 31. U4 : `summarizeAlert` : un `title` ou `summary` qui n'est pas une chaîne est traité comme absent (le TS le passe à SQLite : « 5.0 »).
+//! 32. U4 : la revue lit les conteneurs UN par UN et ne fait qu'une poignée de main MCP (le TS : 8 lectures à la fois, 8 poignées de main) ; l'ordre
+//!     des preuves est celui de `containers` (le TS : ordre d'arrivée, indéterminé avec de vraies latences). Aucune requête vers Dozzle n'est comparée.
+//! 33. U4 : une trouvaille dont `key`, `headline`, `severity`, `why` ou `fix` n'est pas une chaîne est ignorée (`key`, `headline`) ou stockée NULL
+//!     (`why`, `fix`) ; le TS lie le nombre à SQLite (`5` devient « 5.0 ») ou échoue (booléen). Une `severity` non chaîne est convertie en texte.
+//! 34. U4 : une charge utile envoyée au LLM coupée au milieu d'un emoji porte le substitut isolé comme `JSON.stringify` (`\ud83d`) : écart 4 FERMÉ pour les
+//!     requêtes vers LiteLLM (caractère de l'usage privé du plan 16, réécrit en échappement). Les journaux et les avis gardent U+FFFD.
+//! 35. U4 : `LLM_BASE_URL` en `https://` n'est pas lue (client HTTP à la main, http seul : écart 24) ; l'appel échoue en `fetch failed`.
+//! 36. U4 : les messages d'erreur de `JSON.parse` de V8 sont reproduits par un validateur (`llm/v8.rs`), vérifiés par 24 cas de l'oracle ; une forme
+//!     que ces cas n'atteignent pas peut différer dans le texte d'un avis.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -224,17 +239,35 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
         let _ = MCP.set(mcp::Mcp::new(r, dz));
     }
 
-    // onSent : mail puis hub, sur un fil à part (le TS ne fait pas attendre la réponse au webhook). Le résumé LLM de l'alerte est
-    // l'unité 4 (écart 22) : le corps est l'échantillon brut, comme le TS sans `LLM_BASE_URL`.
+    // onSent : résumé LLM de l'alerte (titre court + deux phrases, modèle de résumé), puis mail et hub, sur un fil à part (le TS ne fait pas
+    // attendre la réponse au webhook). Sans `LLM_BASE_URL`, ou si le résumé échoue, le corps est l'échantillon brut (écart 22 fermé : unité 4).
     let envoi = {
-        let (canaux, chemin) = (canaux.clone(), cfg.db_path.clone());
+        let (canaux, chemin, llm) = (canaux.clone(), cfg.db_path.clone(), cfg.llm.clone());
         move |a: &alerts::AlertRow| {
-            let (a, canaux, chemin, public) = (a.clone(), canaux.clone(), chemin.clone(), public.clone());
+            let (a, canaux, chemin, public, llm) = (a.clone(), canaux.clone(), chemin.clone(), public.clone(), llm.clone());
             std::thread::spawn(move || {
-                let titre = a.title.clone().unwrap_or_else(|| "alert".into());
+                let mut titre = a.title.clone().unwrap_or_else(|| "alert".into());
+                let mut corps = a.sample.clone().unwrap_or_default();
+                let d = store::Db::ouvrir(&chemin);
+                if let (Some(l), Ok(d)) = (&llm, &d) {
+                    match llm::summarize_alert(l, &a) {
+                        Ok((t, s)) => match alerts::Alerts::new(d, alerts::Options::default()).set_summary(a.id, Some(t.as_str()).filter(|t| !t.is_empty()), &s) {
+                            Ok(()) => {
+                                if !t.is_empty() {
+                                    titre = t;
+                                }
+                                if !s.is_empty() {
+                                    corps = s;
+                                }
+                            }
+                            Err(e) => journal(&format!("summary of alert #{} failed: {e}", a.id)),
+                        },
+                        Err(e) => journal(&format!("summary of alert #{} failed: {e}", a.id)),
+                    }
+                }
                 journal(&format!("alert #{} sent: {titre}", a.id));
-                match store::Db::ouvrir(&chemin) {
-                    Ok(d) => notify::notifier(&d, &canaux, &titre, &format!("{}\n\n{public}/alerts", a.sample.clone().unwrap_or_default()), horloge::maintenant_ms(), &journal),
+                match d {
+                    Ok(d) => notify::notifier(&d, &canaux, &titre, &format!("{corps}\n\n{public}/alerts"), horloge::maintenant_ms(), &journal),
                     Err(e) => journal(&format!("notify failed: {e}")),
                 }
             });
@@ -257,6 +290,7 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     // Planificateur : une fois par minute, à REVIEW_HOUR locale.
     {
         let (c, canaux) = (cfg.clone(), canaux.clone());
+        let env_revue = (source::dozzle::Auth::depuis_env(env), env("DOZZLE_MCP_TOKEN").filter(|v| !v.is_empty()));
         std::thread::spawn(move || {
             let Ok(d) = store::Db::ouvrir(&c.db_path) else { return };
             loop {
@@ -267,6 +301,14 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
                 let now = horloge::maintenant_ms();
+                // La revue LLM part d'abord (comme le TS), en fond : elle dure des minutes, le rapport ne l'attend pas.
+                if let Some(l) = &c.llm {
+                    match notify::planif::revue_due(&d, &zone, i64::from(c.review_hour), now) {
+                        Ok(true) => lancer_revue(&c, l.clone(), &env_revue),
+                        Ok(false) => {}
+                        Err(m) => journal(&format!("planification: {m}")),
+                    }
+                }
                 match notify::planif::tick(&d, &zone, i64::from(c.review_hour), &c.langue, now) {
                     Ok(v) => {
                         for (sujet, texte) in v {
@@ -280,6 +322,21 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     }
 
     Ok(std::sync::Arc::new(webhook::Etat { db: std::sync::Mutex::new(db), secret, instance: cfg.instance_id.clone(), options: alerts::Options::default(), envoi: Box::new(envoi) }))
+}
+
+/// Revue quotidienne des journaux (U4) sur un fil à part, avec sa propre connexion à la base et son propre client Dozzle.
+fn lancer_revue(c: &std::sync::Arc<config::Config>, llm: llm::Llm, env: &(source::dozzle::Auth, Option<String>)) {
+    let (c, auth, jeton) = (c.clone(), env.0.clone(), env.1.clone());
+    std::thread::spawn(move || {
+        let d = match store::Db::ouvrir(&c.db_path) {
+            Ok(d) => d,
+            Err(e) => return journal(&format!("review failed: {e}")),
+        };
+        let mut dz = source::dozzle::Dozzle::new(&c.dozzle_url, auth, jeton, std::time::Duration::from_secs(20));
+        if let Err(e) = llm::revue::review_logs(&d, &llm, &c.instance_id, &mut dz, &journal, horloge::maintenant_ms()) {
+            journal(&format!("review failed: {e}"));
+        }
+    });
 }
 
 static MCP: std::sync::OnceLock<mcp::Mcp> = std::sync::OnceLock::new();
