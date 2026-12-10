@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn le_gabarit_de_socle_porte_ses_pieces() {
-        let g = include_str!("../../web/templates/layout.html");
+        let g = format!("{}{}", include_str!("../../web/templates/layout.html"), include_str!("../../web/templates/shell.html"));
         for piece in ["theme.js", "i18n.js", "cookieconsent.umd.js", "cmp-config.js", "CMP_SITE", "cycleLang", "cycleTheme"] {
             assert!(g.contains(piece), "le gabarit de socle n'a plus {piece}");
         }

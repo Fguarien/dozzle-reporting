@@ -4,6 +4,8 @@
 
 mod actions;
 mod alertes;
+#[cfg(test)]
+mod oracle;
 pub mod texte;
 
 use crate::config::Config;
@@ -12,7 +14,6 @@ use crate::store::{Db, Val};
 use crate::tz::Fuseau;
 use crate::ui::{echapper, rendre};
 use std::collections::HashMap;
-use std::sync::OnceLock;
 use texte::{ico, t, Lang};
 
 // Registre des gabarits : un fichier réel par nom, embarqué à la compilation (`web/templates/<nom>.html`).
@@ -132,6 +133,7 @@ pub struct Page<'a> {
     pub cfg: &'a Config,
     pub lang: Lang,
     pub fz: &'a Fuseau,
+    pub logos: &'a Logos,
     pub user: Option<String>,
     pub secours: bool,
     pub now: i64,
@@ -193,10 +195,10 @@ pub fn ent(v: &Val) -> i64 {
 }
 
 // ───────────────────────── logos ─────────────────────────
-static LOGOS: OnceLock<HashMap<String, String>> = OnceLock::new();
+pub type Logos = HashMap<String, String>;
 
 /// `loadLogos` : `<assets>/app-tiles/*.png` puis `<assets>/stack-logos/*.png` (le second l'emporte). Un dossier absent = aucun logo.
-pub fn charger_logos(dir: &str) -> usize {
+pub fn charger_logos(dir: &str) -> Logos {
     let mut m = HashMap::new();
     for sous in ["app-tiles", "stack-logos"] {
         if let Ok(rd) = std::fs::read_dir(format!("{dir}/{sous}")) {
@@ -207,18 +209,11 @@ pub fn charger_logos(dir: &str) -> usize {
             }
         }
     }
-    let n = m.len();
-    let _ = LOGOS.set(m);
-    n
-}
-
-fn logo_fichier(cle: &str) -> Option<&'static String> {
-    LOGOS.get().and_then(|m| m.get(cle))
+    m
 }
 
 /// `logoKey` : le nom exact, puis le plus long préfixe en tirets qui est un logo connu, puis le nom de l'image.
-pub fn cle_logo(db: &Db, nom: &str) -> Option<String> {
-    let l = LOGOS.get()?;
+pub fn cle_logo(l: &Logos, db: &Db, nom: &str) -> Option<String> {
     let mut n = nom.to_lowercase();
     if let Some(i) = n.rfind(['-', '_']) {
         if i + 1 < n.len() && n[i + 1..].bytes().all(|b| b.is_ascii_digit()) {
@@ -246,7 +241,7 @@ pub fn initiales(nom: &str) -> String {
 }
 
 fn app_icone(p: &Page, nom: &str) -> String {
-    match cle_logo(p.db, nom) {
+    match cle_logo(p.logos, p.db, nom) {
         Some(k) => gabarit("app_img", &[("base_html", p.base()), ("key", &k), ("name", nom)]),
         None => gabarit("app_ini", &[("name", nom), ("ini", &initiales(nom))]),
     }
@@ -387,6 +382,7 @@ pub struct Env<'a> {
     pub cfg: &'a Config,
     pub etat: &'a crate::webhook::Etat,
     pub fz: &'a Fuseau,
+    pub logos: &'a Logos,
     pub now: i64,
     pub log: &'a dyn Fn(&str),
     /// `UI_AUTH=none`.
@@ -430,7 +426,7 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
     }
     if let Some(cle) = sub.strip_prefix("/logo/") {
         let valide = !cle.is_empty() && cle.len() <= 80 && cle.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b));
-        return Some(match valide.then(|| logo_fichier(cle)).flatten().and_then(|f| std::fs::read(f).ok()) {
+        return Some(match valide.then(|| env.logos.get(cle)).flatten().and_then(|f| std::fs::read(f).ok()) {
             Some(corps) => Reponse {
                 code: 200,
                 entetes: vec![("Content-Type".into(), "image/png".into()), ("Cache-Control".into(), "private, max-age=86400".into()), ("X-Content-Type-Options".into(), "nosniff".into())],
@@ -446,7 +442,7 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         return Some(actions::voir_autre(&format!("{base}/integrations")));
     }
     let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
-    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, user, secours: false, now: env.now, query: url_search(&r.requete) };
+    let page = Page { db: &db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours: false, now: env.now, query: url_search(&r.requete) };
     let html = match sub {
         "/alerts" => Some(alertes::page_alertes(&page, "alerts")),
         "/alerts/events" => Some(alertes::page_alertes(&page, "events")),
@@ -458,4 +454,110 @@ pub fn servir(env: &Env, r: &Requete) -> Option<Reponse> {
         }
     };
     html.map(actions::html_ok)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::alerts::Options;
+    use crate::store::open_db;
+    use std::sync::Mutex;
+
+    fn etat() -> crate::webhook::Etat {
+        crate::webhook::Etat { db: Mutex::new(open_db(":memory:").unwrap_or_else(|e| panic!("{e}"))), secret: None, instance: "main".into(), options: Options::default(), envoi: Box::new(|_| {}) }
+    }
+    fn cfg() -> Config {
+        Config::depuis(&|k| (k == "DOZZLE_URL").then(|| "http://d".to_string())).unwrap_or_else(|e| panic!("{e}"))
+    }
+    fn get(chemin: &str, requete: &str) -> Requete {
+        Requete { methode: "GET".into(), chemin: chemin.into(), requete: requete.into(), entetes: vec![], corps: vec![] }
+    }
+    fn corps(r: &Reponse) -> String {
+        String::from_utf8_lossy(&r.corps).to_string()
+    }
+
+    #[test]
+    fn parametres_de_formulaire_comme_urlsearchparams() {
+        assert_eq!(url_search("a=1&b=%C3%A9+x&a=2&c&=v"), vec![("a".into(), "1".into()), ("b".into(), "é x".into()), ("a".into(), "2".into()), ("c".into(), "".into()), ("".into(), "v".into())]);
+        assert_eq!(url_search("x=%zz%4"), vec![("x".into(), "%zz%4".into())]);
+    }
+
+    #[test]
+    fn fenetres_et_initiales() {
+        assert_eq!(fenetre_ms("15m"), Some(900_000));
+        assert_eq!(fenetre_ms("7d"), Some(604_800_000));
+        for mauvais in ["", "m", "0d", "367d", "5x", "1.5h", "-1h", "+3h", " 3h"] {
+            assert_eq!(fenetre_ms(mauvais), None, "{mauvais:?}");
+        }
+        assert_eq!((initiales("web-1").as_str(), initiales("a").as_str(), initiales("").as_str(), initiales("ünï_x").as_str()), ("W1", "A", "?", "ÜX"));
+    }
+
+    #[test]
+    fn l_interface_exige_une_authentification_declaree() {
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        let logos = Logos::new();
+        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, sans_auth, en_tete_confiance: en_tete.map(String::from) };
+        let r = get("/reporting/alerts", "");
+        assert_eq!(servir(&env(false, None), &r).map(|x| x.code), Some(403));
+        assert_eq!(servir(&env(false, Some("x-user")), &r).map(|x| x.code), Some(401));
+        let mut avec = get("/reporting/alerts", "");
+        avec.entetes.push(("X-User".into(), "fred".into()));
+        let ok = servir(&env(false, Some("x-user")), &avec).unwrap_or_else(|| panic!("hors interface"));
+        assert!(ok.code == 200 && corps(&ok).contains(r#"class="avatar""#) && corps(&ok).contains(">F</a>"));
+        assert_eq!(servir(&env(true, None), &r).map(|x| x.code), Some(200));
+    }
+
+    #[test]
+    fn un_corps_de_formulaire_trop_gros_rend_500() {
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let mut r = get("/reporting/alerts/1", "");
+        r.methode = "POST".into();
+        r.corps = vec![b'a'; 32_001];
+        assert_eq!(servir(&env, &r).map(|x| (x.code, corps(&x))), Some((500, "internal error".to_string())));
+        r.corps = vec![b'a'; 32_000];
+        assert_eq!(servir(&env, &r).map(|x| x.code), Some(405));
+    }
+
+    // Lignes d'événements : l'oracle de l'unité 5a n'en sème pas (faux Dozzle sans flux) ; ce test ne vaut QUE ce qu'il affirme — la lecture du code de l'ancien.
+    #[test]
+    fn l_onglet_evenements_rend_les_lignes_de_la_base() {
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        {
+            let db = e.db.lock().unwrap_or_else(|p| p.into_inner());
+            for (ts, nom, niveau, detail) in [(100_000, "die", "error", r#"{"exitCode":"137"}"#), (200_000, "kill", "warning", "pas du json"), (300_000, "start", "info", "{}"), (400_000, "oom", "error", "null")] {
+                db.exec(&format!("INSERT INTO events(ts,instance_id,host,container_name,name,level,detail) VALUES({ts},'main','h1','db-1','{nom}','{niveau}','{detail}')")).unwrap_or_else(|x| panic!("{x}"));
+            }
+        }
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let page = corps(&servir(&env, &get("/reporting/alerts/events", "")).unwrap_or_else(|| panic!("hors interface")));
+        assert!(page.contains("Container event: die (exit code 137)"), "{page}");
+        assert!(page.contains("Container event: kill pas du json") && page.contains("Container event: oom null"));
+        assert!(!page.contains("Container event: start"), "le bruit `start` est masqué sans raw=1");
+        let brut = corps(&servir(&env, &get("/reporting/alerts/events", "raw=1&lv=error")).unwrap_or_else(|| panic!("hors interface")));
+        assert!(brut.contains("Container event: die") && !brut.contains("Container event: kill"));
+    }
+
+    #[test]
+    fn les_logos_sont_servis_depuis_le_dossier_d_actifs() {
+        let d = std::env::temp_dir().join(format!("dzr-logos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("stack-logos")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(d.join("stack-logos/Web.png"), b"PNG").unwrap_or_else(|e| panic!("{e}"));
+        let logos = charger_logos(&d.to_string_lossy());
+        assert_eq!(logos.len(), 1);
+        let (c, e) = (cfg(), etat());
+        let fz = Fuseau::utc();
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let r = servir(&env, &get("/reporting/logo/web", "")).unwrap_or_else(|| panic!("hors interface"));
+        assert_eq!((r.code, r.corps.as_slice()), (200, &b"PNG"[..]));
+        assert!(r.entetes.iter().any(|(k, v)| k == "Cache-Control" && v == "private, max-age=86400"));
+        assert_eq!(servir(&env, &get("/reporting/logo/autre", "")).map(|x| x.code), Some(404));
+        let db = e.db.lock().unwrap_or_else(|p| p.into_inner());
+        assert_eq!(cle_logo(&logos, &db, "web-3").as_deref(), Some("web"), "préfixe en tirets, suffixe numérique ôté");
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

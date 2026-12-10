@@ -4,7 +4,7 @@
      Le pied de page légal et Umami (opt-in) viennent du CMP : jamais le script Umami en dur.
      Emplacements : {{base}} = BASE_PATH, {{titre}}, {{corps_html}}, {{umami_site}}, {{lang}}, {{dict_html}}.
      Pièces 1-2 (OIDC oidc_gate + porte de secours) : côté serveur, appli/src/auth.rs (non commencé).
-     Écart 37 : la tête (<head>) est celle du socle (CSS et JS en fichiers statiques) ; le corps, de `<body>` à la fin, est
+     Écart 37 : la tête du document est celle du socle (CSS et JS en fichiers statiques) ; le corps, de la balise ouvrante du corps à la fin, est
      celui de l'ancienne interface, à l'octet (`shell.html`). Le `<header>` du socle (data-session, boutons) n'existe plus
      dans le corps : l'avatar de l'ancien en tient lieu (la session viendra avec U6). -->
 <html lang="{{lang}}">

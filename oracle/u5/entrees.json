@@ -1,0 +1,777 @@
+{
+ "horloge_cas": "2026-12-08 10:00:00",
+ "webhooks": [
+  {
+   "at": "2026-12-07 22:00:00",
+   "corps": "{\"id\":\"n1\",\"type\":\"log\",\"container\":{\"id\":\"c1aaaaaaaaaa\",\"name\":\"web-1\",\"hostId\":\"h1\",\"hostName\":\"vm-a\"},\"log\":{\"message\":\"connection refused to 10.0.0.5:5432\",\"timestamp\":1796680800000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-07T22:00:00Z\"}"
+  },
+  {
+   "at": "2026-12-07 22:00:20",
+   "corps": "{\"id\":\"n2\",\"type\":\"log\",\"container\":{\"id\":\"c1aaaaaaaaaa\",\"name\":\"web-1\",\"hostId\":\"h1\",\"hostName\":\"vm-a\"},\"log\":{\"message\":\"connection refused to 10.0.0.9:5432\",\"timestamp\":1796680820000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-07T22:00:20Z\"}"
+  },
+  {
+   "at": "2026-12-07 22:30:00",
+   "corps": "{\"id\":\"n3\",\"type\":\"log\",\"container\":{\"id\":\"c1aaaaaaaaaa\",\"name\":\"web-1\",\"hostId\":\"h1\",\"hostName\":\"vm-a\"},\"log\":{\"message\":\"connection refused to 10.0.0.7:5432\",\"timestamp\":1796682600000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-07T22:30:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 07:00:00",
+   "corps": "{\"id\":\"n4\",\"type\":\"event\",\"container\":{\"id\":\"c2bbbbbbbbbb\",\"name\":\"db-1\",\"hostId\":\"h1\",\"hostName\":\"vm-a\"},\"event\":{\"name\":\"die\",\"actorId\":\"c2bbbbbbbbbb\",\"attributes\":{\"exitCode\":\"137\"}},\"subscription\":{\"id\":10,\"name\":\"[reporting] die\"},\"timestamp\":\"2026-12-08T07:00:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 08:30:00",
+   "corps": "{\"id\":\"n5\",\"type\":\"metric\",\"container\":{\"id\":\"c3cccccccccc\",\"name\":\"web-2\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"stat\":{\"cpu\":95.2,\"memory\":40.1,\"memoryUsage\":80000000},\"subscription\":{\"id\":11,\"name\":\"[reporting] cpu\",\"metricExpression\":\"cpu >= 90\"},\"timestamp\":\"2026-12-08T08:30:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:55:00",
+   "corps": "{\"id\":\"n6\",\"type\":\"log\",\"container\":{\"id\":\"c3cccccccccc\",\"name\":\"web-2\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"slow request 4821 ms <script>x</script>\",\"timestamp\":1796723700000,\"level\":\"warn\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:55:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:57:00",
+   "corps": "{\"id\":\"n7\",\"type\":\"event\",\"container\":{\"id\":\"c4dddddddddd\",\"name\":\"db-2\",\"hostId\":\"h1\",\"hostName\":\"vm-a\"},\"event\":{\"name\":\"oom\",\"actorId\":\"c4dddddddddd\",\"attributes\":{\"image\":\"postgres:16\",\"name\":\"db-2\"}},\"subscription\":{\"id\":10,\"name\":\"[reporting] die\"},\"timestamp\":\"2026-12-08T09:57:00Z\"}"
+  },
+  {
+   "at": "2026-12-08 09:58:00",
+   "corps": "{\"id\":\"n8\",\"type\":\"log\",\"container\":{\"id\":\"c5eeeeeeeeee\",\"name\":\"web-3\",\"hostId\":\"h2\",\"hostName\":\"vm-b\"},\"log\":{\"message\":\"\\u00dcn\\u00efcode \\u00ab erreur \\u00bb \\u65e5\\u672c\\u8a9e \\u2014 panic: out of memory\",\"timestamp\":1796723880000,\"level\":\"error\"},\"subscription\":{\"id\":9,\"name\":\"[reporting] errors\"},\"timestamp\":\"2026-12-08T09:58:00Z\"}"
+  }
+ ],
+ "llm": [
+  {
+   "contient": "response_format",
+   "corps": "{\"choices\":[{\"message\":{\"content\":\"{\\\"title\\\": \\\"Faux titre <b>\\\", \\\"summary\\\": \\\"Résumé du faux modèle & ses limites.\\\"}\"}}]}"
+  },
+  {
+   "contient": "Root cause of alert #1",
+   "corps": "{\"choices\":[{\"message\":{\"content\":\"Cause racine : la base refuse les connexions.\\nCorrectif : redémarrer <db>.\"}}]}"
+  },
+  {
+   "contient": "Root cause of alert #2",
+   "corps": "{\"choices\":[{\"message\":{\"content\":\"   \"}}]}"
+  },
+  {
+   "contient": "Root cause of alert #3",
+   "statut": 500,
+   "corps": "{\"choices\":[{\"message\":{\"content\":\"boom\"}}]}"
+  },
+  {
+   "contient": "Fleet overview",
+   "corps": "{\"choices\":[{\"message\":{\"content\":\"Flotte : rien d'anormal.\"}}]}"
+  },
+  {
+   "contient": "Alert #",
+   "corps": "{\"choices\":[{\"message\":{\"content\":\"Réponse riche\\nsur deux lignes <b>gras</b> & co\"}}]}"
+  }
+ ],
+ "cas": [
+  {
+   "id": "alertes",
+   "methode": "GET",
+   "chemin": "/reporting/alerts",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "alertes-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "alertes-accept-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts",
+   "entetes": {
+    "Accept-Language": "fr-BE,fr;q=0.9"
+   },
+   "corps": ""
+  },
+  {
+   "id": "alertes-cookie-prime",
+   "methode": "GET",
+   "chemin": "/reporting/alerts",
+   "entetes": {
+    "Cookie": "x=1; lang=en",
+    "Accept-Language": "fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "alertes-7j",
+   "methode": "GET",
+   "chemin": "/reporting/alerts?w=7d",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "alertes-barre-finale",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "evenements-error",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?lv=error",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-warn",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?lv=warn",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-info",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?lv=info",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-autre",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?lv=autre",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-brut",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?raw=1",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-recherche",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?q=web+%26+db&lv=error&raw=1",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-recherche-vide",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?q=%20%20",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-2",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=2",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-abc",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=abc",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-0",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=0",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-0x2",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=0x2",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-1m5",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=1.5",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-99",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=99",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-m3",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=-3",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-Infinity",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=Infinity",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "evenements-p-vide",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/events?p=",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "sourdines-vide",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/muted",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-1",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-2",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-3",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-4",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/4",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-5",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/5",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-6",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/6",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-7",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/7",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-8",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/8",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-1-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "detail-4-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/4",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "detail-barre-finale",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/1/",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-absente",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/999",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-zero",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/0",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-non-numerique",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/abc",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "ask",
+   "methode": "GET",
+   "chemin": "/reporting/ask",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "ask-fr",
+   "methode": "GET",
+   "chemin": "/reporting/ask",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "redirection-reglages",
+   "methode": "GET",
+   "chemin": "/reporting/settings",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "redirection-lien",
+   "methode": "GET",
+   "chemin": "/reporting/link",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "redirection-chat",
+   "methode": "GET",
+   "chemin": "/reporting/integrations/chat",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "redirection-integrations-x",
+   "methode": "GET",
+   "chemin": "/reporting/integrations/x/y",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "inconnue",
+   "methode": "GET",
+   "chemin": "/reporting/nope",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "hors-ui",
+   "methode": "GET",
+   "chemin": "/autre",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "prefixe-proche",
+   "methode": "GET",
+   "chemin": "/reporting-x/alerts",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "logo-inconnu",
+   "methode": "GET",
+   "chemin": "/reporting/logo/zzz",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "logo-invalide",
+   "methode": "GET",
+   "chemin": "/reporting/logo/Zz",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "methode-put",
+   "methode": "PUT",
+   "chemin": "/reporting/alerts",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "methode-delete",
+   "methode": "DELETE",
+   "chemin": "/reporting/ask",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-sans-action",
+   "methode": "POST",
+   "chemin": "/reporting/alerts",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": ""
+  },
+  {
+   "id": "post-action-inconnue",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=zzz"
+  },
+  {
+   "id": "post-chemin-inconnu",
+   "methode": "POST",
+   "chemin": "/reporting/nope",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=ask"
+  },
+  {
+   "id": "post-ask-alerte-1",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=ask&q=h%C3%A9+%3Cb%3Ello%3C%2Fb%3E"
+  },
+  {
+   "id": "post-ask-alerte-1-fr",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "lang=fr"
+   },
+   "corps": "action=ask"
+  },
+  {
+   "id": "post-ask-alerte-2",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=ask&q="
+  },
+  {
+   "id": "post-ask-absente",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/999",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=ask"
+  },
+  {
+   "id": "post-enquete-1",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=investigate"
+  },
+  {
+   "id": "detail-1-enquete",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "detail-1-enquete-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "post-enquete-2-vide",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=investigate"
+  },
+  {
+   "id": "detail-2-enquete-vide",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-enquete-2-vide-fr",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "lang=fr"
+   },
+   "corps": "action=investigate"
+  },
+  {
+   "id": "detail-2-enquete-vide-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "post-enquete-3-erreur",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=investigate"
+  },
+  {
+   "id": "detail-3-enquete-erreur",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-enquete-absente",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/999",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=investigate"
+  },
+  {
+   "id": "post-pouce-haut-3",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=rate_up"
+  },
+  {
+   "id": "detail-3-pouce-haut",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-pouce-haut-3-bis",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=rate_up"
+  },
+  {
+   "id": "detail-3-pouce-efface",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-pouce-bas-3",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=rate_down"
+  },
+  {
+   "id": "detail-3-pouce-bas",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/3",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-pouce-absente",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/999",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=rate_up"
+  },
+  {
+   "id": "post-corrige-4",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/4",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=fix"
+  },
+  {
+   "id": "detail-4-corrigee",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/4",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "alertes-apres-correctif",
+   "methode": "GET",
+   "chemin": "/reporting/alerts",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "post-corrige-absente",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/999",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=fix"
+  },
+  {
+   "id": "post-sourdine-2",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=mute"
+  },
+  {
+   "id": "detail-2-sourdine",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/2",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "sourdines",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/muted",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "sourdines-fr",
+   "methode": "GET",
+   "chemin": "/reporting/alerts/muted",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "post-sourdine-1",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/1",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=mute"
+  },
+  {
+   "id": "post-sourdine-absente",
+   "methode": "POST",
+   "chemin": "/reporting/alerts/999",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=mute"
+  },
+  {
+   "id": "alertes-apres-sourdines",
+   "methode": "GET",
+   "chemin": "/reporting/alerts",
+   "entetes": {},
+   "corps": ""
+  },
+  {
+   "id": "alertes-7j-apres",
+   "methode": "GET",
+   "chemin": "/reporting/alerts?w=7d",
+   "entetes": {
+    "Cookie": "lang=fr"
+   },
+   "corps": ""
+  },
+  {
+   "id": "post-ask-flotte",
+   "methode": "POST",
+   "chemin": "/reporting/ask",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "action=ask&q=quoi+de+neuf"
+  },
+  {
+   "id": "post-ask-flotte-fr",
+   "methode": "POST",
+   "chemin": "/reporting/ask",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "lang=fr"
+   },
+   "corps": "action=ask"
+  },
+  {
+   "id": "post-ask-sans-action",
+   "methode": "POST",
+   "chemin": "/reporting/ask",
+   "entetes": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "corps": "q=x"
+  }
+ ]
+}

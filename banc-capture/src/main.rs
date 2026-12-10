@@ -20,6 +20,7 @@ mod fake;
 #[path = "../../appli/src/llm/faux.rs"]
 mod faux_llm;
 mod masques;
+mod u5;
 
 use std::net::UdpSocket;
 use std::path::{Path, PathBuf};
@@ -280,11 +281,12 @@ fn main() {
         Some("image") => image(&o).map(|_| ()),
         Some("llm-faux") => faux_llm_servir(valeur("--port").and_then(|p| p.parse().ok()).unwrap_or(18_099)),
         Some("capture") => capture(&o),
+        Some("u5") => u5::lancer(&o, valeur("--entrees").unwrap_or_else(|| "oracle/u5/entrees.json".into()).as_str(), valeur("--attendus").unwrap_or_else(|| "oracle/u5/attendus.json".into()).as_str()),
         Some("comparer") => match (args.get(1), args.get(2)) {
             (Some(a), Some(b)) => comparer(Path::new(a), Path::new(b)).map(|r| print!("{r}")).map_err(|r| r.trim_end().to_string()),
             _ => Err("usage : banc-capture comparer <dossier-a> <dossier-b>".into()),
         },
-        _ => Err("usage : banc-capture reseau | image | capture [--cas F] | comparer A B [--cas F] [--sortie D] [--ts-src D] [--hote user@ip] [--port-ssh N]".into()),
+        _ => Err("usage : banc-capture reseau | image | capture [--cas F] | u5 [--entrees F --attendus F] | comparer A B [--cas F] [--sortie D] [--ts-src D] [--hote user@ip] [--port-ssh N]".into()),
     };
     if let Err(e) = r {
         eprintln!("banc-capture : {e}");

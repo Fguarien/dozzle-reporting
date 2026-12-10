@@ -179,7 +179,7 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &
 }
 
 fn page_de<'a>(env: &'a Env, db: &'a crate::store::Db, lang: Lang, user: Option<String>, secours: bool) -> Page<'a> {
-    Page { db, cfg: env.cfg, lang, fz: env.fz, user, secours, now: env.now, query: vec![] }
+    Page { db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: vec![] }
 }
 
 fn opt_nul(v: &Val) -> String {

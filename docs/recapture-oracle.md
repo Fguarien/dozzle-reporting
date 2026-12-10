@@ -50,3 +50,19 @@ tests) ; il journalise chaque requête reçue À L'OCTET (seule la valeur de `ho
 Les scénarios (129) : environnement (barre finale, clé absente/vide, modèles par défaut, 7 langues), chaque forme de réponse de `chat` (contenu,
 `reasoning_content`, `reasoning`, vide, null, corps `null`, `choices` absent/null/vide, 422/429/500, coupure, lenteur, injoignable, 23 JSON illisibles),
 `ask`, `investigate`, `summarizeAlert`, `ensureFix`, et la revue (repli par bloc, bloc en échec, blocs aux limites, réconciliation, réouverture).
+
+## Unité 5a (interface : routage, `/ask`, `/alerts*`, actions POST d'alerte) — `oracle/u5/{entrees,attendus}.json`
+
+L'ancien TypeScript tourne dans un conteneur jetable de vm-compute-01, **horloge figée par libfaketime** (image dérivée de `dzr-oracle:<sha>` : un `FROM`, un
+`RUN apk add libfaketime`, construite par `banc-capture u5` ; `FAKETIME_TIMESTAMP_FILE` relu à chaque appel, `FAKETIME_DONT_FAKE_MONOTONIC=1`), face à un
+faux Dozzle SANS flux d'événements (`fake::dozzle(0, …)` : `/api/events/stream` rend 404, le collecteur de l'ancien n'écrit rien) et au faux LiteLLM scripté de
+l'unité 4 (`appli/src/llm/faux.rs`, règles de `entrees.json` ; leur `corps` est la RÉPONSE HTTP complète, pas le texte).
+
+    banc-capture u5 [--entrees oracle/u5/entrees.json] [--attendus oracle/u5/attendus.json]
+
+`entrees.json` : `webhooks` (chacun avec son heure `at`, UTC : le fichier d'horloge est réécrit avant chaque semis), `horloge_cas` (heure de tous les cas),
+`llm` (règles du faux LiteLLM), `cas` (méthode, chemin, en-têtes, corps de formulaire). Deux passes sur deux conteneurs neufs, comparées ; sinon rien n'est écrit
+(`attendus.passe2.json` sert à classer le bruit). Aucun masque : l'horloge est figée et `DOZZLE_INSTANCE_NAME=oracle` fixe le libellé de l'instance.
+Chaque attendu : `statut`, `entetes` (liste de `banc-capture/src/u5.rs`), `corps` à partir de `<body>`, `llm` (requêtes reçues par le faux LiteLLM PENDANT ce cas, à l'octet).
+Le port rejoue (`appli/src/pages/oracle.rs`, test `les_cas_de_l_ancien_sont_rejoues_a_l_octet`) : mêmes webhooks à la même heure (`traiter` reçoit `now`), mêmes cas.
+Un attendu qui change doit s'expliquer par un changement de l'ancien code ; jamais à la main.
