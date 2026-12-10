@@ -45,8 +45,23 @@ pub fn decouper(url: &str) -> Result<(String, String), String> {
 
 /// Ouvre la connexion TCP (bornée par `delai`) et, pour une URL `https://`, y pose la session TLS (nom vérifié = l'hôte de l'URL).
 fn ouvrir(url: &str, hote: &str, delai: Duration) -> Result<Flux, String> {
-    let adr = hote.to_socket_addrs().map_err(|e| format!("résolution de {hote} : {e}"))?.next().ok_or_else(|| format!("{hote} : aucune adresse"))?;
-    let tcp = TcpStream::connect_timeout(&adr, delai).map_err(|e| format!("connexion à {hote} : {e}"))?;
+    let adresses: Vec<_> = hote.to_socket_addrs().map_err(|e| format!("résolution de {hote} : {e}"))?.collect();
+    if adresses.is_empty() {
+        return Err(format!("{hote} : aucune adresse"));
+    }
+    // Toutes les adresses dans l'ordre (un nom peut rendre ::1 avant 127.0.0.1) : la première qui répond.
+    let mut derniere = String::new();
+    let mut ouverte = None;
+    for adr in &adresses {
+        match TcpStream::connect_timeout(adr, delai) {
+            Ok(s) => {
+                ouverte = Some(s);
+                break;
+            }
+            Err(e) => derniere = e.to_string(),
+        }
+    }
+    let tcp = ouverte.ok_or_else(|| format!("connexion à {hote} : {derniere}"))?;
     tcp.set_read_timeout(Some(delai)).map_err(|e| e.to_string())?;
     tcp.set_write_timeout(Some(delai)).map_err(|e| e.to_string())?;
     if url.starts_with("https://") {
