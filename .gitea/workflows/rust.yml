@@ -12,6 +12,7 @@ on:
     branches: [port-rust]
 permissions:
   contents: read
+  packages: write
 jobs:
   ci:
     name: ci
@@ -42,3 +43,19 @@ jobs:
         run: |
           env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             cargo nextest run --locked --offline --no-fail-fast --workspace
+      # Le banc d'enregistrement de l'oracle (banc-capture) se CONSTRUIT ICI, jamais par un cargo sur un hôte (décision du coordinateur, 2026-12-10) : binaire release publié en
+      # paquet générique Gitea `banc-capture/<sha12>`, récupéré ensuite par `gitea-api` et exécuté depuis vm-claude (il pilote vm-compute-01 par ssh). Jeton réservé à l'étape de dépôt.
+      - name: banc-capture (build release)
+        run: |
+          env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            cargo build --release --locked --offline -p banc-capture
+          sha256sum target/release/banc-capture
+      - name: banc-capture (dépôt en paquet générique)
+        env:
+          JETON: ${{ gitea.token }}
+        run: |
+          set -eu
+          URL="https://gitea.savethemall.eu/api/packages/analogique/generic/banc-capture/$(printf '%.12s' "$SHA")/banc-capture"
+          curl -sS -o /dev/null --user "ci:${JETON}" -X DELETE "$URL" || true
+          curl -fsS -o /dev/null --user "ci:${JETON}" -X PUT --upload-file target/release/banc-capture "$URL"
+          echo "publié : $URL"
