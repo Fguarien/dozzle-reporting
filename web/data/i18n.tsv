@@ -1,266 +1,266 @@
-# clé<TAB>français<TAB>anglais — extrait de i18n.ts de l'ancien (FR/EN seulement : écart 38)
-overview	Vue d'ensemble	Overview
-findings	Constats	Findings
-updates	Mises à jour	Updates
-alerts	Alertes	Alerts
-logs	Logs	Logs
-metrics	Métriques	Metrics
-instances	Instances	Instances
-integrations	Intégrations	Integrations
-allInstances	Toutes les instances	All instances
-sentToday	{n} notification(s) envoyée(s) aujourd'hui	{n} notification(s) sent today
-noneToday	Aucune notification envoyée aujourd'hui	No notification sent today
-weekLine	Alertes cette semaine : {sent} envoyées, {quiet} gardées sous silence ({pct} %)	Alerts this week: {sent} sent, {quiet} kept quiet ({pct}%)
-viewAlerts	Voir les alertes	View alerts
-errChart	Erreurs dans le temps	Errors over time
-errLines	lignes d'erreur	error lines
-pinExit	Arrêts et OOM	Exits & OOM
-pinUpdate	Mises à jour	Updates
-lastSeen	Dernière fois {when}	Last seen {when}
-chartWin	Fenêtre	Window
-whatHappened	Ce qui s'est passé	What happened
-last24h	Dernières 24 heures	Last 24 hours
-worthFixing	Ce qui mérite d'être corrigé	What's worth fixing
-nothingToFix	Rien à corriger d'après la dernière revue des logs.	Nothing needs fixing as of the last log review.
-resources24h	Ressources · 24 h	Resources · 24h
-allMetrics	Toutes les métriques	All metrics
-acrossN	sur {n} conteneurs	across {n} containers
-cpu	CPU	CPU
-memory	Mémoire	Memory
-cpuNote	Un conteneur avec une limite CPU se mesure par rapport à cette limite : le CPU peut donc sembler élevé.	A container with a CPU limit reports against that limit, so CPU can read high.
-fixTitle	Suggestion de correction	Suggested fix
-fixFallback	Ouvrez les logs de {names}, repérez la première erreur après le dernier changement et corrigez celle-là d'abord.	Open the logs of {names}, find the first error after the last change and fix that one first.
-linesN	{n} lignes	{n} lines
-viewLogs	Voir les logs	View logs
-viewLogsArrow	Voir les logs	View logs
-reviewRests	Sur quoi repose la revue	What the review rests on
-prevNone	Aucun autre hôte n'a journalisé ceci ces 30 derniers jours.	No other host logged this in the last 30 days.
-prevSome	Journalisé par {n} autre(s) hôte(s) ces 30 derniers jours : cela vient probablement de l'appli, pas de cette installation.	Logged by {n} other host(s) in the last 30 days, so it likely comes from the app, not this setup.
-wasUseful	Était-ce utile ?	Was this useful?
-chkLogs	Lignes error et warn de {names} sur 24 h ({n} lignes)	Error and warn lines of {names} over 24 h ({n} lines)
-chkPrev	Même niveau et même nom de conteneur sur les autres hôtes, 30 jours	Same level and container name on the other hosts over 30 days
-chkAlerts	Alertes des mêmes conteneurs sur 24 h ({n})	Alerts of the same containers over 24 h ({n})
-chkFix	Suggestion de correction	Suggested fix
-noLines	Aucune ligne de log indexée pour ce constat pour l'instant.	No log line indexed for this finding yet.
-followUp	Question de suivi	Follow-up question
-agoNow	à l'instant	just now
-tipAlert	Alerte envoyée : {title}	Alert sent: {title}
-tipExit	Arrêt / OOM : {name}	Exit / OOM: {name}
-tipUpdate	Mise à jour : {name}	Update: {name}
-tipResolved	Résolu : {name}	Resolved: {name}
-tipErrN	{n} lignes d'erreur	{n} error lines
-tipErr1	1 ligne d'erreur	1 error line
-tipMatches	{n} correspondances de règles	{n} rule matches
-tipEvN	{n} événements	{n} events
-tipErrs	{n} erreurs	{n} errors
-tipWarns	{n} avertissements	{n} warnings
-tipLines	{n} lignes	{n} lines
-tipSample	Échantillon	Sample
-alertSent	Alerte envoyée	Alert sent
-suppressed	Gardée sous silence	Kept quiet
-muted	En sourdine	Muted
-resolved	Résolu	Resolved
-events	Événements	Events
-noAlerts	Aucune alerte sur cette période.	No alerts in this window.
-findingsIntro	Ce que la revue des logs a jugé utile de corriger, toutes instances confondues. Un constat reste ouvert tant que les erreurs continuent.	What the log review judged worth fixing, across every instance. Findings stay open until the errors behind them stop.
-nextReview	Prochaine revue {when} · quotidienne	Next review {when} · daily
-needsAttention	À traiter	Needs attention
-all	Tous	All
-ignored	Ignorés	Ignored
-noLlm	La revue des logs exige un LLM : renseigner LLM_BASE_URL.	The log review needs an LLM: set LLM_BASE_URL.
-updatesIntro	Chaque changement d'image ou de configuration, fait dans Dozzle ou en dehors.	Every container image and configuration change, whether it was made in Dozzle or outside it.
-noUpdates	Aucun changement enregistré.	No change recorded yet.
-alertsIntro	Ce qui vous est parvenu, les événements bruts derrière, et ce qui est en sourdine.	What reached you, the raw events behind it, and what is muted.
-noMutes	Rien n'est en sourdine.	Nothing is muted.
-logsIntro	Chaque ligne que les conteneurs ont journalisée, cherchable avec LogsQL.	Every line your containers have logged, searchable with LogsQL.
-search	Chercher	Search
-query	Texte ou regex	Text or regex
-container	Conteneur	Container
-window	Fenêtre	Window
-metricsIntro	CPU, mémoire, réseau et disque de chaque conteneur remonté par vos instances.	CPU, memory, network and disk for every container your instances report.
-running	En cours	Running
-sortBy	Trier par	Sort by
-peak	pic	peak
-ofLimit	de la limite	of limit
-hosts	hôtes	hosts
-containers	conteneurs	containers
-online	En ligne	Online
-offline	Hors ligne	Offline
-instancesIntro	Instances Dozzle suivies par ce serveur.	Dozzle instances this server reports on.
-integrationsIntro	Où partent les alertes et comment les clients IA se branchent.	Where alerts get delivered and how AI clients connect.
-mcpEndpoint	Point d'accès MCP	MCP endpoint
-notifyChannel	Canal de notification	Notification channel
-none	aucun	none
-theme	Thème	Theme
-auto	Auto	Auto
-light	Clair	Light
-dark	Sombre	Dark
-signOut	Se déconnecter	Sign out
-status	Statut	Status
-source	Règle	Rule
-level	Niveau	Level
-when	Quand	When
-absorbed	lots suivants absorbés	follow-up batches absorbed
-eventsN	{n} événement(s)	{n} event(s)
-daysOpen	ouvert depuis {n} jour(s)	open {n} day(s)
-why	Pourquoi c'est important	Why it matters
-fix	Correctif proposé	Suggested fix
-searchAsk	Chercher dans les logs…	Search logs or ask…
-showAll	Tout afficher ({n})	Show all {n}
-stillHappening	Toujours en cours · jour {n}	Still happening · day {n}
-cpuNow	CPU maintenant	CPU now
-ofTotal	{used} sur {total}	{used} of {total}
-newError	nouvelle erreur	new error
-firstSeen	Vu d'abord le {when}	First seen {when}
-selfHosted	SELF-HOSTED	SELF-HOSTED
-brand	Dozzle Cloud	Dozzle Cloud
-notifications	Notifications	Notifications
-chat	Chat	Chat
-mcp	MCP	MCP
-viewer	Conteneurs	Containers
-viewerSettings	Réglages	Settings
-muteNotif	Mettre les notifications en sourdine	Mute notifications
-notifChannels	Canaux de notification	Notification channels
-emailNotif	Notifications par e-mail	Email notifications
-dailyReport	Rapport quotidien	Daily report
-connectedNow	Connecté	Connected now
-filterContainers	Filtrer les conteneurs	Filter containers
-logsql	LogsQL	LogsQL
-volume	Volume	Volume
-method	Méthode	Method
-message	Message · chemin	Message · path
-duration	Durée	Duration
-changeTime	Changer l'heure	Change time
-ofN	{shown} sur {total}	{shown} of {total}
-allContainers	Tous les conteneurs	All containers
-muteHint	Couper temporairement tous les canaux. Les alertes restent enregistrées et visibles au tableau de bord.	Temporarily silence all notification channels. Alerts are still recorded and visible in the dashboard.
-mute1h	1 heure	1 hour
-mute8h	8 heures	8 hours
-muteTomorrow	Jusqu'à demain	Until tomorrow
-muteWeek	Jusqu'à la semaine prochaine	Until next week
-addChannel	Ajouter un canal	Add channel
-chatIntro	Pas de chat branché ici. Les alertes partent par le canal de notification.	Chat platforms are not wired here. Alerts go through the notification channel.
-backMetrics	Toutes les métriques	All metrics
-goLive	En direct	Go live
-liveOn	Direct	Live
-alertFired	Alerte déclenchée {when}	Alert fired {when}
-metricAlert	Alerte métrique	Metric alert
-eventsHint	Alertes et événements de cycle de vie sur cette fenêtre	Alerts and lifecycle events in this window
-stoppedChip	Arrêté	Stopped
-hostTotalsHint	Les totaux additionnent ce que rapportent les conteneurs : ce qui est hors conteneur n'est pas compté.	Totals add up what containers report, so anything outside a container is not counted.
-cpuPeak	Pic CPU	CPU peak
-memPeak	Pic mémoire	Mem peak
-network	Réseau	Network
-disk	Disque	Disk I/O
-agent	agent	agent
-serverRole	serveur	server
-open	Ouvrir	Open
-whatLogsShow	Ce que montrent les logs	What the logs show
-noChat	Aucune intégration chat configurée.	No chat integration configured.
-events24h	Dernières 24 heures	Last 24 hours
-evidence	Éléments de preuve	Evidence
-viewInLogs	Voir dans les logs	View in logs
-addedAfter	Ajouté après l'envoi de l'alerte ({n})	Added after the alert was sent ({n})
-sevWarning	Avertissement	Warning
-sevCritical	Critique	Critical
-sevInfo	Info	Info
-rulesMatched	Fréquence de déclenchement de vos règles	How often your rules matched
-matchesN	{n} déclenchements	{n} matches
-searchNotifs	Rechercher dans les notifications...	Search notifications...
-rangeOf	{a}-{b} sur {n}	{a}-{b} of {n}
-alertsMonth	{n} alertes ce mois-ci	{n} alerts this month
-nothingMutedT	Rien en sourdine	Nothing muted yet
-nothingMutedD	Mettez en sourdine une alerte récurrente depuis son mail, le chat intégré ou ses boutons de retour : les motifs apparaissent ici.	Mute a recurring alert from its email, the in-app chat, or its feedback buttons: muted patterns show up here.
-allStopped	Tous les conteneurs de cette fenêtre sont arrêtés.	Every container in this window has stopped.
-showStopped	Afficher les conteneurs arrêtés	Show stopped containers
-nothingIgnoredT	Rien d'ignoré	Nothing ignored
-nothingIgnoredD	Ignorez un constat qui ne vous intéresse pas : il disparaît d'ici et de vos rapports. Il vous attendra dans cet onglet.	Ignore a finding you do not care about and it stops showing up here and in your reports. It will be waiting on this tab.
-filterError	Erreur	Error
-filterWarn	Warn	Warn
-filterInfo	Info	Info
-hideNoise	Bruit de cycle de vie masqué (start/destroy). 	Lifecycle noise hidden (start/destroy). 
-showRaw	Voir les événements bruts	Show raw events
-hideRaw	Masquer start/destroy	Hide start/destroy
-instancesConnected	Instances Dozzle qui envoient des événements. {n} instance connectée.	Connected Dozzle instances sending events to this account. {n} instance connected.
-batchHourly	Envoi groupé à l'heure	Updates batch hourly
-primary	PRIMARY	PRIMARY
-avg	moy	avg
-backToAlerts	Retour aux alertes	Back to alerts
-openEvent	Ouvrir l'événement	Open event
-viewMetrics	Voir les métriques	View metrics
-muteThese	Mettre en sourdine	Mute these
-markFixed	Marquer comme corrigé	Mark as fixed
-rateUp	Utile	Useful
-rateDown	Trop bruyant	Too noisy
-cameBack	est revenu	came back
-askAbout	Demander à ce sujet	Ask about this
-askPlaceholder	Qu'est-il arrivé, pourquoi, et que faire ?	What happened, why, and what should I do?
-askSend	Demander	Ask
-markedFixed	Marqué comme corrigé.	Marked as fixed.
-mutedOk	En sourdine : les prochains matchs de ce motif restent silencieux.	Muted: new matches of this pattern stay quiet.
-askNeedLlm	Demander exige LLM_BASE_URL.	Ask needs LLM_BASE_URL.
-ignore	Ignorer	Ignore
-dailyReportLine	Envoyé par e-mail lorsqu'il y a quelque chose à signaler, et sur les canaux reliés à cette instance.	Emailed to you when there is something to report, plus any channels connected to this instance.
-emailMissing	L'e-mail n'est pas configuré.	Email is not configured.
-mutedUntil	En sourdine jusqu'au {when}	Muted until {when}
-unmute	Réactiver	Unmute
-chatVia	Diffusé par alerts-hub sur le canal {channel}. Discord, Telegram et Zulip sont le même flux.	Delivered by alerts-hub on channel {channel}. Discord, Telegram and Zulip are the same stream.
-chatConnected	Connecté	Connected
-mcpServer	URL du serveur	Server URL
-mcpMissing	Renseigner MCP_ADVERTISE_URL, l'adresse que les clients doivent utiliser.	Set MCP_ADVERTISE_URL to the address clients should use.
-createToken	Créer un jeton	Create token
-tokenOnce	Copier ce jeton maintenant. Il ne sera plus affiché.	Copy this token now. It is not shown again.
-tokenName	Nom	Name
-revoke	Révoquer	Revoke
-lastUsed	Dernier usage	Last used
-created	Créé	Created
-callsRecent	Appels récents	Recent calls
-noCalls	Aucun appel enregistré.	No call recorded yet.
-availableTools	Outils disponibles {n}	Available tools {n}
-toolParams	Paramètres	Parameters
-availableToolsTitle	Outils disponibles	Available tools
-toolRequired	obligatoire	required
-toolOptional	optionnel	optional
-toolNoParams	Aucun paramètre	No parameters
-famHistory	Historique	History
-famMetrics	Métriques	Metrics
-famRpc	Actions et RPC Dozzle	Actions and Dozzle RPC
-famMute	Sourdine et constats	Muting and findings
-famLogs	Recherche de logs	Log search
-famOther	Instances	Instances
-hostPage	Hôte	Host
-hostCores	{n} cœurs	{n} cores
-diskUsed	Disque utilisé	Disk used
-dockerVer	Docker {v}	Docker {v}
-hostCharts	Graphiques de l'hôte	Host charts
-containersOnHost	Conteneurs de cet hôte	Containers on this host
-stateCol	État	State
-backHost	Tous les hôtes	All hosts
-hostUnknown	Hôte inconnu	Unknown host
-litellmNote	Les appels qui passent par le serveur LiteLLM nommé dozzle sont comptés ici sous le nom litellm. La dépense par clé reste dans LiteLLM.	Calls that arrive through the LiteLLM server named dozzle are counted here as litellm. Per-key spend stays in LiteLLM.
-setupTitle	Brancher un client	Set up a client
-setup1	Dans Claude, Claude Code, Codex, Cursor, OpenCode ou MetaMCP, ajouter un serveur MCP HTTP.	In Claude, Claude Code, Codex, Cursor, OpenCode or MetaMCP, add an HTTP MCP server.
-setup2	Coller cette URL et envoyer le jeton dans Authorization: Bearer.	Paste this URL and send the token as Authorization: Bearer.
-setup3	Le jeton d'environnement de LiteLLM reste en place. Un jeton créé ici est une seconde clé, stockée sous forme de hash.	The env token used by LiteLLM stays in place. A token created here is a second key, stored as a hash.
-cpuNowHint	Somme de l'utilisation des hôtes (CPU conteneur ÷ cœurs). La vue d'ensemble garde la somme brute des conteneurs.	Sum of host utilization (container CPU ÷ cores). Overview keeps the raw container sum.
-connectedApps	Applications connectées	Connected apps
-live	Direct	Live
-tailing	Tailing	Tailing
-eventsLoaded	{n} événements chargés	{n} events loaded
-loadedIn	en {ms} ms	in {ms}ms
-dragToZoom	glisser pour zoomer	drag to zoom
-rangeNow	maintenant	now
-eventsWord	événements	events
-noLogMatch	Aucune ligne pour ce filtre.	No line matched this filter.
-logHint	L'index lit Docker via Dozzle. Les lignes apparaissent ici au fur et à mesure.	The index is reading Docker through Dozzle. Lines show up here as they are stored.
-logCap	Tous les conteneurs lit les {n} conteneurs en cours vus le plus récemment, sur {total}.	All containers reads the {n} running containers seen most recently, out of {total}.
-noSuchContainer	Aucun conteneur ne correspond à {name}.	No container matches {name}.
-rootUnclear	Cause racine encore inconnue	Root cause still unclear
-rootUnclearBody	Le tri standard n'a pas isolé la cause. Une investigation complète relit les logs récents de ce conteneur et les événements autour de l'alerte, puis demande au modèle de résumé la cause et le correctif.	Standard triage could not pin this down. A full investigation reads this container's recent logs and the events around the alert, then asks the summary model for the cause and the fix.
-runInvestigation	Lancer l'investigation	Run full investigation
-whatChecked	Ce qui a été vérifié ({n})	What was checked ({n})
-investigation	Investigation	Investigation
-investigatedAt	Investigué {when}	Investigated {when}
-checkedLogs	Logs error, warn et fatal de ce conteneur sur les 2 dernières heures	Error, warn and fatal logs of this container over the last 2 hours
-checkedEvents	Événements du conteneur dans les 15 minutes autour de l'alerte	Container events in the 15 minutes around the alert
-windowAll	Tout	All
+# clé<TAB>français<TAB>anglais<TAB>allemand<TAB>espagnol<TAB>portugais<TAB>chinois<TAB>russe — fr/en extraits de i18n.ts de l'ancien ; de/es/pt/zh/ru : extension U7 (écart 59), rédigées pour le port, SANS oracle
+overview	Vue d'ensemble	Overview	Übersicht	Resumen	Visão geral	概览	Обзор
+findings	Constats	Findings	Befunde	Hallazgos	Achados	发现	Находки
+updates	Mises à jour	Updates	Aktualisierungen	Actualizaciones	Atualizações	更新	Обновления
+alerts	Alertes	Alerts	Warnungen	Alertas	Alertas	告警	Оповещения
+logs	Logs	Logs	Logs	Logs	Logs	日志	Логи
+metrics	Métriques	Metrics	Metriken	Métricas	Métricas	指标	Метрики
+instances	Instances	Instances	Instanzen	Instancias	Instâncias	实例	Экземпляры
+integrations	Intégrations	Integrations	Integrationen	Integraciones	Integrações	集成	Интеграции
+allInstances	Toutes les instances	All instances	Alle Instanzen	Todas las instancias	Todas as instâncias	所有实例	Все экземпляры
+sentToday	{n} notification(s) envoyée(s) aujourd'hui	{n} notification(s) sent today	{n} Benachrichtigung(en) heute gesendet	{n} notificación(es) enviada(s) hoy	{n} notificação(ões) enviada(s) hoje	今天已发送 {n} 条通知	Сегодня отправлено уведомлений: {n}
+noneToday	Aucune notification envoyée aujourd'hui	No notification sent today	Heute wurde keine Benachrichtigung gesendet	Hoy no se ha enviado ninguna notificación	Nenhuma notificação enviada hoje	今天没有发送通知	Сегодня уведомления не отправлялись
+weekLine	Alertes cette semaine : {sent} envoyées, {quiet} gardées sous silence ({pct} %)	Alerts this week: {sent} sent, {quiet} kept quiet ({pct}%)	Warnungen diese Woche: {sent} gesendet, {quiet} unterdrückt ({pct} %)	Alertas esta semana: {sent} enviadas, {quiet} silenciadas ({pct} %)	Alertas esta semana: {sent} enviados, {quiet} silenciados ({pct} %)	本周告警:已发送 {sent} 条,已静默 {quiet} 条({pct}%)	Оповещений за неделю: отправлено {sent}, подавлено {quiet} ({pct} %)
+viewAlerts	Voir les alertes	View alerts	Warnungen anzeigen	Ver alertas	Ver alertas	查看告警	Показать оповещения
+errChart	Erreurs dans le temps	Errors over time	Fehler im Zeitverlauf	Errores a lo largo del tiempo	Erros ao longo do tempo	错误随时间变化	Ошибки во времени
+errLines	lignes d'erreur	error lines	Fehlerzeilen	líneas de error	linhas de erro	错误行	строк с ошибками
+pinExit	Arrêts et OOM	Exits & OOM	Beendigungen & OOM	Salidas y OOM	Saídas e OOM	退出与 OOM	Завершения и OOM
+pinUpdate	Mises à jour	Updates	Aktualisierungen	Actualizaciones	Atualizações	更新	Обновления
+lastSeen	Dernière fois {when}	Last seen {when}	Zuletzt gesehen {when}	Visto por última vez {when}	Visto pela última vez {when}	最后出现于 {when}	Последний раз: {when}
+chartWin	Fenêtre	Window	Zeitraum	Ventana	Janela	时间窗口	Период
+whatHappened	Ce qui s'est passé	What happened	Was passiert ist	Qué ha pasado	O que aconteceu	发生了什么	Что произошло
+last24h	Dernières 24 heures	Last 24 hours	Letzte 24 Stunden	Últimas 24 horas	Últimas 24 horas	最近 24 小时	Последние 24 часа
+worthFixing	Ce qui mérite d'être corrigé	What's worth fixing	Was sich zu beheben lohnt	Lo que vale la pena corregir	O que vale a pena corrigir	值得修复的问题	Что стоит исправить
+nothingToFix	Rien à corriger d'après la dernière revue des logs.	Nothing needs fixing as of the last log review.	Seit der letzten Log-Prüfung ist nichts zu beheben.	Nada que corregir desde la última revisión de logs.	Nada a corrigir desde a última revisão de logs.	自上次日志审查以来,没有需要修复的问题。	После последней проверки логов исправлять нечего.
+resources24h	Ressources · 24 h	Resources · 24h	Ressourcen · 24 h	Recursos · 24 h	Recursos · 24 h	资源 · 24 小时	Ресурсы · 24 ч
+allMetrics	Toutes les métriques	All metrics	Alle Metriken	Todas las métricas	Todas as métricas	所有指标	Все метрики
+acrossN	sur {n} conteneurs	across {n} containers	über {n} Container	en {n} contenedores	em {n} contêineres	共 {n} 个容器	по {n} контейнерам
+cpu	CPU	CPU	CPU	CPU	CPU	CPU	ЦП
+memory	Mémoire	Memory	Arbeitsspeicher	Memoria	Memória	内存	Память
+cpuNote	Un conteneur avec une limite CPU se mesure par rapport à cette limite : le CPU peut donc sembler élevé.	A container with a CPU limit reports against that limit, so CPU can read high.	Ein Container mit CPU-Limit meldet relativ zu diesem Limit, daher kann die CPU hoch erscheinen.	Un contenedor con límite de CPU informa respecto a ese límite, así que la CPU puede parecer alta.	Um contêiner com limite de CPU informa em relação a esse limite, então a CPU pode parecer alta.	设置了 CPU 限制的容器按该限制计算,因此 CPU 数值可能偏高。	Контейнер с лимитом ЦП сообщает нагрузку относительно этого лимита, поэтому значение может казаться высоким.
+fixTitle	Suggestion de correction	Suggested fix	Vorgeschlagene Behebung	Corrección sugerida	Correção sugerida	建议的修复方法	Предлагаемое исправление
+fixFallback	Ouvrez les logs de {names}, repérez la première erreur après le dernier changement et corrigez celle-là d'abord.	Open the logs of {names}, find the first error after the last change and fix that one first.	Öffnen Sie die Logs von {names}, suchen Sie den ersten Fehler nach der letzten Änderung und beheben Sie zuerst diesen.	Abre los logs de {names}, busca el primer error posterior al último cambio y corrige ese primero.	Abra os logs de {names}, encontre o primeiro erro após a última alteração e corrija esse primeiro.	打开 {names} 的日志,找到最近一次变更之后的第一个错误,先修复它。	Откройте логи {names}, найдите первую ошибку после последнего изменения и сначала исправьте её.
+linesN	{n} lignes	{n} lines	{n} Zeilen	{n} líneas	{n} linhas	{n} 行	строк: {n}
+viewLogs	Voir les logs	View logs	Logs anzeigen	Ver logs	Ver logs	查看日志	Показать логи
+viewLogsArrow	Voir les logs	View logs	Logs anzeigen	Ver logs	Ver logs	查看日志	Показать логи
+reviewRests	Sur quoi repose la revue	What the review rests on	Worauf die Prüfung beruht	En qué se basa la revisión	No que a revisão se baseia	审查的依据	На чём основана проверка
+prevNone	Aucun autre hôte n'a journalisé ceci ces 30 derniers jours.	No other host logged this in the last 30 days.	In den letzten 30 Tagen hat kein anderer Host dies protokolliert.	Ningún otro host lo registró en los últimos 30 días.	Nenhum outro host registrou isso nos últimos 30 dias.	过去 30 天内没有其他主机记录过此问题。	За последние 30 дней ни один другой хост этого не записывал.
+prevSome	Journalisé par {n} autre(s) hôte(s) ces 30 derniers jours : cela vient probablement de l'appli, pas de cette installation.	Logged by {n} other host(s) in the last 30 days, so it likely comes from the app, not this setup.	In den letzten 30 Tagen von {n} anderen Host(s) protokolliert, stammt also wahrscheinlich aus der Anwendung, nicht aus diesem Setup.	Registrado por {n} otro(s) host(s) en los últimos 30 días, así que probablemente proviene de la aplicación y no de esta configuración.	Registrado por {n} outro(s) host(s) nos últimos 30 dias, então provavelmente vem da aplicação e não desta configuração.	过去 30 天内有 {n} 台其他主机也记录过,因此很可能来自应用本身,而不是此环境配置。	За последние 30 дней это записали ещё хостов: {n}, поэтому причина, скорее всего, в приложении, а не в этой установке.
+wasUseful	Était-ce utile ?	Was this useful?	War das hilfreich?	¿Te ha resultado útil?	Isto foi útil?	这有帮助吗?	Это было полезно?
+chkLogs	Lignes error et warn de {names} sur 24 h ({n} lignes)	Error and warn lines of {names} over 24 h ({n} lines)	Fehler- und Warnzeilen von {names} über 24 h ({n} Zeilen)	Líneas de error y advertencia de {names} durante 24 h ({n} líneas)	Linhas de erro e aviso de {names} em 24 h ({n} linhas)	{names} 在 24 小时内的错误和警告行({n} 行)	Строки ошибок и предупреждений {names} за 24 ч ({n} строк)
+chkPrev	Même niveau et même nom de conteneur sur les autres hôtes, 30 jours	Same level and container name on the other hosts over 30 days	Gleiche Stufe und gleicher Containername auf den anderen Hosts über 30 Tage	Mismo nivel y mismo nombre de contenedor en los demás hosts durante 30 días	Mesmo nível e mesmo nome de contêiner nos outros hosts em 30 dias	其他主机上相同级别和相同容器名称在 30 天内的记录	Тот же уровень и имя контейнера на других хостах за 30 дней
+chkAlerts	Alertes des mêmes conteneurs sur 24 h ({n})	Alerts of the same containers over 24 h ({n})	Warnungen derselben Container über 24 h ({n})	Alertas de los mismos contenedores durante 24 h ({n})	Alertas dos mesmos contêineres em 24 h ({n})	相同容器在 24 小时内的告警({n})	Оповещения тех же контейнеров за 24 ч ({n})
+chkFix	Suggestion de correction	Suggested fix	Vorgeschlagene Behebung	Corrección sugerida	Correção sugerida	建议的修复方法	Предлагаемое исправление
+noLines	Aucune ligne de log indexée pour ce constat pour l'instant.	No log line indexed for this finding yet.	Zu diesem Befund ist noch keine Logzeile indiziert.	Aún no hay ninguna línea de log indexada para este hallazgo.	Ainda não há nenhuma linha de log indexada para este achado.	此发现尚无已索引的日志行。	Для этой находки пока не проиндексировано ни одной строки лога.
+followUp	Question de suivi	Follow-up question	Folgefrage	Pregunta de seguimiento	Pergunta de acompanhamento	后续问题	Уточняющий вопрос
+agoNow	à l'instant	just now	gerade eben	justo ahora	agora mesmo	刚刚	только что
+tipAlert	Alerte envoyée : {title}	Alert sent: {title}	Warnung gesendet: {title}	Alerta enviada: {title}	Alerta enviado: {title}	已发送告警:{title}	Оповещение отправлено: {title}
+tipExit	Arrêt / OOM : {name}	Exit / OOM: {name}	Beendigung / OOM: {name}	Salida / OOM: {name}	Saída / OOM: {name}	退出 / OOM:{name}	Завершение / OOM: {name}
+tipUpdate	Mise à jour : {name}	Update: {name}	Aktualisierung: {name}	Actualización: {name}	Atualização: {name}	更新:{name}	Обновление: {name}
+tipResolved	Résolu : {name}	Resolved: {name}	Behoben: {name}	Resuelto: {name}	Resolvido: {name}	已解决:{name}	Устранено: {name}
+tipErrN	{n} lignes d'erreur	{n} error lines	{n} Fehlerzeilen	{n} líneas de error	{n} linhas de erro	{n} 行错误	строк ошибок: {n}
+tipErr1	1 ligne d'erreur	1 error line	1 Fehlerzeile	1 línea de error	1 linha de erro	1 行错误	1 строка ошибки
+tipMatches	{n} correspondances de règles	{n} rule matches	{n} Regeltreffer	{n} coincidencias de reglas	{n} correspondências de regras	{n} 次规则匹配	совпадений правил: {n}
+tipEvN	{n} événements	{n} events	{n} Ereignisse	{n} eventos	{n} eventos	{n} 个事件	событий: {n}
+tipErrs	{n} erreurs	{n} errors	{n} Fehler	{n} errores	{n} erros	{n} 个错误	ошибок: {n}
+tipWarns	{n} avertissements	{n} warnings	{n} Warnungen	{n} advertencias	{n} avisos	{n} 条警告	предупреждений: {n}
+tipLines	{n} lignes	{n} lines	{n} Zeilen	{n} líneas	{n} linhas	{n} 行	строк: {n}
+tipSample	Échantillon	Sample	Stichprobe	Muestra	Amostra	样本	Образец
+alertSent	Alerte envoyée	Alert sent	Warnung gesendet	Alerta enviada	Alerta enviado	告警已发送	Оповещение отправлено
+suppressed	Gardée sous silence	Kept quiet	Unterdrückt	Silenciada	Silenciado	已静默	Подавлено
+muted	En sourdine	Muted	Stummgeschaltet	Silenciada	Silenciado	已静音	Отключено
+resolved	Résolu	Resolved	Behoben	Resuelto	Resolvido	已解决	Устранено
+events	Événements	Events	Ereignisse	Eventos	Eventos	事件	События
+noAlerts	Aucune alerte sur cette période.	No alerts in this window.	Keine Warnungen in diesem Zeitraum.	No hay alertas en esta ventana.	Nenhum alerta nesta janela.	此时间窗口内没有告警。	В этом периоде оповещений нет.
+findingsIntro	Ce que la revue des logs a jugé utile de corriger, toutes instances confondues. Un constat reste ouvert tant que les erreurs continuent.	What the log review judged worth fixing, across every instance. Findings stay open until the errors behind them stop.	Was die Log-Prüfung für behebenswert hielt, über alle Instanzen. Befunde bleiben offen, bis die zugrunde liegenden Fehler aufhören.	Lo que la revisión de logs consideró digno de corregir, en todas las instancias. Los hallazgos siguen abiertos hasta que cesan los errores que los causan.	O que a revisão de logs considerou digno de correção, em todas as instâncias. Os achados permanecem abertos até que os erros que os causam parem.	日志审查认为值得修复的问题,涵盖所有实例。在其背后的错误停止之前,发现会一直保持开启。	Что проверка логов сочла достойным исправления, по всем экземплярам. Находки остаются открытыми, пока не прекратятся вызвавшие их ошибки.
+nextReview	Prochaine revue {when} · quotidienne	Next review {when} · daily	Nächste Prüfung {when} · täglich	Próxima revisión {when} · diaria	Próxima revisão {when} · diária	下次审查 {when} · 每日	Следующая проверка {when} · ежедневно
+needsAttention	À traiter	Needs attention	Erfordert Aufmerksamkeit	Requiere atención	Requer atenção	需要关注	Требует внимания
+all	Tous	All	Alle	Todos	Todos	全部	Все
+ignored	Ignorés	Ignored	Ignoriert	Ignorados	Ignorados	已忽略	Игнорируются
+noLlm	La revue des logs exige un LLM : renseigner LLM_BASE_URL.	The log review needs an LLM: set LLM_BASE_URL.	Die Log-Prüfung benötigt ein LLM: LLM_BASE_URL setzen.	La revisión de logs necesita un LLM: define LLM_BASE_URL.	A revisão de logs precisa de um LLM: defina LLM_BASE_URL.	日志审查需要 LLM:请设置 LLM_BASE_URL。	Для проверки логов нужна LLM: задайте LLM_BASE_URL.
+updatesIntro	Chaque changement d'image ou de configuration, fait dans Dozzle ou en dehors.	Every container image and configuration change, whether it was made in Dozzle or outside it.	Jede Änderung an Container-Images und Konfiguration, ob in Dozzle oder außerhalb vorgenommen.	Cada cambio de imagen de contenedor y de configuración, ya se haya hecho en Dozzle o fuera de él.	Cada alteração de imagem de contêiner e de configuração, feita no Dozzle ou fora dele.	每一次容器镜像和配置的变更,无论是在 Dozzle 内还是在其外部进行的。	Каждое изменение образа контейнера и конфигурации, внесённое в Dozzle или вне его.
+noUpdates	Aucun changement enregistré.	No change recorded yet.	Noch keine Änderung erfasst.	Todavía no se ha registrado ningún cambio.	Nenhuma alteração registrada ainda.	尚未记录任何变更。	Изменений пока не зафиксировано.
+alertsIntro	Ce qui vous est parvenu, les événements bruts derrière, et ce qui est en sourdine.	What reached you, the raw events behind it, and what is muted.	Was Sie erreicht hat, die zugrunde liegenden Rohereignisse und was stummgeschaltet ist.	Lo que te ha llegado, los eventos en bruto que hay detrás y lo que está silenciado.	O que chegou até você, os eventos brutos por trás disso e o que está silenciado.	已送达你的告警、其背后的原始事件,以及被静音的内容。	Что до вас дошло, исходные события за этим и что отключено.
+noMutes	Rien n'est en sourdine.	Nothing is muted.	Nichts ist stummgeschaltet.	No hay nada silenciado.	Nada está silenciado.	没有被静音的内容。	Ничего не отключено.
+logsIntro	Chaque ligne que les conteneurs ont journalisée, cherchable avec LogsQL.	Every line your containers have logged, searchable with LogsQL.	Jede Zeile, die Ihre Container protokolliert haben, durchsuchbar mit LogsQL.	Cada línea que han registrado tus contenedores, con búsqueda mediante LogsQL.	Cada linha que seus contêineres registraram, pesquisável com LogsQL.	你的容器记录的每一行日志,均可通过 LogsQL 搜索。	Каждая строка, записанная вашими контейнерами, с поиском через LogsQL.
+search	Chercher	Search	Suchen	Buscar	Pesquisar	搜索	Поиск
+query	Texte ou regex	Text or regex	Text oder Regex	Texto o regex	Texto ou regex	文本或正则表达式	Текст или регулярное выражение
+container	Conteneur	Container	Container	Contenedor	Contêiner	容器	Контейнер
+window	Fenêtre	Window	Zeitraum	Ventana	Janela	时间窗口	Период
+metricsIntro	CPU, mémoire, réseau et disque de chaque conteneur remonté par vos instances.	CPU, memory, network and disk for every container your instances report.	CPU, Arbeitsspeicher, Netzwerk und Datenträger für jeden Container, den Ihre Instanzen melden.	CPU, memoria, red y disco de cada contenedor que informan tus instancias.	CPU, memória, rede e disco de cada contêiner que suas instâncias informam.	你的实例所上报的每个容器的 CPU、内存、网络和磁盘。	ЦП, память, сеть и диск для каждого контейнера, о котором сообщают ваши экземпляры.
+running	En cours	Running	Läuft	En ejecución	Em execução	运行中	Работает
+sortBy	Trier par	Sort by	Sortieren nach	Ordenar por	Ordenar por	排序方式	Сортировать по
+peak	pic	peak	Spitze	pico	pico	峰值	пик
+ofLimit	de la limite	of limit	des Limits	del límite	do limite	占限制	от лимита
+hosts	hôtes	hosts	Hosts	hosts	hosts	主机	хосты
+containers	conteneurs	containers	Container	contenedores	contêineres	容器	контейнеры
+online	En ligne	Online	Online	En línea	Online	在线	В сети
+offline	Hors ligne	Offline	Offline	Sin conexión	Offline	离线	Не в сети
+instancesIntro	Instances Dozzle suivies par ce serveur.	Dozzle instances this server reports on.	Dozzle-Instanzen, über die dieser Server berichtet.	Instancias de Dozzle sobre las que informa este servidor.	Instâncias do Dozzle sobre as quais este servidor informa.	此服务器所汇报的 Dozzle 实例。	Экземпляры Dozzle, о которых сообщает этот сервер.
+integrationsIntro	Où partent les alertes et comment les clients IA se branchent.	Where alerts get delivered and how AI clients connect.	Wohin Warnungen zugestellt werden und wie sich KI-Clients verbinden.	Dónde se entregan las alertas y cómo se conectan los clientes de IA.	Para onde os alertas são entregues e como os clientes de IA se conectam.	告警的投递位置,以及 AI 客户端的连接方式。	Куда доставляются оповещения и как подключаются ИИ-клиенты.
+mcpEndpoint	Point d'accès MCP	MCP endpoint	MCP-Endpunkt	Endpoint MCP	Endpoint MCP	MCP 端点	Конечная точка MCP
+notifyChannel	Canal de notification	Notification channel	Benachrichtigungskanal	Canal de notificación	Canal de notificação	通知渠道	Канал уведомлений
+none	aucun	none	keiner	ninguno	nenhum	无	нет
+theme	Thème	Theme	Design	Tema	Tema	主题	Тема
+auto	Auto	Auto	Automatisch	Automático	Automático	自动	Авто
+light	Clair	Light	Hell	Claro	Claro	浅色	Светлая
+dark	Sombre	Dark	Dunkel	Oscuro	Escuro	深色	Тёмная
+signOut	Se déconnecter	Sign out	Abmelden	Cerrar sesión	Sair	退出登录	Выйти
+status	Statut	Status	Status	Estado	Status	状态	Статус
+source	Règle	Rule	Regel	Regla	Regra	规则	Правило
+level	Niveau	Level	Stufe	Nivel	Nível	级别	Уровень
+when	Quand	When	Wann	Cuándo	Quando	时间	Когда
+absorbed	lots suivants absorbés	follow-up batches absorbed	Folgebündel aufgenommen	lotes de seguimiento absorbidos	lotes de acompanhamento absorvidos	已合并的后续批次	пакетов продолжения поглощено
+eventsN	{n} événement(s)	{n} event(s)	{n} Ereignis(se)	{n} evento(s)	{n} evento(s)	{n} 个事件	событий: {n}
+daysOpen	ouvert depuis {n} jour(s)	open {n} day(s)	seit {n} Tag(en) offen	abierto {n} día(s)	aberto há {n} dia(s)	已开启 {n} 天	открыто дней: {n}
+why	Pourquoi c'est important	Why it matters	Warum es wichtig ist	Por qué importa	Por que é importante	为什么重要	Почему это важно
+fix	Correctif proposé	Suggested fix	Vorgeschlagene Behebung	Corrección sugerida	Correção sugerida	建议的修复方法	Предлагаемое исправление
+searchAsk	Chercher dans les logs…	Search logs or ask…	Logs durchsuchen oder fragen…	Buscar en logs o preguntar…	Pesquisar logs ou perguntar…	搜索日志或提问…	Искать в логах или задать вопрос…
+showAll	Tout afficher ({n})	Show all {n}	Alle {n} anzeigen	Mostrar los {n}	Mostrar todos os {n}	显示全部 {n} 项	Показать все ({n})
+stillHappening	Toujours en cours · jour {n}	Still happening · day {n}	Tritt weiterhin auf · Tag {n}	Sigue ocurriendo · día {n}	Ainda acontecendo · dia {n}	仍在发生 · 第 {n} 天	Продолжается · день {n}
+cpuNow	CPU maintenant	CPU now	CPU jetzt	CPU ahora	CPU agora	当前 CPU	ЦП сейчас
+ofTotal	{used} sur {total}	{used} of {total}	{used} von {total}	{used} de {total}	{used} de {total}	{used} / {total}	{used} из {total}
+newError	nouvelle erreur	new error	neuer Fehler	error nuevo	erro novo	新错误	новая ошибка
+firstSeen	Vu d'abord le {when}	First seen {when}	Zuerst gesehen {when}	Visto por primera vez {when}	Visto pela primeira vez {when}	首次出现于 {when}	Впервые замечено {when}
+selfHosted	SELF-HOSTED	SELF-HOSTED	SELBST GEHOSTET	AUTOALOJADO	AUTO-HOSPEDADO	自托管	САМОСТОЯТЕЛЬНЫЙ ХОСТИНГ
+brand	Dozzle Cloud	Dozzle Cloud	Dozzle Cloud	Dozzle Cloud	Dozzle Cloud	Dozzle Cloud	Dozzle Cloud
+notifications	Notifications	Notifications	Benachrichtigungen	Notificaciones	Notificações	通知	Уведомления
+chat	Chat	Chat	Chat	Chat	Chat	聊天	Чат
+mcp	MCP	MCP	MCP	MCP	MCP	MCP	MCP
+viewer	Conteneurs	Containers	Container	Contenedores	Contêineres	容器	Контейнеры
+viewerSettings	Réglages	Settings	Einstellungen	Ajustes	Configurações	设置	Настройки
+muteNotif	Mettre les notifications en sourdine	Mute notifications	Benachrichtigungen stummschalten	Silenciar notificaciones	Silenciar notificações	静音通知	Отключить уведомления
+notifChannels	Canaux de notification	Notification channels	Benachrichtigungskanäle	Canales de notificación	Canais de notificação	通知渠道	Каналы уведомлений
+emailNotif	Notifications par e-mail	Email notifications	E-Mail-Benachrichtigungen	Notificaciones por correo	Notificações por e-mail	电子邮件通知	Уведомления по электронной почте
+dailyReport	Rapport quotidien	Daily report	Tagesbericht	Informe diario	Relatório diário	每日报告	Ежедневный отчёт
+connectedNow	Connecté	Connected now	Jetzt verbunden	Conectado ahora	Conectado agora	当前已连接	Подключено сейчас
+filterContainers	Filtrer les conteneurs	Filter containers	Container filtern	Filtrar contenedores	Filtrar contêineres	筛选容器	Фильтр контейнеров
+logsql	LogsQL	LogsQL	LogsQL	LogsQL	LogsQL	LogsQL	LogsQL
+volume	Volume	Volume	Volumen	Volumen	Volume	数据量	Объём
+method	Méthode	Method	Methode	Método	Método	方法	Метод
+message	Message · chemin	Message · path	Nachricht · Pfad	Mensaje · ruta	Mensagem · caminho	消息 · 路径	Сообщение · путь
+duration	Durée	Duration	Dauer	Duración	Duração	时长	Длительность
+changeTime	Changer l'heure	Change time	Änderungszeitpunkt	Hora del cambio	Hora da alteração	变更时间	Время изменения
+ofN	{shown} sur {total}	{shown} of {total}	{shown} von {total}	{shown} de {total}	{shown} de {total}	{shown} / {total}	{shown} из {total}
+allContainers	Tous les conteneurs	All containers	Alle Container	Todos los contenedores	Todos os contêineres	所有容器	Все контейнеры
+muteHint	Couper temporairement tous les canaux. Les alertes restent enregistrées et visibles au tableau de bord.	Temporarily silence all notification channels. Alerts are still recorded and visible in the dashboard.	Alle Benachrichtigungskanäle vorübergehend stummschalten. Warnungen werden weiterhin aufgezeichnet und sind im Dashboard sichtbar.	Silencia temporalmente todos los canales de notificación. Las alertas se siguen registrando y son visibles en el panel.	Silencia temporariamente todos os canais de notificação. Os alertas continuam sendo registrados e visíveis no painel.	暂时静音所有通知渠道。告警仍会被记录,并可在仪表板中查看。	Временно отключить все каналы уведомлений. Оповещения по-прежнему записываются и видны на панели.
+mute1h	1 heure	1 hour	1 Stunde	1 hora	1 hora	1 小时	1 час
+mute8h	8 heures	8 hours	8 Stunden	8 horas	8 horas	8 小时	8 часов
+muteTomorrow	Jusqu'à demain	Until tomorrow	Bis morgen	Hasta mañana	Até amanhã	直到明天	До завтра
+muteWeek	Jusqu'à la semaine prochaine	Until next week	Bis nächste Woche	Hasta la próxima semana	Até a próxima semana	直到下周	До следующей недели
+addChannel	Ajouter un canal	Add channel	Kanal hinzufügen	Añadir canal	Adicionar canal	添加渠道	Добавить канал
+chatIntro	Pas de chat branché ici. Les alertes partent par le canal de notification.	Chat platforms are not wired here. Alerts go through the notification channel.	Chat-Plattformen sind hier nicht angebunden. Warnungen laufen über den Benachrichtigungskanal.	Las plataformas de chat no están conectadas aquí. Las alertas pasan por el canal de notificación.	As plataformas de chat não estão conectadas aqui. Os alertas passam pelo canal de notificação.	此处未接入聊天平台。告警通过通知渠道发送。	Чат-платформы здесь не подключены. Оповещения идут через канал уведомлений.
+backMetrics	Toutes les métriques	All metrics	Alle Metriken	Todas las métricas	Todas as métricas	所有指标	Все метрики
+goLive	En direct	Go live	Live gehen	Pasar a en vivo	Ir ao vivo	切换到实时	Перейти в реальное время
+liveOn	Direct	Live	Live	En vivo	Ao vivo	实时	В реальном времени
+alertFired	Alerte déclenchée {when}	Alert fired {when}	Warnung ausgelöst {when}	Alerta disparada {when}	Alerta disparado {when}	告警触发于 {when}	Оповещение сработало {when}
+metricAlert	Alerte métrique	Metric alert	Metrik-Warnung	Alerta de métrica	Alerta de métrica	指标告警	Оповещение по метрике
+eventsHint	Alertes et événements de cycle de vie sur cette fenêtre	Alerts and lifecycle events in this window	Warnungen und Lebenszyklus-Ereignisse in diesem Zeitraum	Alertas y eventos del ciclo de vida en esta ventana	Alertas e eventos de ciclo de vida nesta janela	此时间窗口内的告警和生命周期事件	Оповещения и события жизненного цикла в этом периоде
+stoppedChip	Arrêté	Stopped	Gestoppt	Detenido	Parado	已停止	Остановлен
+hostTotalsHint	Les totaux additionnent ce que rapportent les conteneurs : ce qui est hors conteneur n'est pas compté.	Totals add up what containers report, so anything outside a container is not counted.	Die Summen addieren, was Container melden; alles außerhalb eines Containers wird nicht gezählt.	Los totales suman lo que informan los contenedores, así que lo que queda fuera de un contenedor no se cuenta.	Os totais somam o que os contêineres informam, então o que está fora de um contêiner não é contado.	总数是各容器上报数值之和,因此容器之外的部分不会被计入。	Итоги складываются из данных контейнеров, поэтому всё, что находится вне контейнера, не учитывается.
+cpuPeak	Pic CPU	CPU peak	CPU-Spitze	Pico de CPU	Pico de CPU	CPU 峰值	Пик ЦП
+memPeak	Pic mémoire	Mem peak	Speicher-Spitze	Pico de memoria	Pico de memória	内存峰值	Пик памяти
+network	Réseau	Network	Netzwerk	Red	Rede	网络	Сеть
+disk	Disque	Disk I/O	Datenträger-E/A	E/S de disco	E/S de disco	磁盘 I/O	Дисковый ввод-вывод
+agent	agent	agent	Agent	agente	agente	代理	агент
+serverRole	serveur	server	Server	servidor	servidor	服务器	сервер
+open	Ouvrir	Open	Offen	Abierto	Aberto	开启	Открыто
+whatLogsShow	Ce que montrent les logs	What the logs show	Was die Logs zeigen	Lo que muestran los logs	O que os logs mostram	日志显示的内容	Что показывают логи
+noChat	Aucune intégration chat configurée.	No chat integration configured.	Keine Chat-Integration konfiguriert.	No hay ninguna integración de chat configurada.	Nenhuma integração de chat configurada.	未配置聊天集成。	Чат-интеграция не настроена.
+events24h	Dernières 24 heures	Last 24 hours	Letzte 24 Stunden	Últimas 24 horas	Últimas 24 horas	最近 24 小时	Последние 24 часа
+evidence	Éléments de preuve	Evidence	Belege	Evidencia	Evidências	证据	Подтверждения
+viewInLogs	Voir dans les logs	View in logs	In den Logs anzeigen	Ver en los logs	Ver nos logs	在日志中查看	Показать в логах
+addedAfter	Ajouté après l'envoi de l'alerte ({n})	Added after the alert was sent ({n})	Nach dem Senden der Warnung hinzugekommen ({n})	Añadido tras enviar la alerta ({n})	Adicionado depois do envio do alerta ({n})	告警发送后新增({n})	Добавлено после отправки оповещения ({n})
+sevWarning	Avertissement	Warning	Warnung	Advertencia	Aviso	警告	Предупреждение
+sevCritical	Critique	Critical	Kritisch	Crítica	Crítico	严重	Критическое
+sevInfo	Info	Info	Info	Info	Info	信息	Инфо
+rulesMatched	Fréquence de déclenchement de vos règles	How often your rules matched	Wie oft Ihre Regeln zugetroffen haben	Con qué frecuencia coincidieron tus reglas	Com que frequência suas regras corresponderam	你的规则命中的频率	Как часто срабатывали ваши правила
+matchesN	{n} déclenchements	{n} matches	{n} Treffer	{n} coincidencias	{n} correspondências	{n} 次命中	совпадений: {n}
+searchNotifs	Rechercher dans les notifications...	Search notifications...	Benachrichtigungen durchsuchen...	Buscar notificaciones...	Pesquisar notificações...	搜索通知...	Поиск уведомлений...
+rangeOf	{a}-{b} sur {n}	{a}-{b} of {n}	{a}-{b} von {n}	{a}-{b} de {n}	{a}-{b} de {n}	第 {a}-{b} 项,共 {n} 项	{a}-{b} из {n}
+alertsMonth	{n} alertes ce mois-ci	{n} alerts this month	{n} Warnungen in diesem Monat	{n} alertas este mes	{n} alertas neste mês	本月 {n} 条告警	Оповещений за месяц: {n}
+nothingMutedT	Rien en sourdine	Nothing muted yet	Noch nichts stummgeschaltet	Todavía no hay nada silenciado	Ainda nada silenciado	尚未静音任何内容	Пока ничего не отключено
+nothingMutedD	Mettez en sourdine une alerte récurrente depuis son mail, le chat intégré ou ses boutons de retour : les motifs apparaissent ici.	Mute a recurring alert from its email, the in-app chat, or its feedback buttons: muted patterns show up here.	Schalten Sie eine wiederkehrende Warnung über ihre E-Mail, den In-App-Chat oder ihre Feedback-Schaltflächen stumm: Stummgeschaltete Muster erscheinen hier.	Silencia una alerta recurrente desde su correo, el chat de la aplicación o sus botones de valoración: los patrones silenciados aparecen aquí.	Silencie um alerta recorrente pelo e-mail dele, pelo chat do aplicativo ou pelos botões de avaliação: os padrões silenciados aparecem aqui.	可通过告警邮件、应用内聊天或反馈按钮将重复出现的告警静音:被静音的模式会显示在这里。	Отключите повторяющееся оповещение через его письмо, чат в приложении или кнопки оценки: отключённые шаблоны появятся здесь.
+allStopped	Tous les conteneurs de cette fenêtre sont arrêtés.	Every container in this window has stopped.	Alle Container in diesem Zeitraum wurden gestoppt.	Todos los contenedores de esta ventana se han detenido.	Todos os contêineres desta janela foram parados.	此时间窗口内的所有容器都已停止。	Все контейнеры в этом периоде остановлены.
+showStopped	Afficher les conteneurs arrêtés	Show stopped containers	Gestoppte Container anzeigen	Mostrar contenedores detenidos	Mostrar contêineres parados	显示已停止的容器	Показать остановленные контейнеры
+nothingIgnoredT	Rien d'ignoré	Nothing ignored	Nichts ignoriert	No hay nada ignorado	Nada ignorado	没有被忽略的内容	Ничего не игнорируется
+nothingIgnoredD	Ignorez un constat qui ne vous intéresse pas : il disparaît d'ici et de vos rapports. Il vous attendra dans cet onglet.	Ignore a finding you do not care about and it stops showing up here and in your reports. It will be waiting on this tab.	Ignorieren Sie einen Befund, der Sie nicht interessiert, und er erscheint weder hier noch in Ihren Berichten. Er wartet dann in diesem Tab.	Ignora un hallazgo que no te interese y dejará de aparecer aquí y en tus informes. Te esperará en esta pestaña.	Ignore um achado que não lhe interessa e ele deixa de aparecer aqui e nos seus relatórios. Ele ficará esperando nesta aba.	忽略你不关心的发现后,它将不再显示在这里和你的报告中,而是保留在此标签页。	Проигнорируйте находку, которая вам не нужна, и она перестанет появляться здесь и в отчётах. Она будет ждать на этой вкладке.
+filterError	Erreur	Error	Fehler	Error	Erro	错误	Ошибка
+filterWarn	Warn	Warn	Warnung	Advertencia	Aviso	警告	Предупр.
+filterInfo	Info	Info	Info	Info	Info	信息	Инфо
+hideNoise	Bruit de cycle de vie masqué (start/destroy). 	Lifecycle noise hidden (start/destroy). 	Lebenszyklus-Rauschen ausgeblendet (Start/Zerstören). 	Ruido del ciclo de vida oculto (inicio/destrucción). 	Ruído do ciclo de vida oculto (início/destruição). 	已隐藏生命周期噪声(启动/销毁)。	Шум жизненного цикла скрыт (запуск/удаление). 
+showRaw	Voir les événements bruts	Show raw events	Rohereignisse anzeigen	Mostrar eventos en bruto	Mostrar eventos brutos	显示原始事件	Показать исходные события
+hideRaw	Masquer start/destroy	Hide start/destroy	Start/Zerstören ausblenden	Ocultar inicio/destrucción	Ocultar início/destruição	隐藏启动/销毁	Скрыть запуск/удаление
+instancesConnected	Instances Dozzle qui envoient des événements. {n} instance connectée.	Connected Dozzle instances sending events to this account. {n} instance connected.	Verbundene Dozzle-Instanzen, die Ereignisse an dieses Konto senden. {n} Instanz verbunden.	Instancias de Dozzle conectadas que envían eventos a esta cuenta. {n} instancia conectada.	Instâncias do Dozzle conectadas que enviam eventos para esta conta. {n} instância conectada.	向此账户发送事件的已连接 Dozzle 实例。已连接 {n} 个实例。	Подключённые экземпляры Dozzle, отправляющие события в эту учётную запись. Подключено экземпляров: {n}.
+batchHourly	Envoi groupé à l'heure	Updates batch hourly	Aktualisierungen stündlich gebündelt	Actualizaciones agrupadas cada hora	Atualizações agrupadas a cada hora	更新每小时合并一次	Обновления группируются раз в час
+primary	PRIMARY	PRIMARY	PRIMÄR	PRINCIPAL	PRINCIPAL	主要	ОСНОВНОЙ
+avg	moy	avg	Ø	prom.	méd.	平均	сред.
+backToAlerts	Retour aux alertes	Back to alerts	Zurück zu den Warnungen	Volver a las alertas	Voltar aos alertas	返回告警	Назад к оповещениям
+openEvent	Ouvrir l'événement	Open event	Ereignis öffnen	Abrir evento	Abrir evento	打开事件	Открыть событие
+viewMetrics	Voir les métriques	View metrics	Metriken anzeigen	Ver métricas	Ver métricas	查看指标	Показать метрики
+muteThese	Mettre en sourdine	Mute these	Diese stummschalten	Silenciar estas	Silenciar estes	将这些静音	Отключить эти
+markFixed	Marquer comme corrigé	Mark as fixed	Als behoben markieren	Marcar como corregido	Marcar como corrigido	标记为已修复	Отметить как исправленное
+rateUp	Utile	Useful	Nützlich	Útil	Útil	有用	Полезно
+rateDown	Trop bruyant	Too noisy	Zu störend	Demasiado ruidoso	Muito ruidoso	太吵了	Слишком шумно
+cameBack	est revenu	came back	ist zurückgekehrt	ha vuelto	voltou	已再次出现	вернулось
+askAbout	Demander à ce sujet	Ask about this	Dazu fragen	Preguntar sobre esto	Perguntar sobre isto	就此提问	Спросить об этом
+askPlaceholder	Qu'est-il arrivé, pourquoi, et que faire ?	What happened, why, and what should I do?	Was ist passiert, warum, und was soll ich tun?	¿Qué ha pasado, por qué y qué debería hacer?	O que aconteceu, por quê e o que devo fazer?	发生了什么、为什么,我该怎么做?	Что произошло, почему и что мне делать?
+askSend	Demander	Ask	Fragen	Preguntar	Perguntar	提问	Спросить
+markedFixed	Marqué comme corrigé.	Marked as fixed.	Als behoben markiert.	Marcado como corregido.	Marcado como corrigido.	已标记为已修复。	Отмечено как исправленное.
+mutedOk	En sourdine : les prochains matchs de ce motif restent silencieux.	Muted: new matches of this pattern stay quiet.	Stummgeschaltet: Neue Treffer dieses Musters bleiben still.	Silenciado: las nuevas coincidencias de este patrón permanecen en silencio.	Silenciado: novas correspondências deste padrão ficam em silêncio.	已静音:此模式的新匹配将保持静默。	Отключено: новые совпадения этого шаблона не будут беспокоить.
+askNeedLlm	Demander exige LLM_BASE_URL.	Ask needs LLM_BASE_URL.	Fragen erfordert LLM_BASE_URL.	Preguntar requiere LLM_BASE_URL.	Perguntar exige LLM_BASE_URL.	提问需要设置 LLM_BASE_URL。	Для вопросов нужен LLM_BASE_URL.
+ignore	Ignorer	Ignore	Ignorieren	Ignorar	Ignorar	忽略	Игнорировать
+dailyReportLine	Envoyé par e-mail lorsqu'il y a quelque chose à signaler, et sur les canaux reliés à cette instance.	Emailed to you when there is something to report, plus any channels connected to this instance.	Wird Ihnen per E-Mail zugesandt, wenn es etwas zu berichten gibt, sowie über alle mit dieser Instanz verbundenen Kanäle.	Se te envía por correo cuando hay algo que informar, además de por los canales conectados a esta instancia.	É enviado a você por e-mail quando há algo a relatar, além dos canais conectados a esta instância.	有内容可报告时会通过电子邮件发送给你,并发送到与此实例相连的所有渠道。	Отправляется вам по электронной почте, когда есть о чём сообщить, а также по всем каналам, подключённым к этому экземпляру.
+emailMissing	L'e-mail n'est pas configuré.	Email is not configured.	E-Mail ist nicht konfiguriert.	El correo no está configurado.	O e-mail não está configurado.	未配置电子邮件。	Электронная почта не настроена.
+mutedUntil	En sourdine jusqu'au {when}	Muted until {when}	Stummgeschaltet bis {when}	Silenciado hasta {when}	Silenciado até {when}	已静音至 {when}	Отключено до {when}
+unmute	Réactiver	Unmute	Stummschaltung aufheben	Reactivar	Reativar	取消静音	Включить обратно
+chatVia	Diffusé par alerts-hub sur le canal {channel}. Discord, Telegram et Zulip sont le même flux.	Delivered by alerts-hub on channel {channel}. Discord, Telegram and Zulip are the same stream.	Zugestellt von alerts-hub über den Kanal {channel}. Discord, Telegram und Zulip sind derselbe Datenstrom.	Entregado por alerts-hub en el canal {channel}. Discord, Telegram y Zulip son el mismo flujo.	Entregue pelo alerts-hub no canal {channel}. Discord, Telegram e Zulip são o mesmo fluxo.	由 alerts-hub 通过渠道 {channel} 投递。Discord、Telegram 和 Zulip 使用同一数据流。	Доставлено через alerts-hub по каналу {channel}. Discord, Telegram и Zulip — один и тот же поток.
+chatConnected	Connecté	Connected	Verbunden	Conectado	Conectado	已连接	Подключено
+mcpServer	URL du serveur	Server URL	Server-URL	URL del servidor	URL do servidor	服务器 URL	URL сервера
+mcpMissing	Renseigner MCP_ADVERTISE_URL, l'adresse que les clients doivent utiliser.	Set MCP_ADVERTISE_URL to the address clients should use.	Setzen Sie MCP_ADVERTISE_URL auf die Adresse, die Clients verwenden sollen.	Define MCP_ADVERTISE_URL con la dirección que deben usar los clientes.	Defina MCP_ADVERTISE_URL com o endereço que os clientes devem usar.	请将 MCP_ADVERTISE_URL 设置为客户端应使用的地址。	Задайте MCP_ADVERTISE_URL — адрес, которым должны пользоваться клиенты.
+createToken	Créer un jeton	Create token	Token erstellen	Crear token	Criar token	创建令牌	Создать токен
+tokenOnce	Copier ce jeton maintenant. Il ne sera plus affiché.	Copy this token now. It is not shown again.	Kopieren Sie diesen Token jetzt. Er wird nicht erneut angezeigt.	Copia este token ahora. No se volverá a mostrar.	Copie este token agora. Ele não será exibido novamente.	请立即复制此令牌。它不会再次显示。	Скопируйте этот токен сейчас. Повторно он показан не будет.
+tokenName	Nom	Name	Name	Nombre	Nome	名称	Имя
+revoke	Révoquer	Revoke	Widerrufen	Revocar	Revogar	撤销	Отозвать
+lastUsed	Dernier usage	Last used	Zuletzt verwendet	Último uso	Último uso	最后使用	Последнее использование
+created	Créé	Created	Erstellt	Creado	Criado	创建时间	Создан
+callsRecent	Appels récents	Recent calls	Letzte Aufrufe	Llamadas recientes	Chamadas recentes	最近的调用	Недавние вызовы
+noCalls	Aucun appel enregistré.	No call recorded yet.	Noch kein Aufruf aufgezeichnet.	Todavía no se ha registrado ninguna llamada.	Nenhuma chamada registrada ainda.	尚无调用记录。	Вызовов пока не записано.
+availableTools	Outils disponibles {n}	Available tools {n}	Verfügbare Werkzeuge {n}	Herramientas disponibles {n}	Ferramentas disponíveis {n}	可用工具 {n}	Доступные инструменты {n}
+toolParams	Paramètres	Parameters	Parameter	Parámetros	Parâmetros	参数	Параметры
+availableToolsTitle	Outils disponibles	Available tools	Verfügbare Werkzeuge	Herramientas disponibles	Ferramentas disponíveis	可用工具	Доступные инструменты
+toolRequired	obligatoire	required	erforderlich	obligatorio	obrigatório	必填	обязательный
+toolOptional	optionnel	optional	optional	opcional	opcional	可选	необязательный
+toolNoParams	Aucun paramètre	No parameters	Keine Parameter	Sin parámetros	Sem parâmetros	无参数	Без параметров
+famHistory	Historique	History	Verlauf	Historial	Histórico	历史	История
+famMetrics	Métriques	Metrics	Metriken	Métricas	Métricas	指标	Метрики
+famRpc	Actions et RPC Dozzle	Actions and Dozzle RPC	Aktionen und Dozzle-RPC	Acciones y RPC de Dozzle	Ações e RPC do Dozzle	操作与 Dozzle RPC	Действия и RPC Dozzle
+famMute	Sourdine et constats	Muting and findings	Stummschalten und Befunde	Silenciado y hallazgos	Silenciamento e achados	静音与发现	Отключение и находки
+famLogs	Recherche de logs	Log search	Log-Suche	Búsqueda en logs	Pesquisa em logs	日志搜索	Поиск по логам
+famOther	Instances	Instances	Instanzen	Instancias	Instâncias	实例	Экземпляры
+hostPage	Hôte	Host	Host	Host	Host	主机	Хост
+hostCores	{n} cœurs	{n} cores	{n} Kerne	{n} núcleos	{n} núcleos	{n} 个核心	ядер: {n}
+diskUsed	Disque utilisé	Disk used	Belegter Speicherplatz	Disco usado	Disco usado	已用磁盘	Занято на диске
+dockerVer	Docker {v}	Docker {v}	Docker {v}	Docker {v}	Docker {v}	Docker {v}	Docker {v}
+hostCharts	Graphiques de l'hôte	Host charts	Host-Diagramme	Gráficos del host	Gráficos do host	主机图表	Графики хоста
+containersOnHost	Conteneurs de cet hôte	Containers on this host	Container auf diesem Host	Contenedores en este host	Contêineres neste host	此主机上的容器	Контейнеры на этом хосте
+stateCol	État	State	Zustand	Estado	Estado	状态	Состояние
+backHost	Tous les hôtes	All hosts	Alle Hosts	Todos los hosts	Todos os hosts	所有主机	Все хосты
+hostUnknown	Hôte inconnu	Unknown host	Unbekannter Host	Host desconocido	Host desconhecido	未知主机	Неизвестный хост
+litellmNote	Les appels qui passent par le serveur LiteLLM nommé dozzle sont comptés ici sous le nom litellm. La dépense par clé reste dans LiteLLM.	Calls that arrive through the LiteLLM server named dozzle are counted here as litellm. Per-key spend stays in LiteLLM.	Aufrufe, die über den LiteLLM-Server namens dozzle eintreffen, werden hier als litellm gezählt. Die Kosten pro Schlüssel bleiben in LiteLLM.	Las llamadas que llegan por el servidor LiteLLM llamado dozzle se cuentan aquí como litellm. El gasto por clave sigue en LiteLLM.	As chamadas que chegam pelo servidor LiteLLM chamado dozzle são contadas aqui como litellm. O gasto por chave permanece no LiteLLM.	通过名为 dozzle 的 LiteLLM 服务器到达的调用在此计为 litellm。按密钥的花费仍保留在 LiteLLM 中。	Вызовы, приходящие через сервер LiteLLM с именем dozzle, учитываются здесь как litellm. Расходы по ключам остаются в LiteLLM.
+setupTitle	Brancher un client	Set up a client	Client einrichten	Configurar un cliente	Configurar um cliente	设置客户端	Настройка клиента
+setup1	Dans Claude, Claude Code, Codex, Cursor, OpenCode ou MetaMCP, ajouter un serveur MCP HTTP.	In Claude, Claude Code, Codex, Cursor, OpenCode or MetaMCP, add an HTTP MCP server.	Fügen Sie in Claude, Claude Code, Codex, Cursor, OpenCode oder MetaMCP einen HTTP-MCP-Server hinzu.	En Claude, Claude Code, Codex, Cursor, OpenCode o MetaMCP, añade un servidor MCP HTTP.	No Claude, Claude Code, Codex, Cursor, OpenCode ou MetaMCP, adicione um servidor MCP HTTP.	在 Claude、Claude Code、Codex、Cursor、OpenCode 或 MetaMCP 中添加一个 HTTP MCP 服务器。	В Claude, Claude Code, Codex, Cursor, OpenCode или MetaMCP добавьте HTTP-сервер MCP.
+setup2	Coller cette URL et envoyer le jeton dans Authorization: Bearer.	Paste this URL and send the token as Authorization: Bearer.	Fügen Sie diese URL ein und senden Sie den Token als Authorization: Bearer.	Pega esta URL y envía el token como Authorization: Bearer.	Cole esta URL e envie o token como Authorization: Bearer.	粘贴此 URL,并以 Authorization: Bearer 的形式发送令牌。	Вставьте этот URL и передавайте токен как Authorization: Bearer.
+setup3	Le jeton d'environnement de LiteLLM reste en place. Un jeton créé ici est une seconde clé, stockée sous forme de hash.	The env token used by LiteLLM stays in place. A token created here is a second key, stored as a hash.	Der von LiteLLM verwendete Umgebungs-Token bleibt unverändert. Ein hier erstellter Token ist ein zweiter Schlüssel und wird als Hash gespeichert.	El token de entorno que usa LiteLLM se mantiene. Un token creado aquí es una segunda clave y se guarda como hash.	O token de ambiente usado pelo LiteLLM permanece. Um token criado aqui é uma segunda chave e é armazenado como hash.	LiteLLM 使用的环境变量令牌保持不变。在此创建的令牌是第二把密钥,以哈希形式存储。	Токен из окружения, используемый LiteLLM, остаётся прежним. Созданный здесь токен — второй ключ, он хранится в виде хеша.
+cpuNowHint	Somme de l'utilisation des hôtes (CPU conteneur ÷ cœurs). La vue d'ensemble garde la somme brute des conteneurs.	Sum of host utilization (container CPU ÷ cores). Overview keeps the raw container sum.	Summe der Host-Auslastung (Container-CPU ÷ Kerne). Die Übersicht behält die rohe Container-Summe.	Suma de la utilización del host (CPU del contenedor ÷ núcleos). El resumen conserva la suma en bruto de los contenedores.	Soma da utilização do host (CPU do contêiner ÷ núcleos). A visão geral mantém a soma bruta dos contêineres.	主机利用率之和(容器 CPU ÷ 核心数)。概览页保留容器的原始总和。	Сумма загрузки хоста (ЦП контейнера ÷ число ядер). Обзор сохраняет исходную сумму по контейнерам.
+connectedApps	Applications connectées	Connected apps	Verbundene Apps	Aplicaciones conectadas	Aplicativos conectados	已连接的应用	Подключённые приложения
+live	Direct	Live	Live	En vivo	Ao vivo	实时	В реальном времени
+tailing	Tailing	Tailing	Verfolge	Siguiendo	Acompanhando	跟踪中	Слежение
+eventsLoaded	{n} événements chargés	{n} events loaded	{n} Ereignisse geladen	{n} eventos cargados	{n} eventos carregados	已加载 {n} 个事件	загружено событий: {n}
+loadedIn	en {ms} ms	in {ms}ms	in {ms} ms	en {ms} ms	em {ms} ms	用时 {ms} 毫秒	за {ms} мс
+dragToZoom	glisser pour zoomer	drag to zoom	zum Zoomen ziehen	arrastra para ampliar	arraste para ampliar	拖动以缩放	перетащите для масштабирования
+rangeNow	maintenant	now	jetzt	ahora	agora	现在	сейчас
+eventsWord	événements	events	Ereignisse	eventos	eventos	事件	события
+noLogMatch	Aucune ligne pour ce filtre.	No line matched this filter.	Keine Zeile entspricht diesem Filter.	Ninguna línea coincide con este filtro.	Nenhuma linha corresponde a este filtro.	没有符合此筛选条件的行。	Ни одна строка не соответствует этому фильтру.
+logHint	L'index lit Docker via Dozzle. Les lignes apparaissent ici au fur et à mesure.	The index is reading Docker through Dozzle. Lines show up here as they are stored.	Der Index liest Docker über Dozzle. Zeilen erscheinen hier, sobald sie gespeichert sind.	El índice lee Docker a través de Dozzle. Las líneas aparecen aquí a medida que se almacenan.	O índice lê o Docker pelo Dozzle. As linhas aparecem aqui conforme são armazenadas.	索引通过 Dozzle 读取 Docker。日志行一经存储就会显示在这里。	Индекс читает Docker через Dozzle. Строки появляются здесь по мере сохранения.
+logCap	Tous les conteneurs lit les {n} conteneurs en cours vus le plus récemment, sur {total}.	All containers reads the {n} running containers seen most recently, out of {total}.	„Alle Container“ liest die {n} zuletzt gesehenen laufenden Container von insgesamt {total}.	«Todos los contenedores» lee los {n} contenedores en ejecución vistos más recientemente, de {total}.	«Todos os contêineres» lê os {n} contêineres em execução vistos mais recentemente, de {total}.	“所有容器”读取最近出现的 {n} 个运行中容器,共 {total} 个。	«Все контейнеры» читает {n} последних замеченных запущенных контейнеров из {total}.
+noSuchContainer	Aucun conteneur ne correspond à {name}.	No container matches {name}.	Kein Container entspricht {name}.	Ningún contenedor coincide con {name}.	Nenhum contêiner corresponde a {name}.	没有与 {name} 匹配的容器。	Нет контейнера, соответствующего {name}.
+rootUnclear	Cause racine encore inconnue	Root cause still unclear	Ursache weiterhin unklar	La causa raíz sigue sin estar clara	A causa raiz ainda não está clara	根本原因仍不明确	Первопричина по-прежнему неясна
+rootUnclearBody	Le tri standard n'a pas isolé la cause. Une investigation complète relit les logs récents de ce conteneur et les événements autour de l'alerte, puis demande au modèle de résumé la cause et le correctif.	Standard triage could not pin this down. A full investigation reads this container's recent logs and the events around the alert, then asks the summary model for the cause and the fix.	Die Standard-Triage konnte dies nicht eingrenzen. Eine vollständige Untersuchung liest die jüngsten Logs dieses Containers und die Ereignisse rund um die Warnung und fragt dann das Zusammenfassungsmodell nach Ursache und Behebung.	La clasificación estándar no pudo determinarlo. Una investigación completa lee los logs recientes de este contenedor y los eventos en torno a la alerta, y luego pide al modelo de resumen la causa y la corrección.	A triagem padrão não conseguiu determinar isto. Uma investigação completa lê os logs recentes deste contêiner e os eventos em torno do alerta e depois pede ao modelo de resumo a causa e a correção.	标准分诊无法确定原因。完整调查会读取此容器的近期日志和告警前后的事件,然后请摘要模型给出原因和修复方法。	Стандартная сортировка не смогла это определить. Полное расследование читает последние логи этого контейнера и события вокруг оповещения, а затем запрашивает у модели сводки причину и исправление.
+runInvestigation	Lancer l'investigation	Run full investigation	Vollständige Untersuchung starten	Ejecutar investigación completa	Executar investigação completa	运行完整调查	Запустить полное расследование
+whatChecked	Ce qui a été vérifié ({n})	What was checked ({n})	Was geprüft wurde ({n})	Qué se ha comprobado ({n})	O que foi verificado ({n})	已检查的内容({n})	Что проверено ({n})
+investigation	Investigation	Investigation	Untersuchung	Investigación	Investigação	调查	Расследование
+investigatedAt	Investigué {when}	Investigated {when}	Untersucht {when}	Investigado {when}	Investigado {when}	调查于 {when}	Расследовано {when}
+checkedLogs	Logs error, warn et fatal de ce conteneur sur les 2 dernières heures	Error, warn and fatal logs of this container over the last 2 hours	Fehler-, Warn- und Fatal-Logs dieses Containers der letzten 2 Stunden	Logs de error, advertencia y fatal de este contenedor en las últimas 2 horas	Logs de erro, aviso e fatal deste contêiner nas últimas 2 horas	此容器最近 2 小时的错误、警告和致命日志	Логи уровней error, warn и fatal этого контейнера за последние 2 часа
+checkedEvents	Événements du conteneur dans les 15 minutes autour de l'alerte	Container events in the 15 minutes around the alert	Container-Ereignisse in den 15 Minuten rund um die Warnung	Eventos del contenedor en los 15 minutos en torno a la alerta	Eventos do contêiner nos 15 minutos em torno do alerta	告警前后 15 分钟内的容器事件	События контейнера за 15 минут вокруг оповещения
+windowAll	Tout	All	Alle	Todos	Todos	全部	Все

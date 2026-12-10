@@ -1,6 +1,6 @@
 //! Chaînes d'interface, icônes et formats de date de l'ancienne interface (`ui/i18n.ts`, `ui/icons.ts`, `Intl`).
 //! Les chaînes et les icônes vivent dans des FICHIERS DE DONNÉES (`web/data/*.tsv`), jamais dans le code.
-//! Écart 38 : deux langues (FR/EN), comme l'ancien serveur ; les cinq autres sont une extension (U7).
+//! Écart 38 : FR et EN comme l'ancien serveur (parité, oracle) ; de/es/pt/zh/ru sont l'extension U7 (écart 59), sans oracle, gardées par des tests de complétude.
 
 use crate::tz::Fuseau;
 use std::collections::HashMap;
@@ -13,11 +13,41 @@ const ICONES: &str = include_str!("../../../web/data/icones.tsv");
 pub enum Lang {
     Fr,
     En,
+    De,
+    Es,
+    Pt,
+    Zh,
+    Ru,
 }
+
+/// Les sept langues, dans l'ordre des colonnes de `i18n.tsv` (après la clé). Fr/En : parité avec l'ancien ; les cinq autres : extension U7 (écart 59).
+pub const LANGUES: [Lang; 7] = [Lang::Fr, Lang::En, Lang::De, Lang::Es, Lang::Pt, Lang::Zh, Lang::Ru];
 
 impl Lang {
     pub fn code(self) -> &'static str {
-        if self == Lang::Fr { "fr" } else { "en" }
+        match self {
+            Lang::Fr => "fr",
+            Lang::En => "en",
+            Lang::De => "de",
+            Lang::Es => "es",
+            Lang::Pt => "pt",
+            Lang::Zh => "zh",
+            Lang::Ru => "ru",
+        }
+    }
+
+    /// La langue d'un code exact (`fr`, `en`, `de`, `es`, `pt`, `zh`, `ru`).
+    pub fn depuis_code(c: &str) -> Option<Lang> {
+        LANGUES.into_iter().find(|l| l.code() == c)
+    }
+
+    /// La langue dont le texte COMMENCE par un code (`pickLang` : pas d'ancrage de fin, `lang=frx` compte comme `fr`).
+    fn commence_par(v: &str) -> Option<Lang> {
+        LANGUES.into_iter().find(|l| v.starts_with(l.code()))
+    }
+
+    fn colonne(self) -> usize {
+        LANGUES.iter().position(|l| *l == self).unwrap_or(1)
     }
 }
 
@@ -29,26 +59,30 @@ pub fn choisir_langue(cookie: Option<&str>, accept: Option<&str>) -> Lang {
         for d in departs {
             let reste = if d == 0 { c } else { c[d..].trim_start_matches(char::is_whitespace) };
             if let Some(v) = reste.strip_prefix("lang=") {
-                if v.starts_with("fr") {
-                    return Lang::Fr;
-                }
-                if v.starts_with("en") {
-                    return Lang::En;
+                if let Some(l) = Lang::commence_par(v) {
+                    return l;
                 }
             }
         }
     }
-    if accept.is_some_and(|a| a.to_lowercase().starts_with("fr")) { Lang::Fr } else { Lang::En }
+    // Ancien : `fr`, sinon `en`. Extension (écart 59) : le premier choix de l'en-tête peut aussi être de, es, pt, zh ou ru.
+    accept.and_then(|a| Lang::commence_par(&a.to_lowercase())).unwrap_or(Lang::En)
 }
 
-fn dico() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
-    static D: OnceLock<HashMap<&'static str, (&'static str, &'static str)>> = OnceLock::new();
+/// clé → les sept textes (fr, en, de, es, pt, zh, ru). Une ligne qui n'a pas huit colonnes est ignorée ; le test de complétude la fait échouer.
+pub fn dico() -> &'static HashMap<&'static str, [&'static str; 7]> {
+    static D: OnceLock<HashMap<&'static str, [&'static str; 7]>> = OnceLock::new();
     D.get_or_init(|| {
         I18N.lines()
             .filter(|l| !l.starts_with('#') && !l.is_empty())
             .filter_map(|l| {
-                let mut c = l.splitn(3, '\t');
-                Some((c.next()?, (c.next()?, c.next()?)))
+                let mut c = l.split('\t');
+                let cle = c.next()?;
+                let t = [c.next()?, c.next()?, c.next()?, c.next()?, c.next()?, c.next()?, c.next()?];
+                if c.next().is_some() {
+                    return None;
+                }
+                Some((cle, t))
             })
             .collect()
     })
@@ -56,8 +90,8 @@ fn dico() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
 
 /// `t(lang, clé, vars)` : remplace chaque `{nom}` (`\w+`) ; une variable absente donne le vide.
 pub fn t(lang: Lang, cle: &str, vars: &[(&str, String)]) -> String {
-    let Some(&(fr, en)) = dico().get(cle) else { return String::new() };
-    let src = if lang == Lang::Fr { fr } else { en };
+    let Some(textes) = dico().get(cle) else { return String::new() };
+    let src = textes[lang.colonne()];
     let mut sortie = String::with_capacity(src.len());
     let mut reste = src;
     while let Some(i) = reste.find('{') {
@@ -274,5 +308,110 @@ mod tests {
     fn t_remplace_et_vide_les_variables_absentes() {
         assert_eq!(t(Lang::En, "eventsN", &[("n", "3".into())]), "3 event(s)");
         assert_eq!(t(Lang::En, "eventsN", &[]), " event(s)");
+    }
+
+    // ---- U7 (écart 59) : de, es, pt, zh, ru n'ont AUCUN oracle ; ces tests de complétude sont leur seule garantie.
+
+    fn lignes() -> Vec<Vec<&'static str>> {
+        I18N.lines().filter(|l| !l.starts_with('#') && !l.is_empty()).map(|l| l.split('\t').collect()).collect()
+    }
+
+    /// `{nom}` d'un texte, triés (les placeholders doivent être les mêmes dans chaque langue).
+    fn variables(s: &str) -> Vec<String> {
+        let mut v = Vec::new();
+        let mut reste = s;
+        while let Some(i) = reste.find('{') {
+            let apres = &reste[i + 1..];
+            match apres.find('}') {
+                Some(j) if j > 0 && apres[..j].chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => {
+                    v.push(apres[..j].to_string());
+                    reste = &apres[j + 1..];
+                }
+                _ => reste = apres,
+            }
+        }
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn chaque_cle_a_sept_langues_non_vides() {
+        let l = lignes();
+        assert!(l.len() >= 265, "le nombre de clés ne baisse jamais : {}", l.len());
+        for c in &l {
+            assert_eq!(c.len(), 8, "{} : huit colonnes (clé + 7 langues), pas {}", c[0], c.len());
+            for (i, t) in c.iter().enumerate() {
+                assert!(!t.trim().is_empty(), "{} : colonne {i} vide", c[0]);
+            }
+        }
+        let mut cles: Vec<&str> = l.iter().map(|c| c[0]).collect();
+        cles.sort_unstable();
+        let n = cles.len();
+        cles.dedup();
+        assert_eq!(cles.len(), n, "clés dupliquées");
+        assert_eq!(dico().len(), n, "toutes les lignes sont chargées par le dictionnaire");
+    }
+
+    #[test]
+    fn les_variables_sont_identiques_dans_toutes_les_langues() {
+        for c in lignes() {
+            let ref_fr = variables(c[1]);
+            for (i, code) in ["fr", "en", "de", "es", "pt", "zh", "ru"].iter().enumerate() {
+                assert_eq!(variables(c[1 + i]), ref_fr, "{} ({code}) : variables différentes du français : {:?}", c[0], c[1 + i]);
+            }
+        }
+    }
+
+    #[test]
+    fn les_cinq_langues_ajoutees_sont_vraiment_traduites() {
+        let l = lignes();
+        let part = |col: usize, f: &dyn Fn(&str) -> bool| l.iter().filter(|c| f(c[col])).count() * 100 / l.len();
+        // Une colonne recopiée de l'anglais ou du français ne passe pas : au moins 80 % des textes diffèrent des deux.
+        for (col, code) in [(3, "de"), (4, "es"), (5, "pt"), (6, "zh"), (7, "ru")] {
+            let distincts = l.iter().filter(|c| c[col] != c[2] && c[col] != c[1]).count() * 100 / l.len();
+            assert!(distincts >= 80, "{code} : seulement {distincts} % des textes diffèrent de l'anglais et du français");
+        }
+        // Les écritures : chinois = idéogrammes, russe = cyrillique, dans la grande majorité des textes.
+        let cjk = part(6, &|s| s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
+        let cyr = part(7, &|s| s.chars().any(|c| ('\u{0400}'..='\u{04ff}').contains(&c)));
+        assert!(cjk >= 85 && cyr >= 85, "idéogrammes {cjk} %, cyrillique {cyr} %");
+        // Aucune des trois langues latines ne contient de cyrillique ni d'idéogramme.
+        for col in [3, 4, 5] {
+            assert!(l.iter().all(|c| !c[col].chars().any(|x| ('\u{0400}'..='\u{9fff}').contains(&x))), "colonne {col} : écriture inattendue");
+        }
+    }
+
+    #[test]
+    fn t_rend_chaque_langue_et_remplace_les_variables() {
+        let n = || [("n", "3".to_string())];
+        assert_eq!(t(Lang::De, "sentToday", &n()), "3 Benachrichtigung(en) heute gesendet");
+        assert_eq!(t(Lang::Es, "sentToday", &n()), "3 notificación(es) enviada(s) hoy");
+        assert_eq!(t(Lang::Pt, "sentToday", &n()), "3 notificação(ões) enviada(s) hoje");
+        assert_eq!(t(Lang::Zh, "sentToday", &n()), "今天已发送 3 条通知");
+        assert_eq!(t(Lang::Ru, "sentToday", &n()), "Сегодня отправлено уведомлений: 3");
+        assert_eq!(t(Lang::Fr, "overview", &[]), "Vue d'ensemble");
+        assert_eq!(t(Lang::En, "overview", &[]), "Overview");
+        for l in LANGUES {
+            for c in lignes() {
+                let noms = variables(c[1]);
+                let vars: Vec<(&str, String)> = noms.iter().map(|v| (v.as_str(), "X".to_string())).collect();
+                let s = t(l, c[0], &vars);
+                assert!(!s.is_empty() && !s.contains('{'), "{} ({}) : {s:?}", c[0], l.code());
+            }
+        }
+    }
+
+    #[test]
+    fn langue_cinq_nouvelles_cookie_et_accept_language() {
+        assert_eq!(choisir_langue(Some("lang=de"), Some("fr")), Lang::De);
+        assert_eq!(choisir_langue(Some("a=1; lang=zh"), None), Lang::Zh);
+        assert_eq!(choisir_langue(Some("lang=xx; lang=ru"), None), Lang::Ru);
+        assert_eq!(choisir_langue(None, Some("pt-BR,pt;q=0.9,en;q=0.8")), Lang::Pt);
+        assert_eq!(choisir_langue(None, Some("ES-es")), Lang::Es);
+        assert_eq!(choisir_langue(None, Some("ja-JP")), Lang::En);
+        for l in LANGUES {
+            assert_eq!(Lang::depuis_code(l.code()), Some(l));
+        }
+        assert_eq!(Lang::depuis_code("xx"), None);
     }
 }

@@ -12,11 +12,11 @@ pub fn voir_autre(vers: &str) -> Reponse {
     Reponse { code: 303, entetes: vec![("Location".into(), vers.into()), ("Cache-Control".into(), "no-store".into())], corps: vec![] }
 }
 
-/// `GET /lang?l=fr|en` (écart 47) : pose le cookie `lang` lu par le serveur (`pickLang`) et renvoie, en 303, là où l'on était. L'ancien posait ce cookie par
+/// `GET /lang?l=<code>` (écart 47, étendu par l'écart 59 à de/es/pt/zh/ru) : pose le cookie `lang` lu par le serveur (`pickLang`) et renvoie, en 303, là où l'on était. L'ancien posait ce cookie par
 /// un script de page (`cycleLang`) ; ici le bouton est un simple lien, sans JavaScript. Retour : le chemin (et la requête) du `Referer` s'il vient du même
-/// hôte que la requête, sinon la page d'accueil de l'interface. Une valeur autre que `fr` et `en` est une erreur 400, sans cookie.
+/// hôte que la requête, sinon la page d'accueil de l'interface. Un code autre que fr, en, de, es, pt, zh, ru est une erreur 400, sans cookie.
 pub fn changer_langue(base: &str, r: &Requete) -> Reponse {
-    let Some(l) = super::url_search(&r.requete).into_iter().find(|(k, _)| k == "l").map(|(_, v)| v).filter(|v| v == "fr" || v == "en") else {
+    let Some(l) = super::url_search(&r.requete).into_iter().find(|(k, _)| k == "l").map(|(_, v)| v).and_then(|v| super::texte::Lang::depuis_code(&v)).map(|l| l.code().to_string()) else {
         return Reponse::texte(400, "bad request");
     };
     let hote = r.entete("host").unwrap_or("");

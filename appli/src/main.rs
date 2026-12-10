@@ -114,6 +114,12 @@
 //!     ne fait pas (il se fie au canal TLS). Sans `jwks_uri`, ou pour un autre algorithme annoncé, rien n'est vérifié (comme l'ancien). JWKS relu à chaque connexion, sans cache.
 //! 58. U6b : AUCUN oracle de l'ancien pour TLS ni pour la signature (l'oracle n'a ni autorité ni IdP) : tests de SPÉCIFICATION contre un faux serveur HTTPS rustls au certificat auto-signé
 //!     fabriqué par l'essai (`source/tls_essai.rs`), journal de requêtes à l'octet, mutants inverses en CI. L'oracle OIDC de l'ancien (écart 55) : plan dans `docs/recapture-oracle.md`.
+//! 59. U7 (ligne 30 de la parité Cloud, ferme l'écart 38) : sept langues, `web/data/i18n.tsv` à huit colonnes (clé, fr, en, de, es, pt, zh, ru). de/es/pt/zh/ru n'ont AUCUN oracle (l'ancien ne les
+//!     connaît pas) : textes rédigés pour le port, gardés par les tests de complétude de `pages/texte.rs` (huit colonnes, aucun vide, mêmes variables que le français, colonnes réellement
+//!     traduites, écritures attendues). Le choix suit l'ancien (cookie `lang`, puis `Accept-Language`) ; un cookie ou un en-tête de/es/pt/zh/ru est reconnu, un autre code retombe sur
+//!     `en`. `GET /lang?l=` accepte les sept codes ; le bouton de page reste un basculeur (FR→EN, EN→FR, autre langue→EN) : la page ne propose pas de menu, le choix passe par l'URL
+//!     `/lang?l=de` ou par le navigateur. Dates, heures, nombres, durées relatives et les quelques messages codés en dur (« Ask needs LLM_BASE_URL. »…) restent au format ANGLAIS dans les cinq
+//!     langues ajoutées ; la langue des rapports du LLM (`LLM_LANGUAGE`) reste fr ou en.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
