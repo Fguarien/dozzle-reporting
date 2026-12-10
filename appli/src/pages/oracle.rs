@@ -100,6 +100,9 @@ pub fn rejouer(entrees: &str) -> Vec<Value> {
             }
         }
     }
+    for sql in e["semis_apres"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        etat.db.lock().unwrap_or_else(|p| p.into_inner()).exec(sql.as_str().unwrap_or("")).unwrap_or_else(|e| panic!("semis_apres : {e} : {sql}"));
+    }
     let now = ms(&chaine(&e, "horloge_cas"));
     let mut client = crate::source::dozzle::Dozzle::new(&cfg.dozzle_url, crate::source::dozzle::Auth::Aucune, None, std::time::Duration::from_secs(20));
     client.undici = true;

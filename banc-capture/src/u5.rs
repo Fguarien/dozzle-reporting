@@ -31,6 +31,23 @@ fn texte(v: &Value, k: &str) -> String {
     v.get(k).and_then(Value::as_str).unwrap_or("").to_string()
 }
 
+/// Semis : les MÊMES instructions SQL que le port (`semis` / `semis_apres` d'entrees.json), appliquées à la base de l'ancien par le CLI sqlite3 du conteneur.
+fn semer(o: &Opts, nom: &str, sql: Option<&Value>) -> Result<(), String> {
+    let Some(sql) = sql.and_then(Value::as_array) else { return Ok(()) };
+    // Par paquets : un argument de commande ne dépasse pas 128 Ko.
+    let mut paquet = String::from("PRAGMA busy_timeout=5000;\n");
+    let sql: Vec<&str> = sql.iter().filter_map(Value::as_str).collect();
+    for (i, instruction) in sql.iter().enumerate() {
+        paquet.push_str(instruction);
+        paquet.push('\n');
+        if paquet.len() > 50_000 || i + 1 == sql.len() {
+            ssh(o, &format!("printf '%s' '{}' | docker exec -i {nom} sqlite3 /tmp/oracle.db", paquet.replace('\'', "'\\''")))?;
+            paquet = String::from("PRAGMA busy_timeout=5000;\n");
+        }
+    }
+    Ok(())
+}
+
 fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, String> {
     let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
     let dz = fake::dozzle(0, maintenant, e.get("dozzle_logs").cloned().unwrap_or(Value::Null))?;
@@ -67,20 +84,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         let logs = ssh(o, &format!("docker logs --tail 30 {nom} 2>&1")).unwrap_or_default();
         return Err(format!("l'ancien n'a pas répondu en 60 s ; journal du conteneur :\n{logs}"));
     }
-    // Semis : les MÊMES instructions SQL que le port (`semis` d'entrees.json), appliquées à la base de l'ancien par le CLI sqlite3 du conteneur.
-    if let Some(sql) = e.get("semis").and_then(Value::as_array) {
-        // Par paquets : un argument de commande ne dépasse pas 128 Ko.
-        let mut paquet = String::from("PRAGMA busy_timeout=5000;\n");
-        let sql: Vec<&str> = sql.iter().filter_map(Value::as_str).collect();
-        for (i, instruction) in sql.iter().enumerate() {
-            paquet.push_str(instruction);
-            paquet.push('\n');
-            if paquet.len() > 50_000 || i + 1 == sql.len() {
-                ssh(o, &format!("printf '%s' '{}' | docker exec -i {nom} sqlite3 /tmp/oracle.db", paquet.replace('\'', "'\\''")))?;
-                paquet = String::from("PRAGMA busy_timeout=5000;\n");
-            }
-        }
-    }
+    semer(o, &nom, e.get("semis"))?;
     let json = [("Content-Type".to_string(), "application/json".to_string())];
     for w in webhooks {
         ecrire_horloge(o, &ft, &texte(w, "at"))?;
@@ -92,6 +96,7 @@ fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, Str
         // Laisse le résumé LLM (asynchrone dans l'ancien) revenir avant le webhook suivant.
         std::thread::sleep(Duration::from_millis(1500));
     }
+    semer(o, &nom, e.get("semis_apres"))?;
     ecrire_horloge(o, &ft, &texte(e, "horloge_cas"))?;
     std::thread::sleep(Duration::from_millis(1200));
     let mut sortie = Vec::new();
