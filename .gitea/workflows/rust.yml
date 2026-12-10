@@ -42,3 +42,33 @@ jobs:
         run: |
           env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
             cargo nextest run --locked --offline --no-fail-fast --workspace
+      # Le banc d'enregistrement de l'oracle (banc-capture) se CONSTRUIT ICI, jamais par un cargo sur un hôte (décision du coordinateur, 2026-12-10) : binaire release publié en
+      # artefact de run Gitea `banc-capture`, récupéré ensuite par `gitea-api` et exécuté depuis vm-claude (il pilote vm-compute-01 par ssh).
+      - name: banc-capture (build release)
+        run: |
+          env -u GITHUB_TOKEN -u GITEA_TOKEN -u ACTIONS_RUNTIME_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+            cargo build --release --locked --offline -p banc-capture
+          sha256sum target/release/banc-capture
+      # Dépôt par le protocole d'artefacts v4 de l'exécuteur (twirp), avec le jeton d'exécution propre au job, par l'adresse PUBLIQUE de Gitea (le proxy du bac à sable refuse
+      # l'adresse interne). Mesuré : le registre de paquets refuse le jeton de job (401) ; les artefacts v3 se déposent mais l'API de dépôt ne les liste pas (seuls les v4, `<nom>.zip`,
+      # se téléchargent par `gitea-api`). Le contenu est le binaire brut : le serveur ne regarde pas le zip, `gitea-api` le télécharge tel quel.
+      - name: banc-capture (dépôt en artefact v4)
+        run: |
+          set -eu
+          BIN=target/release/banc-capture
+          N=$(stat -c %s "$BIN")
+          P=$(printf '%s' "$ACTIONS_RUNTIME_TOKEN" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#P} % 4 )) -ne 0 ]; do P="${P}="; done
+          SCP=$(printf '%s' "$P" | base64 -d | sed -n 's/.*"scp":"Actions.Results:\([0-9]*\):\([0-9]*\)".*/\1 \2/p')
+          RUN=${SCP% *}; JOB=${SCP#* }
+          test -n "$RUN" && test -n "$JOB"
+          T="https://gitea.savethemall.eu/twirp/github.actions.results.api.v1.ArtifactService"
+          AUTH="Authorization: Bearer ${ACTIONS_RUNTIME_TOKEN}"
+          REP=$(curl -sS -H "$AUTH" -H 'Content-Type: application/json' -X POST "$T/CreateArtifact" -d "{\"workflow_run_backend_id\":\"${RUN}\",\"workflow_job_run_backend_id\":\"${JOB}\",\"name\":\"banc-capture\",\"version\":4}")
+          echo "CreateArtifact: $REP" | cut -c1-200
+          URL=$(printf '%s' "$REP" | sed -n 's/.*"signedUploadUrl":"\([^"]*\)".*/\1/p' | sed 's/\\u0026/\&/g')
+          test -n "$URL"
+          curl -sS -w " [%{http_code}]\n" -H 'Content-Type: application/octet-stream' -X PUT --data-binary @"$BIN" "${URL}&comp=block&blockid=YmxvY2sx"
+          curl -sS -w " [%{http_code}]\n" -H 'Content-Type: application/xml' -X PUT -d '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><BlockList><Latest>YmxvY2sx</Latest></BlockList>' "${URL}&comp=blocklist"
+          H=$(sha256sum "$BIN" | cut -d' ' -f1)
+          curl -sS -w " [%{http_code}]\n" -H "$AUTH" -H 'Content-Type: application/json' -X POST "$T/FinalizeArtifact" -d "{\"workflow_run_backend_id\":\"${RUN}\",\"workflow_job_run_backend_id\":\"${JOB}\",\"name\":\"banc-capture\",\"size\":\"${N}\",\"hash\":\"sha256:${H}\"}"
+          echo "artefact banc-capture déposé (${N} octets, sha256 ${H})"
