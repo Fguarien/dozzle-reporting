@@ -154,7 +154,7 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now:
         }
     }
     if let (Some(e), Some(i)) = (etat, UI.get()) {
-        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, log: &journal, sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, log: &journal, dz: MCP.get().map(|m| &m.dz), sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
         if let Some(rep) = pages::servir(&env, r) {
             return rep;
         }

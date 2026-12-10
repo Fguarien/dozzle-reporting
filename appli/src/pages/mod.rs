@@ -4,6 +4,7 @@
 
 mod actions;
 mod alertes;
+pub mod journaux;
 #[cfg(test)]
 mod oracle;
 pub mod texte;
@@ -385,6 +386,8 @@ pub struct Env<'a> {
     pub logos: &'a Logos,
     pub now: i64,
     pub log: &'a dyn Fn(&str),
+    /// Client Dozzle (lecture des journaux en direct) ; `None` : aucune lecture.
+    pub dz: Option<&'a std::sync::Mutex<crate::source::dozzle::Dozzle>>,
     /// `UI_AUTH=none`.
     pub sans_auth: bool,
     /// `TRUST_USER_HEADER` (nom d'en-tête, déjà en minuscules).
@@ -497,7 +500,7 @@ mod tests {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
         let logos = Logos::new();
-        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, sans_auth, en_tete_confiance: en_tete.map(String::from) };
+        let env = |sans_auth, en_tete: Option<&str>| Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, dz: None, sans_auth, en_tete_confiance: en_tete.map(String::from) };
         let r = get("/reporting/alerts", "");
         assert_eq!(servir(&env(false, None), &r).map(|x| x.code), Some(403));
         assert_eq!(servir(&env(false, Some("x-user")), &r).map(|x| x.code), Some(401));
@@ -512,7 +515,7 @@ mod tests {
     fn un_corps_de_formulaire_trop_gros_rend_500() {
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 0, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let mut r = get("/reporting/alerts/1", "");
         r.methode = "POST".into();
         r.corps = vec![b'a'; 32_001];
@@ -532,7 +535,7 @@ mod tests {
                 db.exec(&format!("INSERT INTO events(ts,instance_id,host,container_name,name,level,detail) VALUES({ts},'main','h1','db-1','{nom}','{niveau}','{detail}')")).unwrap_or_else(|x| panic!("{x}"));
             }
         }
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &Logos::new(), now: 500_000, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let page = corps(&servir(&env, &get("/reporting/alerts/events", "")).unwrap_or_else(|| panic!("hors interface")));
         assert!(page.contains("Container event: die (exit code 137)"), "{page}");
         assert!(page.contains("Container event: kill pas du json") && page.contains("Container event: oom null"));
@@ -551,7 +554,7 @@ mod tests {
         assert_eq!(logos.len(), 1);
         let (c, e) = (cfg(), etat());
         let fz = Fuseau::utc();
-        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let env = Env { cfg: &c, etat: &e, fz: &fz, logos: &logos, now: 0, log: &|_| {}, dz: None, sans_auth: true, en_tete_confiance: None };
         let r = servir(&env, &get("/reporting/logo/web", "")).unwrap_or_else(|| panic!("hors interface"));
         assert_eq!((r.code, r.corps.as_slice()), (200, &b"PNG"[..]));
         assert!(r.entetes.iter().any(|(k, v)| k == "Cache-Control" && v == "private, max-age=86400"));

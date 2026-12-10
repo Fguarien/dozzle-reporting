@@ -67,12 +67,12 @@ fn p_n(x: f64) -> Val {
     }
 }
 
-struct Cont {
-    instance: String,
-    id: String,
-    host: String,
-    name: String,
-    state: String,
+pub struct Cont {
+    pub instance: String,
+    pub id: String,
+    pub host: String,
+    pub name: String,
+    pub state: String,
 }
 
 fn marques(n: usize) -> String {
@@ -83,11 +83,11 @@ fn marques(n: usize) -> String {
     }
 }
 
-fn cont_de(l: &[Val]) -> Cont {
+pub fn cont_de(l: &[Val]) -> Cont {
     Cont { instance: t_s(&l[0]), id: t_s(&l[1]), host: t_s(&l[2]), name: t_s(&l[3]), state: t_s(&l[4]) }
 }
 
-const COLS_C: &str = "instance_id,id,host,name,state";
+pub const COLS_C: &str = "instance_id,id,host,name,state";
 
 fn host_ids_par_nom(db: &Db, nom: &str) -> Result<Vec<String>, String> {
     Ok(db.requete("SELECT id FROM hosts WHERE name = ? OR id = ? OR name LIKE ?", &[p_t(nom), p_t(nom), p_t(&format!("%{nom}%"))])?.iter().map(|l| t_s(&l[0])).collect())
@@ -107,7 +107,7 @@ fn host_nom_s(db: &Db, instance: &str, id: &str) -> Result<String, String> {
 }
 
 /// `resolveContainer` : nom exact, puis préfixe d'identifiant, préfixe de nom, sous-chaîne ; le plus récent d'abord ; un par (hôte, nom).
-fn resoudre(db: &Db, nom: &str, host_name: Option<&str>, instance: Option<&str>) -> Result<Vec<Cont>, String> {
+pub fn resoudre(db: &Db, nom: &str, host_name: Option<&str>, instance: Option<&str>) -> Result<Vec<Cont>, String> {
     let hotes = host_name.map(|h| host_ids_par_nom(db, h)).transpose()?;
     let essais = [("name = ?", nom.to_string()), ("id LIKE ?", format!("{nom}%")), ("name LIKE ?", format!("{nom}%")), ("name LIKE ?", format!("%{nom}%"))];
     let mut rows: Vec<Cont> = Vec::new();
@@ -623,50 +623,7 @@ impl Appel<'_> {
     /// `containerLines` : les lignes d'un conteneur par l'outil natif (ts, niveau, message).
     #[allow(clippy::too_many_arguments)]
     fn lignes_conteneur(&self, dz: &mut Dozzle, c: &Cont, from: f64, to: Option<f64>, requete: Option<&str>, niveaux: &[String], limite: i64) -> Result<Vec<(f64, String, String)>, String> {
-        let mut args = vec![("host".to_string(), J::Str(c.host.clone())), ("container_id".into(), J::Str(c.id.clone())), ("limit".into(), J::Num(limite as f64))];
-        args.push(("start".into(), J::Str(iso_ms(from).ok_or("Invalid time value")?)));
-        if let Some(t) = to {
-            args.push(("end".into(), J::Str(iso_ms(t).ok_or("Invalid time value")?)));
-        }
-        if niveaux.len() == 1 {
-            args.push(("level".into(), J::Str(niveaux[0].clone())));
-        }
-        let nom = if let Some(q) = requete {
-            args.push(("query".into(), J::Str(q.to_string())));
-            "search_container_logs"
-        } else {
-            "get_container_logs"
-        };
-        let texte = dz.outil_ordonne(nom, &jsjson::chaine(&J::Obj(args))).map_err(|e| e.message)?;
-        let mut out = Vec::new();
-        for l in texte.split('\n') {
-            if !l.trim_start_matches(crate::auth::espace_js).starts_with('{') {
-                continue;
-            }
-            let Ok(j) = jsjson::lire(l) else { continue };
-            let niveau_brut = j.get("level");
-            if !niveaux.is_empty() && !niveaux.contains(&jsjson::interpole(niveau_brut)) {
-                continue;
-            }
-            let ts = match j.get("timestamp") {
-                Some(x) if x.truthy() => {
-                    let s = x.en_chaine();
-                    crate::horloge::parse_iso(&s).or_else(|| super::fmt::date_parse(&s, &self.m.r.fuseau)).map_or(f64::NAN, |v| v as f64)
-                }
-                _ => f64::NAN,
-            };
-            let niveau = match niveau_brut {
-                None | Some(J::Null) => "unknown".to_string(),
-                Some(x) => x.en_chaine(),
-            };
-            let msg = match j.get("message") {
-                Some(J::Str(s)) => s.clone(),
-                None => "undefined".to_string(),
-                Some(x) => jsjson::chaine(x),
-            };
-            out.push((ts, niveau, msg));
-        }
-        Ok(out)
+        lignes_conteneur(dz, &self.m.r.fuseau, c, from, to, requete, niveaux, limite)
     }
 
     fn instances(&self) -> Result<Rep, String> {
@@ -943,6 +900,55 @@ impl Appel<'_> {
         let fin = fin16(&t, 2000);
         ok(format!("Update of {}: {}", c.name, if fin.is_empty() { "done".to_string() } else { fin }))
     }
+}
+
+/// Lecture des journaux d'un conteneur par le MCP natif de Dozzle (`containerLines`), partagée avec l'interface (`logfetch`).
+#[allow(clippy::too_many_arguments)]
+pub fn lignes_conteneur(dz: &mut Dozzle, fuseau: &crate::tz::Fuseau, c: &Cont, from: f64, to: Option<f64>, requete: Option<&str>, niveaux: &[String], limite: i64) -> Result<Vec<(f64, String, String)>, String> {
+    let mut args = vec![("host".to_string(), J::Str(c.host.clone())), ("container_id".into(), J::Str(c.id.clone())), ("limit".into(), J::Num(limite as f64))];
+    args.push(("start".into(), J::Str(iso_ms(from).ok_or("Invalid time value")?)));
+    if let Some(t) = to {
+        args.push(("end".into(), J::Str(iso_ms(t).ok_or("Invalid time value")?)));
+    }
+    if niveaux.len() == 1 {
+        args.push(("level".into(), J::Str(niveaux[0].clone())));
+    }
+    let nom = if let Some(q) = requete {
+        args.push(("query".into(), J::Str(q.to_string())));
+        "search_container_logs"
+    } else {
+        "get_container_logs"
+    };
+    let texte = dz.outil_ordonne(nom, &jsjson::chaine(&J::Obj(args))).map_err(|e| e.message)?;
+    let mut out = Vec::new();
+    for l in texte.split('\n') {
+        if !l.trim_start_matches(crate::auth::espace_js).starts_with('{') {
+            continue;
+        }
+        let Ok(j) = jsjson::lire(l) else { continue };
+        let niveau_brut = j.get("level");
+        if !niveaux.is_empty() && !niveaux.contains(&jsjson::interpole(niveau_brut)) {
+            continue;
+        }
+        let ts = match j.get("timestamp") {
+            Some(x) if x.truthy() => {
+                let s = x.en_chaine();
+                crate::horloge::parse_iso(&s).or_else(|| super::fmt::date_parse(&s, fuseau)).map_or(f64::NAN, |v| v as f64)
+            }
+            _ => f64::NAN,
+        };
+        let niveau = match niveau_brut {
+            None | Some(J::Null) => "unknown".to_string(),
+            Some(x) => x.en_chaine(),
+        };
+        let msg = match j.get("message") {
+            Some(J::Str(s)) => s.clone(),
+            None => "undefined".to_string(),
+            Some(x) => jsjson::chaine(x),
+        };
+        out.push((ts, niveau, msg));
+    }
+    Ok(out)
 }
 
 /// `s.slice(-n)` : les `n` dernières unités UTF-16.

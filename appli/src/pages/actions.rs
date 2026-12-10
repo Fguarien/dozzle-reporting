@@ -1,7 +1,7 @@
 //! Actions POST de l'interface (`index.ts`, branche `req.method === "POST"`) : alertes (`fix`, `mute`, `rate_*`, `ask`, `investigate`) et `/ask`.
 
 use super::texte::Lang;
-use super::{alertes, Env, Page};
+use super::{alertes, journaux, Env, Page};
 use crate::alerts::{rogne_js, tranche16, AlertRow, Alerts};
 use crate::http::Reponse;
 use crate::jsjson::{self, J};
@@ -35,11 +35,17 @@ fn exige_llm(lang: Lang) -> String {
     if lang == Lang::Fr { "Demander exige LLM_BASE_URL.".into() } else { "Ask needs LLM_BASE_URL.".into() }
 }
 
-/// Journaux d'erreurs des deux dernières heures d'un conteneur (`fetchLogs` du TS, 80 lignes error/warn/fatal).
-/// Écart 40 : un conteneur ABSENT de `containers` rend le vide, comme l'ancien ; un conteneur connu n'est pas relu chez Dozzle ici
-/// (le port de `logfetch.ts` arrive avec la page `/logs`, U5b) : « (none) » est envoyé au modèle.
-fn journaux_alerte(_db: &crate::store::Db, _conteneur: &str, _now: i64) -> String {
-    String::new()
+/// Journaux d'erreurs des deux dernières heures d'un conteneur (`fetchLogs` du TS : 80 lignes error/warn/fatal, lues chez Dozzle).
+/// Le verrou de la base est relâché avant l'appel réseau. Conteneur inconnu, Dozzle muet ou injoignable : le vide.
+fn journaux_alerte(env: &Env, conteneur: &str, now: i64) -> String {
+    let Some(dz) = env.dz else { return String::new() };
+    let niveaux = ["error".to_string(), "warn".to_string(), "fatal".to_string()];
+    let o = journaux::Demande { query: None, container: Some(conteneur), levels: &niveaux, after: "2h", limit: 80, now };
+    let (cibles, _, from, to) = {
+        let db = env.etat.db.lock().unwrap_or_else(|p| p.into_inner());
+        journaux::cibles(&db, env.fz, &o)
+    };
+    journaux::texte_pour_modele(&journaux::lire(dz, env.fz, &env.cfg.instance_id, &cibles, &o, from, to))
 }
 
 fn evenements_autour(db: &crate::store::Db, a: &AlertRow) -> String {
@@ -83,13 +89,13 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &
                 return voir_autre(&ici);
             }
             "ask" => {
-                let (a, logs, evs) = {
+                let (a, evs) = {
                     let db = verrou();
                     let a = Alerts::new(&db, env.etat.options).get(id).ok().flatten();
-                    let logs = a.as_ref().and_then(|a| a.container_name.as_deref().filter(|c| !c.is_empty()).map(|c| journaux_alerte(&db, c, now))).unwrap_or_default();
                     let evs = a.as_ref().map(|a| evenements_autour(&db, a)).unwrap_or_default();
-                    (a, logs, evs)
+                    (a, evs)
                 };
+                let logs = a.as_ref().and_then(|a| a.container_name.as_deref().filter(|c| !c.is_empty()).map(|c| journaux_alerte(env, c, now))).unwrap_or_default();
                 let extra = match (&a, &env.cfg.llm) {
                     (None, _) => llm::Reponse::default(),
                     (Some(_), None) => llm::Reponse { notice: Some(exige_llm(lang)), ..Default::default() },
@@ -109,13 +115,13 @@ pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &
                 return html_ok(alertes::page_detail(&page_de(env, &db, lang, user.clone(), secours), id, extra.ask.as_deref(), extra.notice.as_deref()));
             }
             "investigate" => {
-                let (a, logs, evs) = {
+                let (a, evs) = {
                     let db = verrou();
                     let a = Alerts::new(&db, env.etat.options).get(id).ok().flatten();
-                    let logs = a.as_ref().and_then(|a| a.container_name.as_deref().filter(|c| !c.is_empty()).map(|c| journaux_alerte(&db, c, now))).unwrap_or_default();
                     let evs = a.as_ref().map(|a| evenements_autour(&db, a)).unwrap_or_default();
-                    (a, logs, evs)
+                    (a, evs)
                 };
+                let logs = a.as_ref().and_then(|a| a.container_name.as_deref().filter(|c| !c.is_empty()).map(|c| journaux_alerte(env, c, now))).unwrap_or_default();
                 let Some(a) = a else { return voir_autre(&ici) };
                 let cle = format!("alert:invest:{id}");
                 let ecrire = |j: J| {

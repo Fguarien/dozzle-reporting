@@ -174,7 +174,7 @@ fn lignes_mcp() -> String {
         .join("\n")
 }
 
-pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
+pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64, logs: Value) -> Result<Faux, String> {
     // U5b : sans flux, le faux Dozzle ne nomme AUCUN hôte ni conteneur (liste vide = « rien à dire », jamais « tout le monde est parti » :
     // l'ancien collecteur n'écrit ni ne retire rien) ; la base ne porte que les semis du cas, identiques des deux côtés.
     let sans_flux = duree_flux_s == 0;
@@ -199,6 +199,12 @@ pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
                         .join("\n");
                     repondre(f, 200, "application/x-ndjson", &[], &corps);
                 }
+                // Sans flux (U5b) : MCP des journaux, les MÊMES lignes que celles du port (`faux_mcp`, `dozzle_logs` d'entrees.json).
+                ("POST", "/api/mcp") if sans_flux => {
+                    let m = crate::faux_mcp::repondre(&r.corps, &logs);
+                    let extra: Vec<(&str, &str)> = m.extra.and_then(|e| e.split_once(": ")).into_iter().collect();
+                    repondre(f, m.code, m.ctype, &extra, &m.corps);
+                }
                 ("POST", "/api/mcp") => {
                     let m: Value = serde_json::from_str(&r.corps).unwrap_or(Value::Null);
                     let id = m.get("id").cloned().unwrap_or(Value::Null);
@@ -208,7 +214,7 @@ pub fn dozzle(duree_flux_s: u32, maintenant_ms: u64) -> Result<Faux, String> {
                             repondre(f, 200, "application/json", &[("Mcp-Session-Id", "fake-session")], &rep.to_string());
                         }
                         Some("tools/call") => {
-                            let rep = json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":if sans_flux { String::new() } else { lignes_mcp() }}]}});
+                            let rep = json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":lignes_mcp()}]}});
                             repondre(f, 200, "application/json", &[], &rep.to_string());
                         }
                         _ => repondre(f, 202, "text/plain", &[], ""),

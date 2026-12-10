@@ -33,7 +33,7 @@ fn texte(v: &Value, k: &str) -> String {
 
 fn passe(o: &Opts, etiquette: &str, n: u16, e: &Value) -> Result<Vec<Value>, String> {
     let maintenant = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-    let dz = fake::dozzle(0, maintenant)?;
+    let dz = fake::dozzle(0, maintenant, e.get("dozzle_logs").cloned().unwrap_or(Value::Null))?;
     let llm = faux_llm::Faux::demarrer("0.0.0.0:0")?;
     llm.scenario(e.get("llm").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]));
     let ip = ip_locale(o)?;
