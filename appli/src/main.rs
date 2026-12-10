@@ -129,6 +129,10 @@
 //!     la réponse). `oracle_oidc.rs` ramène les deux côtés à une forme canonique SANS ces quatre en-têtes (noms en minuscules, triés) ; chemin, hôte, `accept`, `content-type`, `user-agent`,
 //!     `content-length` et corps restent comparés à l'octet. Écart 57 vu par l'oracle : l'ancien accepte un jeton à signature fausse (302, session ouverte) ; le port le refuse (400) et lit `/jwks/` :
 //!     l'étape `jetons/signature-fausse` est vérifiée à part (400 contre 302), la requête `/jwks/` est retirée du côté du port avant comparaison.
+//! 62. U7c (lignes 19, 20, 43, 44, 45 de la parité Cloud, `docs/extensions-u7.md`) : routes NOUVELLES `/ext/ongoing`, `/ext/changes`, `/ext/containers`, `/ext/recurrence`, `/ext/baseline` (aucune page de
+//!     l'ancien ne change d'un octet : l'oracle U5 reste identique) ; textes en FR et EN seulement (les cinq autres langues retombent sur l'anglais) ; liens de menu posés à la bascule. Option
+//!     `DIGEST_NOUVEAU_SEULEMENT=1` (désarmée par défaut) : le rapport quotidien omet les alertes « connues » (3 jours UTC distincts dans les 14 jours qui précèdent les dernières 24 h) et les constats
+//!     ouverts depuis plus de 24 h ; sans elle, le rapport est celui de l'ancien. « Redémarrages » de la pastille = événements `die` des 7 derniers jours.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
