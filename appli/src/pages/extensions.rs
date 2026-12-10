@@ -215,6 +215,40 @@ pub fn page_reference(p: &Page) -> String {
     rendre(p, &fe(p, "Base de référence des erreurs", "Error baseline"), vec![(fe(p, "Nouvelles (24 h)", "New (24 h)"), nouvelles_l), (fe(p, "Connues (muettes dans le rapport)", "Known (silent in the report)"), connues)])
 }
 
+// ───────────── ligne 39 : image de preuve sur l'alerte (mémoire ou CPU du conteneur, SVG) ─────────────
+
+/// Courbe de `points` (instant, valeur) sur `[debut, fin]` : 580 × 140 px ; une ligne rouge à `plafond` (la limite) et une verticale à `marque` (l'instant de l'alerte).
+/// Sans point : une courbe vide, les repères restent.
+pub fn svg_preuve(points: &[(i64, f64)], debut: i64, fin: i64, marque: i64, plafond: f64, titre: &str) -> String {
+    let largeur = (fin - debut).max(1) as f64;
+    let x = |t: i64| 10.0 + ((t - debut) as f64 / largeur).clamp(0.0, 1.0) * 580.0;
+    let y = |v: f64| 150.0 - (v / plafond.max(f64::MIN_POSITIVE)).clamp(0.0, 1.0) * 140.0;
+    let pts: Vec<String> = points.iter().map(|(t, v)| format!("{:.1},{:.1}", x(*t), y(*v))).collect();
+    gabarit("ext_preuve", &[("titre", titre), ("points", &pts.join(" ")), ("x_marque", &format!("{:.1}", x(marque))), ("y_limite", &format!("{:.1}", y(plafond)))])
+}
+
+/// `GET /ext/proof/<id d'alerte>?m=mem|cpu` : les 2 h qui précèdent l'alerte et les 10 min qui suivent ; `mem` : `metrics.mem_pct_avg` face à 100 % ; `cpu` : `cpu_avg` face à
+/// max(100, maximum de la fenêtre). Alerte inconnue ou sans conteneur : 404.
+pub fn preuve(env: &super::Env, sub: &str, requete: &str) -> Option<crate::http::Reponse> {
+    let id = sub.strip_prefix("/ext/proof/").filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))?.parse::<i64>().ok()?;
+    let db = env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
+    let a = db.requete("SELECT container_name, ts FROM alerts WHERE id=?", &[Val::Int(id)]).unwrap_or_default();
+    let nom = a.first().map(|l| txt(&l[0])).filter(|n| !n.is_empty());
+    let (Some(nom), Some(ts)) = (nom, a.first().map(|l| ent(&l[1]))) else { return Some(crate::http::Reponse::texte(404, "not found")) };
+    let cpu = super::url_search(requete).iter().any(|(k, v)| k == "m" && v == "cpu");
+    let (debut, fin) = (ts - 2 * 3_600_000, ts + 600_000);
+    let col = if cpu { "cpu_avg" } else { "mem_pct_avg" };
+    let lignes = db.requete(&format!("SELECT ts, {col} FROM metrics WHERE container_name=? AND ts>=? AND ts<=? ORDER BY ts"), &[Val::Text(nom.clone()), Val::Int(debut), Val::Int(fin)]).unwrap_or_default();
+    let points: Vec<(i64, f64)> = lignes.iter().map(|l| (ent(&l[0]), super::graphes::reel(&l[1]))).collect();
+    let plafond = if cpu { points.iter().map(|p| p.1).fold(100.0, f64::max) } else { 100.0 };
+    let titre = format!("{nom} · {}", if cpu { "CPU %" } else { "memory %" });
+    Some(crate::http::Reponse {
+        code: 200,
+        entetes: vec![("Content-Type".into(), "image/svg+xml".into()), ("Cache-Control".into(), "no-store".into()), ("X-Content-Type-Options".into(), "nosniff".into())],
+        corps: svg_preuve(&points, debut, fin, ts, plafond, &titre).into_bytes(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -419,5 +453,47 @@ mod tests {
         let t = crate::notify::digest::digest_text_avec(&d, "fr", NOW, true).unwrap_or_default().map(|(_, t)| t).unwrap_or_default();
         assert!(t.contains("NOUVELLE-ALERTE") && t.contains("NOUVEAU-CONSTAT"), "{t}");
         assert!(!t.contains("CONNUE-ALERTE") && !t.contains("VIEUX-CONSTAT"), "{t}");
+    }
+
+    // ───── ligne 39 ─────
+
+    #[test]
+    fn la_courbe_de_preuve_est_calculee_pas_enregistree() {
+        let svg = svg_preuve(&[(0, 0.0), (50, 50.0), (100, 120.0)], 0, 100, 50, 100.0, "web · memory %");
+        assert!(svg.contains(r#"points="10.0,150.0 300.0,80.0 590.0,10.0""#), "x = 10 + t/(fin-debut) × 580 ; y = 150 - v/plafond × 140, borné : {svg}");
+        assert!(svg.contains(r#"x1="300.0" y1="10" x2="300.0" y2="150""#), "marque à l'instant de l'alerte : {svg}");
+        assert!(svg.contains(r#"y1="10.0" x2="590" y2="10.0""#), "la limite à 100 % : {svg}");
+        assert!(svg_preuve(&[], 0, 100, 50, 100.0, "t").contains(r#"points="""#), "sans point : courbe vide");
+        assert!(svg_preuve(&[(0, 1.0)], 5, 5, 5, 0.0, "t").contains("<polyline"), "fenêtre nulle et plafond nul : pas de panique");
+        assert!(svg_preuve(&[], 0, 1, 0, 100.0, "a<b&c").contains("a&lt;b&amp;c"), "le titre est échappé");
+    }
+
+    #[test]
+    fn la_preuve_prend_la_fenetre_de_l_alerte() {
+        let e = etat();
+        alerte(&e, 7, NOW, "M", "Memoire haute");
+        let mesure = |ts: i64, mem: f64, cpu: f64| sql(&e, &format!("INSERT INTO metrics(ts,instance_id,container_id,container_name,host,cpu_avg,cpu_max,mem_avg,mem_max,mem_pct_avg,mem_pct_max,net_rx_bps,net_tx_bps,disk_r_bps,disk_w_bps,samples) VALUES ({ts},'main','c','web','h',{cpu},{cpu},1,1,{mem},{mem},0,0,0,0,1)"));
+        mesure(NOW - 3 * 3_600_000, 11.0, 1.0);
+        mesure(NOW - 3_600_000, 91.0, 250.0);
+        mesure(NOW + 300_000, 95.0, 2.0);
+        mesure(NOW + 3_600_000, 12.0, 3.0);
+        let cfg = Config::depuis(&|k| (k == "DOZZLE_URL").then(|| "http://d".to_string())).unwrap_or_else(|x| panic!("{x}"));
+        let (fz, logos) = (Fuseau::utc(), super::super::Logos::new());
+        let env = super::super::Env { cfg: &cfg, etat: &e, fz: &fz, logos: &logos, now: NOW, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
+        let appel = |chemin: &str, requete: &str| {
+            let r = Requete { methode: "GET".into(), chemin: chemin.into(), requete: requete.into(), entetes: vec![], corps: vec![] };
+            super::super::servir(&env, &r).unwrap_or_else(|| panic!("route absente"))
+        };
+        let mem = appel("/reporting/ext/proof/7", "");
+        assert_eq!(mem.code, 200);
+        assert!(mem.entetes.iter().any(|(k, v)| k == "Content-Type" && v == "image/svg+xml"));
+        let t = String::from_utf8_lossy(&mem.corps).to_string();
+        let n_points = t.split("points=\"").nth(1).and_then(|r| r.split('"').next()).map_or(0, |p| p.split_whitespace().count());
+        assert_eq!(n_points, 2, "2 h avant et 10 min après : 2 mesures sur 4 : {t}");
+        assert!(t.contains(r#"points="277.7,22.6 567.7,17.0""#) && t.contains(r#"x1="545.4" y1="10" x2="545.4" y2="150""#), "{t}");
+        assert!(t.contains("web · memory %"));
+        let cpu = String::from_utf8_lossy(&appel("/reporting/ext/proof/7", "m=cpu").corps).to_string();
+        assert!(cpu.contains("web · CPU %") && cpu.contains(r#"points="277.7,10.0 567.7,148.9""#), "plafond = max(100, 250) : la mesure de 250 % touche le haut : {cpu}");
+        assert_eq!(appel("/reporting/ext/proof/999", "").code, 404);
     }
 }
