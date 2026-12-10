@@ -1,0 +1,11 @@
+<form class="filters" method="get" action="{{base_html}}/alerts/events"><input name="q" placeholder="{{search_notifs}}" value="{{q}}"><input type="hidden" name="lv" value="{{lv}}">{{raw_input_html}}<span class="muted mono">{{alerts_month}}</span></form>
+    <div class="pills">
+      <a class="{{on_all}}" href="{{base_html}}/alerts/events?lv=all{{raw_q_html}}">{{all}} {{n_all}}</a>
+      <a class="{{on_error}}" href="{{base_html}}/alerts/events?lv=error{{raw_q_html}}">{{filter_error}} {{n_error}}</a>
+      <a class="{{on_warn}}" href="{{base_html}}/alerts/events?lv=warn{{raw_q_html}}">{{filter_warn}} {{n_warn}}</a>
+      <a class="{{on_info}}" href="{{base_html}}/alerts/events?lv=info{{raw_q_html}}">{{filter_info}} {{n_info}}</a>
+    </div>
+    <p class="muted">{{events24h}} · {{hide_noise}}<a class="link" href="{{base_html}}/alerts/events?lv={{lv}}{{raw_bascule_html}}">{{raw_label}}</a></p>
+    {{hist_html}}
+    {{rows_html}}
+    {{pager_html}}

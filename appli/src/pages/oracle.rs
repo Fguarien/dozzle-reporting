@@ -1,0 +1,128 @@
+//! Oracle de l'unité 5a : les cas de `oracle/u5/entrees.json` ont été rejoués sur l'ANCIEN code TypeScript (image `dzr-oracle:<sha>` + libfaketime,
+//! horloge figée, faux Dozzle sans flux, faux LiteLLM scripté) et leur sortie est `oracle/u5/attendus.json` (deux passes identiques, produite par
+//! l'ancien, jamais écrite à la main). Le port rejoue les MÊMES webhooks (à leur heure : `traiter` reçoit `now`) puis les MÊMES cas contre le MÊME
+//! faux LiteLLM : statut, en-têtes de la liste, corps À PARTIR DE `<body>`, requêtes reçues par le faux LiteLLM, tous à l'octet.
+//! Procédure de recapture : `docs/recapture-oracle.md` § U5.
+
+use super::{servir, Env, Logos};
+use crate::alerts::{AlertRow, Alerts, Options};
+use crate::config::Config;
+use crate::http::{Reponse, Requete};
+use crate::llm::faux::Faux;
+use crate::store::open_db;
+use crate::tz::Fuseau;
+use crate::webhook::{self, Etat};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+
+const ENTETES: [&str; 7] = ["content-type", "cache-control", "location", "x-frame-options", "referrer-policy", "x-content-type-options", "allow"];
+
+fn ms(quand: &str) -> i64 {
+    crate::horloge::parse_iso(&format!("{}Z", quand.replace(' ', "T"))).unwrap_or_else(|| panic!("heure illisible : {quand}"))
+}
+
+fn chaine(v: &Value, k: &str) -> String {
+    v[k].as_str().unwrap_or("").to_string()
+}
+
+/// Rejoue les semis et les cas ; rend une entrée de `attendus.json` par cas. `mutant` : octet modifié à la sortie (vérification inverse).
+pub fn rejouer(entrees: &str) -> Vec<Value> {
+    let e: Value = serde_json::from_str(entrees).unwrap_or_else(|e| panic!("entrees.json : {e}"));
+    let faux = Faux::demarrer("127.0.0.1:0").unwrap_or_else(|e| panic!("faux LiteLLM : {e}"));
+    faux.scenario(e["llm"].as_array().map(Vec::as_slice).unwrap_or(&[]));
+    let url = faux.url();
+    let env: Vec<(&str, String)> = vec![
+        ("DOZZLE_URL", "http://dozzle:8080".into()),
+        ("DOZZLE_INSTANCE_NAME", "oracle".into()),
+        ("LLM_BASE_URL", url),
+        ("LLM_MODEL", "faux-modele".into()),
+        ("LLM_SUMMARY_MODEL", "faux-modele".into()),
+        ("LLM_LANGUAGE", "en".into()),
+        ("BASE_PATH", "/reporting".into()),
+        ("PUBLIC_URL", "http://localhost:8095".into()),
+        ("TZ", "Europe/Brussels".into()),
+    ];
+    let cfg = Config::depuis(&|k| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())).unwrap_or_else(|e| panic!("{e}"));
+    let envoyees: Arc<Mutex<Vec<AlertRow>>> = Arc::new(Mutex::new(vec![]));
+    let file = envoyees.clone();
+    let etat = Etat {
+        db: Mutex::new(open_db(":memory:").unwrap_or_else(|e| panic!("{e}"))),
+        secret: None,
+        instance: "main".into(),
+        options: Options::default(),
+        envoi: Box::new(move |a| file.lock().unwrap_or_else(|p| p.into_inner()).push(a.clone())),
+    };
+    let fz = Fuseau::charger("Europe/Brussels", "/usr/share/zoneinfo").unwrap_or_else(|e| panic!("fuseau : {e}"));
+    for w in e["webhooks"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        let r = Requete { methode: "POST".into(), chemin: "/reporting/hooks/dozzle/main".into(), requete: String::new(), entetes: vec![], corps: chaine(w, "corps").into_bytes() };
+        let rep = webhook::traiter(&etat, &r, ms(&chaine(w, "at")), &|_| {}).unwrap_or_else(|| panic!("webhook non servi"));
+        assert_eq!(rep.code, 202, "semis refusé : {}", String::from_utf8_lossy(&rep.corps));
+        // `onSent` de main.rs : résumé LLM, puis titre et résumé de l'alerte.
+        let a_traiter: Vec<AlertRow> = std::mem::take(&mut *envoyees.lock().unwrap_or_else(|p| p.into_inner()));
+        for a in a_traiter {
+            if let Some(l) = &cfg.llm {
+                if let Ok((t, s)) = crate::llm::summarize_alert(l, &a) {
+                    let db = etat.db.lock().unwrap_or_else(|p| p.into_inner());
+                    let _ = Alerts::new(&db, Options::default()).set_summary(a.id, Some(t.as_str()).filter(|t| !t.is_empty()), &s);
+                }
+            }
+        }
+    }
+    let now = ms(&chaine(&e, "horloge_cas"));
+    let mut sortie = Vec::new();
+    for c in e["cas"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        let chemin_complet = chaine(c, "chemin");
+        let (chemin, requete) = chemin_complet.split_once('?').map_or((chemin_complet.clone(), String::new()), |(a, b)| (a.to_string(), b.to_string()));
+        let entetes: Vec<(String, String)> = c["entetes"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect()).unwrap_or_default();
+        let r = Requete { methode: chaine(c, "methode"), chemin, requete, entetes, corps: chaine(c, "corps").into_bytes() };
+        let avant = faux.journal().len();
+        let env = Env { cfg: &cfg, etat: &etat, fz: &fz, logos: &Logos::new(), now, log: &|_| {}, sans_auth: true, en_tete_confiance: None };
+        let rep: Reponse = servir(&env, &r).unwrap_or_else(|| Reponse::texte(404, "not found"));
+        let corps = String::from_utf8_lossy(&rep.corps).to_string();
+        let corps = corps.find("<body>").map(|i| corps[i..].to_string()).unwrap_or(corps);
+        let hdr: Vec<Value> = ENTETES.iter().filter_map(|k| rep.entetes.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| json!([k, v]))).collect();
+        let journal: Vec<String> = faux.journal().into_iter().skip(avant).collect();
+        sortie.push(json!({"id": chaine(c, "id"), "statut": rep.code, "entetes": hdr, "corps": corps, "llm": journal}));
+    }
+    sortie
+}
+
+/// Compare le port à l'oracle ; rend la liste des écarts (« id : champ »).
+pub fn ecarts(port: &[Value], oracle: &[Value]) -> Vec<String> {
+    let mut o = Vec::new();
+    if port.len() != oracle.len() {
+        o.push(format!("nombre de cas : port {} contre oracle {}", port.len(), oracle.len()));
+    }
+    for (p, a) in port.iter().zip(oracle) {
+        for champ in ["id", "statut", "entetes", "corps", "llm"] {
+            if p[champ] != a[champ] {
+                let (x, y) = (p[champ].to_string(), a[champ].to_string());
+                let i = x.chars().zip(y.chars()).position(|(c, d)| c != d).unwrap_or(0);
+                let debut = i.saturating_sub(60);
+                o.push(format!("{} : {champ} diffère vers l'octet {i}\n   port   …{}\n   oracle …{}", chaine(a, "id"), x.chars().skip(debut).take(160).collect::<String>(), y.chars().skip(debut).take(160).collect::<String>()));
+                break;
+            }
+        }
+    }
+    o
+}
+
+#[test]
+fn les_cas_de_l_ancien_sont_rejoues_a_l_octet() {
+    let entrees = include_str!("../../../oracle/u5/entrees.json");
+    let attendus: Vec<Value> = serde_json::from_str(include_str!("../../../oracle/u5/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
+    assert!(attendus.len() >= 90, "le nombre de cas ne baisse jamais");
+    let port = rejouer(entrees);
+    let e = ecarts(&port, &attendus);
+    assert!(e.is_empty(), "{} écarts sur {} cas :\n{}", e.len(), attendus.len(), e.iter().take(6).cloned().collect::<Vec<_>>().join("\n"));
+}
+
+#[test]
+fn le_comparateur_voit_un_octet_de_difference() {
+    let attendus: Vec<Value> = serde_json::from_str(include_str!("../../../oracle/u5/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
+    let mut copie = attendus.clone();
+    let corps = copie[0]["corps"].as_str().unwrap_or("").replacen("<h1>", "<h2>", 1);
+    copie[0]["corps"] = json!(corps);
+    assert_eq!(ecarts(&copie, &attendus).len(), 1);
+    assert!(ecarts(&attendus, &attendus).is_empty());
+}

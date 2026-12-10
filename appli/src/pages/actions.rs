@@ -1,0 +1,190 @@
+//! Actions POST de l'interface (`index.ts`, branche `req.method === "POST"`) : alertes (`fix`, `mute`, `rate_*`, `ask`, `investigate`) et `/ask`.
+
+use super::texte::Lang;
+use super::{alertes, Env, Page};
+use crate::alerts::{rogne_js, tranche16, AlertRow, Alerts};
+use crate::http::Reponse;
+use crate::jsjson::{self, J};
+use crate::llm;
+use crate::store::{kv_set, Val};
+
+pub fn voir_autre(vers: &str) -> Reponse {
+    Reponse { code: 303, entetes: vec![("Location".into(), vers.into()), ("Cache-Control".into(), "no-store".into())], corps: vec![] }
+}
+
+pub fn html_ok(html: String) -> Reponse {
+    Reponse {
+        code: 200,
+        entetes: vec![
+            ("Content-Type".into(), "text/html; charset=utf-8".into()),
+            ("Cache-Control".into(), "no-store".into()),
+            ("X-Frame-Options".into(), "DENY".into()),
+            ("Referrer-Policy".into(), "same-origin".into()),
+        ],
+        corps: html.into_bytes(),
+    }
+}
+
+/// `^/alerts/(\d+)$`
+fn id_alerte(sub: &str) -> Option<i64> {
+    let n = sub.strip_prefix("/alerts/")?;
+    (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then(|| n.parse::<f64>().map_or(i64::MAX, |f| f as i64))
+}
+
+fn exige_llm(lang: Lang) -> String {
+    if lang == Lang::Fr { "Demander exige LLM_BASE_URL.".into() } else { "Ask needs LLM_BASE_URL.".into() }
+}
+
+/// Journaux d'erreurs des deux dernières heures d'un conteneur (`fetchLogs` du TS, 80 lignes error/warn/fatal).
+/// Écart 40 : un conteneur ABSENT de `containers` rend le vide, comme l'ancien ; un conteneur connu n'est pas relu chez Dozzle ici
+/// (le port de `logfetch.ts` arrive avec la page `/logs`, U5b) : « (none) » est envoyé au modèle.
+fn journaux_alerte(_db: &crate::store::Db, _conteneur: &str, _now: i64) -> String {
+    String::new()
+}
+
+fn evenements_autour(db: &crate::store::Db, a: &AlertRow) -> String {
+    let fin = if a.last_ts != 0 { a.last_ts } else { a.ts } + 10 * 60_000;
+    let l = db
+        .requete("SELECT ts,name,detail FROM events WHERE container_name=? AND ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT 15", &[Val::Text(a.container_name.clone().unwrap_or_default()), Val::Int(a.ts - 15 * 60_000), Val::Int(fin)])
+        .unwrap_or_default();
+    l.iter().map(|r| format!("{} {} {}", crate::horloge::iso(super::ent(&r[0])), super::txt(&r[1]), tranche16(&super::txt(&r[2]), 180))).collect::<Vec<_>>().join("\n")
+}
+
+fn js_nul(o: &Option<String>) -> String {
+    o.clone().unwrap_or_else(|| "null".into())
+}
+
+pub fn poster(env: &Env, lang: Lang, user: Option<String>, secours: bool, sub: &str, form: &[(String, String)]) -> Reponse {
+    let action = form.iter().find(|(k, _)| k == "action").map_or("", |(_, v)| v.as_str());
+    let question = form.iter().find(|(k, _)| k == "q").map_or("", |(_, v)| v.as_str());
+    let base = env.cfg.base_path.as_str();
+    let now = env.now;
+    let horloge = move || now;
+    let verrou = || env.etat.db.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(id) = id_alerte(sub) {
+        let ici = format!("{base}/alerts/{id}");
+        match action {
+            "fix" => {
+                let db = verrou();
+                let _ = Alerts::new(&db, env.etat.options).resolve(id);
+                return voir_autre(&ici);
+            }
+            "mute" => {
+                let db = verrou();
+                let _ = Alerts::new(&db, env.etat.options).mute(id, now);
+                return voir_autre(&ici);
+            }
+            "rate_up" | "rate_down" => {
+                let db = verrou();
+                let veut = if action == "rate_up" { 1 } else { -1 };
+                let al = Alerts::new(&db, env.etat.options);
+                let actuel = al.get(id).ok().flatten().map(|a| a.rating);
+                let _ = al.rate(id, if actuel == Some(veut) { 0 } else { veut });
+                return voir_autre(&ici);
+            }
+            "ask" => {
+                let (a, logs, evs) = {
+                    let db = verrou();
+                    let a = Alerts::new(&db, env.etat.options).get(id).ok().flatten();
+                    let logs = a.as_ref().and_then(|a| a.container_name.as_deref().filter(|c| !c.is_empty()).map(|c| journaux_alerte(&db, c, now))).unwrap_or_default();
+                    let evs = a.as_ref().map(|a| evenements_autour(&db, a)).unwrap_or_default();
+                    (a, logs, evs)
+                };
+                let extra = match (&a, &env.cfg.llm) {
+                    (None, _) => llm::Reponse::default(),
+                    (Some(_), None) => llm::Reponse { notice: Some(exige_llm(lang)), ..Default::default() },
+                    (Some(a), Some(l)) => {
+                        let sujet = format!("Alert #{id} {}\nContainer: {}\nKind: {} · {} · {}", js_nul(&a.title), js_nul(&a.container_name), a.kind, a.source, a.status);
+                        let preuve = format!(
+                            "Sample:\n{}\n\nSummary:\n{}\n\nLogs (2h):\n{}\n\nEvents:\n{}",
+                            a.sample.as_deref().unwrap_or(""),
+                            a.summary.as_deref().unwrap_or(""),
+                            if logs.is_empty() { "(none)" } else { &logs },
+                            if evs.is_empty() { "(none)" } else { &evs }
+                        );
+                        llm::investigate(l, &sujet, &preuve, question, &horloge, env.log)
+                    }
+                };
+                let db = verrou();
+                return html_ok(alertes::page_detail(&page_de(env, &db, lang, user.clone(), secours), id, extra.ask.as_deref(), extra.notice.as_deref()));
+            }
+            "investigate" => {
+                let (a, logs, evs) = {
+                    let db = verrou();
+                    let a = Alerts::new(&db, env.etat.options).get(id).ok().flatten();
+                    let logs = a.as_ref().and_then(|a| a.container_name.as_deref().filter(|c| !c.is_empty()).map(|c| journaux_alerte(&db, c, now))).unwrap_or_default();
+                    let evs = a.as_ref().map(|a| evenements_autour(&db, a)).unwrap_or_default();
+                    (a, logs, evs)
+                };
+                let Some(a) = a else { return voir_autre(&ici) };
+                let cle = format!("alert:invest:{id}");
+                let ecrire = |j: J| {
+                    let db = verrou();
+                    let _ = kv_set(&db, &cle, &jsjson::chaine(&j));
+                };
+                let Some(l) = &env.cfg.llm else {
+                    ecrire(J::Obj(vec![("error".into(), J::Str("no-llm".into())), ("at".into(), J::Num(now as f64)), ("checked".into(), J::Arr(vec![]))]));
+                    return voir_autre(&ici);
+                };
+                let sujet = format!("Root cause of alert #{id} {}\nContainer: {}", a.title.as_deref().unwrap_or(""), js_nul(&a.container_name));
+                let preuve = format!(
+                    "Sample:\n{}\n\nSummary:\n{}\n\nLogs (2h):\n{}\n\nEvents:\n{}",
+                    a.sample.as_deref().unwrap_or(""),
+                    a.summary.as_deref().unwrap_or(""),
+                    if logs.is_empty() { "(none)" } else { &logs },
+                    if evs.is_empty() { "(none)" } else { &evs }
+                );
+                let verifie = J::Arr(vec![J::Str("logs".into()), J::Str("events".into())]);
+                let res = llm::ask_about(l, &sujet, &preuve, "What is the root cause, and what should change? If the evidence is not enough, say the root cause is still unclear and name the missing piece.").and_then(|texte| {
+                    if rogne_js(&texte).is_empty() {
+                        Err(if lang == Lang::Fr { "Le modèle n'a rien rendu.".to_string() } else { "The model returned nothing.".to_string() })
+                    } else {
+                        Ok(texte)
+                    }
+                });
+                ecrire(match res {
+                    Ok(t) => J::Obj(vec![("text".into(), J::Str(t)), ("at".into(), J::Num(now as f64)), ("checked".into(), verifie)]),
+                    Err(e) => J::Obj(vec![("error".into(), J::Str(tranche16(&e, 240))), ("at".into(), J::Num(now as f64)), ("checked".into(), verifie)]),
+                });
+                return voir_autre(&ici);
+            }
+            _ => {}
+        }
+    }
+    if sub == "/ask" && action == "ask" {
+        let preuve = {
+            let db = verrou();
+            let al: Vec<String> = db
+                .requete("SELECT title, container_name, status FROM alerts WHERE ts>=? AND status='sent' ORDER BY ts DESC LIMIT 12", &[Val::Int(now - 24 * 3_600_000)])
+                .unwrap_or_default()
+                .iter()
+                .map(|r| format!("- {}: {}", opt_nul(&r[1]), opt_nul(&r[0])))
+                .collect();
+            let fi: Vec<String> = db
+                .requete("SELECT headline, severity FROM findings WHERE status IN ('open','ongoing') AND ignored=0 ORDER BY updated DESC LIMIT 8", &[])
+                .unwrap_or_default()
+                .iter()
+                .map(|r| format!("- {} {}", opt_nul(&r[1]), opt_nul(&r[0])))
+                .collect();
+            format!("Alerts:\n{}\n\nFindings:\n{}", al.join("\n"), fi.join("\n"))
+        };
+        let extra = match &env.cfg.llm {
+            None => llm::Reponse { notice: Some(exige_llm(lang)), ..Default::default() },
+            Some(l) => llm::ask_result(l, "Fleet overview (last 24h alerts + open findings)", &preuve, question, &horloge, env.log),
+        };
+        let db = verrou();
+        return html_ok(alertes::page_ask(&page_de(env, &db, lang, user.clone(), secours), extra.ask.as_deref(), extra.notice.as_deref()));
+    }
+    Reponse::texte(405, "method not allowed")
+}
+
+fn page_de<'a>(env: &'a Env, db: &'a crate::store::Db, lang: Lang, user: Option<String>, secours: bool) -> Page<'a> {
+    Page { db, cfg: env.cfg, lang, fz: env.fz, logos: env.logos, user, secours, now: env.now, query: vec![] }
+}
+
+fn opt_nul(v: &Val) -> String {
+    match v {
+        Val::Null => "null".into(),
+        o => super::txt(o),
+    }
+}

@@ -63,6 +63,17 @@
 //! 35. U4 : `LLM_BASE_URL` en `https://` n'est pas lue (client HTTP à la main, http seul : écart 24) ; l'appel échoue en `fetch failed`.
 //! 36. U4 : les messages d'erreur de `JSON.parse` de V8 sont reproduits par un validateur (`llm/v8.rs`), vérifiés par 24 cas de l'oracle ; une forme
 //!     que ces cas n'atteignent pas peut différer dans le texte d'un avis.
+//! 37. U5a : la TÊTE du document (`<head>`) est celle du socle maison (`web/templates/layout.html` : CSS `homelab-sta-inc.css`, `charts.css`, `app.css`,
+//!     JS `theme.js`, `i18n.js`, CMP, `charts.js` en fichiers statiques, règle 13) ; l'ancien inlinait CSS et JS. L'oracle compare le corps à partir de
+//!     `<body>`, à l'octet. Le `<header>` du socle (`data-session`) n'est plus dans le corps : l'avatar de l'ancien en tient lieu (la session vient avec U6).
+//! 38. U5a : deux langues, FR et EN, comme l'ancien serveur (`web/data/i18n.tsv`, extrait de `i18n.ts`). de/es/pt/zh/ru n'ont aucun oracle : U7.
+//! 39. U5a : authentification de l'interface. L'OIDC (`OidcGate`) n'est pas porté (U6) : sans `TRUST_USER_HEADER` ni `UI_AUTH=none`, l'interface rend 403
+//!     (le message de l'ancien) ; avec l'en-tête de proxy, 401 s'il manque. Seul `UI_AUTH=none` est couvert par l'oracle.
+//! 40. U5a : `fetchLogs` (les 80 dernières lignes error/warn/fatal des 2 h envoyées au modèle par « Demander » et « Investiguer ») n'est pas porté : un
+//!     conteneur absent de `containers` rend « (none) » comme l'ancien (couvert par l'oracle) ; un conteneur CONNU n'est pas relu chez Dozzle. Porté avec `/logs` (U5b).
+//! 41. U5a : cadrage du corps. L'ancien répond en `Transfer-Encoding: chunked`, le port en `Content-Length` : même contenu, non comparé. `Allow` n'est jamais émis
+//!     (comme l'ancien). Le bouton FR/EN du socle (`cycleLang` de `i18n.js`) ne pose pas le cookie `lang` lu par le serveur : un `app.js` d'une ligne le ferait, mais
+//!     `garde-rust` refuse tout nouveau fichier JS ; le bouton reste sans effet côté serveur jusqu'à décision (voir le ticket 4216).
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
@@ -84,6 +95,7 @@ mod llm;
 mod mcp;
 mod source;
 mod store;
+mod pages;
 mod ui;
 
 use http::{Reponse, Requete};
@@ -113,12 +125,20 @@ fn statique(web_dir: &str, relatif: &str) -> Reponse {
     }
 }
 
-fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete) -> Reponse {
+/// Réglages de l'interface lus à l'environnement au démarrage (`UI_AUTH`, `TRUST_USER_HEADER`) et fuseau d'affichage.
+struct Interface {
+    fuseau: tz::Fuseau,
+    logos: pages::Logos,
+    sans_auth: bool,
+    en_tete_confiance: Option<String>,
+}
+
+fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete, now: i64) -> Reponse {
     if let Some(e) = etat {
-        if let Some(rep) = webhook::traiter(e, r, horloge::maintenant_ms(), &journal) {
+        if let Some(rep) = webhook::traiter(e, r, now, &journal) {
             return rep;
         }
-        if let Some(rep) = MCP.get().and_then(|m| m.traiter(e, r, horloge::maintenant_ms())) {
+        if let Some(rep) = MCP.get().and_then(|m| m.traiter(e, r, now)) {
             return rep;
         }
     }
@@ -131,6 +151,12 @@ fn traiter(cfg: &config::Config, etat: Option<&webhook::Etat>, r: &Requete) -> R
     if r.methode == "GET" {
         if let Some(rel) = r.chemin.strip_prefix(&prefixe) {
             return statique(&cfg.web_dir, rel);
+        }
+    }
+    if let (Some(e), Some(i)) = (etat, UI.get()) {
+        let env = pages::Env { cfg, etat: e, fz: &i.fuseau, logos: &i.logos, now, log: &journal, sans_auth: i.sans_auth, en_tete_confiance: i.en_tete_confiance.clone() };
+        if let Some(rep) = pages::servir(&env, r) {
+            return rep;
         }
     }
     Reponse::texte(404, "not found")
@@ -190,7 +216,7 @@ fn main() {
         let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
         std::thread::spawn(move || {
             http::servir(flux, &|r| {
-                let rep = traiter(&cfg, etat.as_deref(), r);
+                let rep = traiter(&cfg, etat.as_deref(), r, horloge::maintenant_ms());
                 if r.chemin != "/healthz" {
                     let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, None, Some(&pair));
                     println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
@@ -218,6 +244,15 @@ fn demarrer_services(cfg: &std::sync::Arc<config::Config>, env: &dyn Fn(&str) ->
     });
     let secret = cfg.webhook_secret.as_ref().map(|s| s.0.clone());
     let public = format!("{}{}", cfg.public_url, cfg.base_path);
+
+    // Interface web (U5) : fuseau d'affichage, authentification (OIDC : U6), logos.
+    let _ = UI.set(Interface {
+        fuseau: zone.clone(),
+        logos: pages::charger_logos(&cfg.assets_dir),
+        sans_auth: env("UI_AUTH").as_deref() == Some("none"),
+        en_tete_confiance: env("TRUST_USER_HEADER").filter(|v| !v.is_empty()).map(|v| v.to_lowercase()),
+    });
+    journal(&format!("logos: {} file(s) from {}", UI.get().map_or(0, |i| i.logos.len()), cfg.assets_dir));
 
     // Serveur MCP (unité 3) : mêmes outils que le TS, sur la même base que le webhook.
     {
@@ -340,6 +375,7 @@ fn lancer_revue(c: &std::sync::Arc<config::Config>, llm: llm::Llm, env: &(source
 }
 
 static MCP: std::sync::OnceLock<mcp::Mcp> = std::sync::OnceLock::new();
+static UI: std::sync::OnceLock<Interface> = std::sync::OnceLock::new();
 static ARRET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Vrai tant que le fil du collecteur n'a pas vidé son bucket de sortie.
 static COLLECTEUR_ACTIF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -390,7 +426,7 @@ mod tests {
 
     #[test]
     fn healthz_repond_json() {
-        let r = traiter(&cfg(), None, &get("/healthz"));
+        let r = traiter(&cfg(), None, &get("/healthz"), 0);
         assert_eq!(r.code, 200);
         assert!(String::from_utf8_lossy(&r.corps).contains("\"ok\":true"));
     }

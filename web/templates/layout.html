@@ -3,7 +3,10 @@
      00-infra/design-system/gabarit-appli.html. theme.js puis i18n.js AVANT la peinture, CMP en defer.
      Le pied de page légal et Umami (opt-in) viennent du CMP : jamais le script Umami en dur.
      Emplacements : {{base}} = BASE_PATH, {{titre}}, {{corps_html}}, {{umami_site}}, {{lang}}, {{dict_html}}.
-     Pièces 1-2 (OIDC oidc_gate + porte de secours) : côté serveur, appli/src/auth.rs (non commencé). -->
+     Pièces 1-2 (OIDC oidc_gate + porte de secours) : côté serveur, appli/src/auth.rs (non commencé).
+     Écart 37 : la tête du document est celle du socle (CSS et JS en fichiers statiques) ; le corps, de la balise ouvrante du corps à la fin, est
+     celui de l'ancienne interface, à l'octet (`shell.html`). Le `<header>` du socle (data-session, boutons) n'existe plus
+     dans le corps : l'avatar de l'ancien en tient lieu (la session viendra avec U6). -->
 <html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
@@ -11,6 +14,7 @@
 <title>{{titre}} · dozzle-reporting</title>
 <link rel="stylesheet" href="{{base}}/static/homelab-sta-inc.css">
 <link rel="stylesheet" href="{{base}}/static/charts.css">
+<link rel="stylesheet" href="{{base}}/static/app.css">
 <script src="{{base}}/static/theme.js" data-key="dozzle-reporting"></script>
 <script>window.I18N_DICT = {{dict_html}};</script>
 <script src="{{base}}/static/i18n.js" data-key="dozzle-reporting"></script>
@@ -22,16 +26,4 @@
 <script defer src="{{base}}/static/charts.js"></script>
 <script defer src="{{base}}/static/session.js"></script>
 </head>
-<body>
-<header>
-  <strong data-i18n="app.title">dozzle-reporting</strong>
-  <span data-session></span>
-  <button id="langbtn" type="button" onclick="cycleLang()">FR</button>
-  <button id="themebtn" type="button" onclick="cycleTheme()">Auto</button>
-</header>
-<main>
-{{corps_html}}
-</main>
-<!-- Le pied de page légal est ajouté ici par cmp-config.js (footer: true). -->
-</body>
-</html>
+<body>{{shell_html}}</body></html>
