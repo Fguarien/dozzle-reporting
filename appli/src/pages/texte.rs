@@ -377,7 +377,7 @@ mod tests {
         assert!(cjk >= 85 && cyr >= 85, "idéogrammes {cjk} %, cyrillique {cyr} %");
         // Aucune des trois langues latines ne contient de cyrillique ni d'idéogramme.
         for col in [3, 4, 5] {
-            assert!(l.iter().all(|c| !c[col].chars().any(|x| ('\u{0400}'..='\u{9fff}').contains(&x))), "colonne {col} : écriture inattendue");
+            assert!(l.iter().all(|c| !c[col].chars().any(|x| ('\u{0400}'..='\u{04ff}').contains(&x) || ('\u{4e00}'..='\u{9fff}').contains(&x))), "colonne {col} : écriture inattendue");
         }
     }
 
