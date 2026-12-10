@@ -290,6 +290,35 @@ mod tests {
         sql(e, &format!("INSERT INTO findings (id, created, updated, last_seen, instance_id, fingerprint, severity, status, containers, headline, why, reopened) VALUES ({id}, {created}, {created}, {created}, 'main', 'fp{id}', 'high', 'open', 'web', '{titre}', 'x', {reopened})"));
     }
 
+    // ───── écart 64 : liens de menu (EXT_MENU) ─────
+
+    fn page_cfg(e: &Etat, ext_menu: bool, chemin: &str) -> String {
+        let cfg = Config::depuis(&|k| match k {
+            "DOZZLE_URL" => Some("http://d".to_string()),
+            "EXT_MENU" if ext_menu => Some("1".to_string()),
+            _ => None,
+        })
+        .unwrap_or_else(|x| panic!("{x}"));
+        let (fz, logos) = (Fuseau::utc(), super::super::Logos::new());
+        let env = super::super::Env { cfg: &cfg, etat: e, fz: &fz, logos: &logos, now: NOW, horloge: None, log: &|_| {}, dz: None, mcp: None, sans_auth: true, porte: None, en_tete_confiance: None };
+        let r = Requete { methode: "GET".into(), chemin: chemin.into(), requete: String::new(), entetes: vec![], corps: vec![] };
+        let rep = super::super::servir(&env, &r).unwrap_or_else(|| panic!("route absente : {chemin}"));
+        assert_eq!(rep.code, 200, "{chemin}");
+        String::from_utf8_lossy(&rep.corps).to_string()
+    }
+
+    #[test]
+    fn le_menu_pose_les_cinq_liens_ext_seulement_quand_ext_menu_est_arme() {
+        let e = etat();
+        let arme = page_cfg(&e, true, "/reporting/alerts");
+        for h in ["/reporting/ext/ongoing", "/reporting/ext/changes", "/reporting/ext/containers", "/reporting/ext/recurrence", "/reporting/ext/baseline"] {
+            assert!(arme.contains(&format!("href=\"{h}\"")), "lien absent : {h}");
+        }
+        assert!(arme.contains("Toujours en cours") || arme.contains("Still ongoing"));
+        let desarme = page_cfg(&e, false, "/reporting/alerts");
+        assert!(!desarme.contains("/reporting/ext/"), "désarmé : aucun lien ext dans le menu");
+    }
+
     // ───── ligne 45 ─────
 
     #[test]

@@ -135,6 +135,8 @@
 //!     ouverts depuis plus de 24 h ; sans elle, le rapport est celui de l'ancien. « Redémarrages » de la pastille = événements `die` des 7 derniers jours.
 //! 63. U7d (lignes 12 et 39 de la parité Cloud, `docs/extensions-u7.md`) : `QUIET_HOURS_EMAIL` / `QUIET_HOURS_HUB` (plage `HH:MM-HH:MM` en heure locale, franchit minuit ; le canal ne reçoit rien dans la plage, pas de rattrapage ;
 //!     illisible : le démarrage s'arrête) ; route nouvelle `/ext/proof/<id>[?m=cpu]` (SVG calculé, mémoire ou CPU de l'alerte). La ligne 39 reste PARTIELLE : ni le compte d'un motif, ni l'image dans la page d'alerte ou le courriel.
+//! 64. U8 (décision 14 de la bascule) : option `EXT_MENU=1` (désarmée par défaut) pose cinq liens de menu vers `/ext/ongoing|changes|containers|recurrence|baseline` après le bloc Intégrations (FR/EN). Désarmée, le gabarit de l'ancien
+//!     reste identique à l'octet (oracle U5 inchangé, recapture de l'ancien par `banc-capture u5` : 261 cas identiques) ; armée, la page change, par choix. Test de spécification `le_menu_pose_les_cinq_liens_ext_seulement_quand_ext_menu_est_arme`.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]
