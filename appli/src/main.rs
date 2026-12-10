@@ -60,7 +60,7 @@
 //!     (`why`, `fix`) ; le TS lie le nombre à SQLite (`5` devient « 5.0 ») ou échoue (booléen). Une `severity` non chaîne est convertie en texte.
 //! 34. U4 : une charge utile envoyée au LLM coupée au milieu d'un emoji porte le substitut isolé comme `JSON.stringify` (`\ud83d`) : écart 4 FERMÉ pour les
 //!     requêtes vers LiteLLM (caractère de l'usage privé du plan 16, réécrit en échappement). Les journaux et les avis gardent U+FFFD.
-//! 35. U4 : `LLM_BASE_URL` en `https://` n'est pas lue (client HTTP à la main, http seul : écart 24) ; l'appel échoue en `fetch failed`.
+//! 35. (FERMÉ par U6b, écart 56) U4 : `LLM_BASE_URL` en `https://` n'était pas lue ; le client parle désormais TLS (rustls), certificat vérifié contre les racines embarquées (+ `TLS_CA_FILE`).
 //! 36. U4 : les messages d'erreur de `JSON.parse` de V8 sont reproduits par un validateur (`llm/v8.rs`), vérifiés par 24 cas de l'oracle ; une forme
 //!     que ces cas n'atteignent pas peut différer dans le texte d'un avis.
 //! 37. U5a : la TÊTE du document (`<head>`) est celle du socle maison (`web/templates/layout.html` : CSS `homelab-sta-inc.css`, `charts.css`, `app.css`,
@@ -97,7 +97,7 @@
 //! 52. U5c (fin) : l'ancien tourne dans l'oracle SANS courriel, hub ni URL MCP posés : les branches « posées » de la page `integrations` (courriel `ON`, trois cartes de chat,
 //!     URL MCP et ligne LiteLLM) ne sont couvertes que par le test de spécification `reglages_poses_et_jeton_montre_une_fois`. `Config` gagne `smtp`, `notify_email`,
 //!     `mcp_advertise_url`, `litellm_mcp_url`, `notify_channel`, `hub_configured` (l'URL du hub n'est jamais gardée).
-//! 53. U6 (ferme l'écart 39) : AUCUNE pile TLS dans le port. L'émetteur reste l'adresse publique en `https://` (l'ancien refuse `http://`), mais la découverte et l'échange du
+//! 53. (FERMÉ par U6b : pile TLS, écarts 56-58 ; texte d'origine conservé) U6 (ferme l'écart 39) : AUCUNE pile TLS dans le port. L'émetteur reste l'adresse publique en `https://` (l'ancien refuse `http://`), mais la découverte et l'échange du
 //!     code passent par `OIDC_INTERNAL_URL` (variable NOUVELLE, `http://` interne) avec l'en-tête `Host` de l'émetteur ; sans elle, la découverte échoue et seule la porte de
 //!     secours reste. La signature du jeton d'identité n'est pas vérifiée (comme `openid-client`, qui fait confiance au canal TLS ; ici, le réseau interne). L'URL de
 //!     redirection de l'IdP (`authorization_endpoint`) reste publique : c'est le navigateur qui la suit.
@@ -106,6 +106,14 @@
 //! 55. U6 : AUCUN oracle de l'ancien pour l'OIDC (il refuse `http://` et l'oracle n'a pas d'IdP ; le banc devrait être reconstruit avec un IdP, impossible sans cargo sur un hôte). Les
 //!     routes `/auth/*`, la session et la porte de secours sont couvertes par des tests de SPÉCIFICATION contre un faux fournisseur Rust (`auth/faux_idp.rs`, journal des requêtes à
 //!     l'octet), lus d'après `oidc-gate.ts`, `openid-client` 6.8.9 et `oauth4webapi` 3.8.8 ; seul le journal d'accès (`user=`, `ip=`) a un oracle (U0).
+//! 56. U6b (ferme 35 et 53) : pile TLS `rustls` 0.23.46 + `ring` 0.17.14, racines Mozilla EMBARQUÉES (`webpki-roots` 1.0.12, figées à la compilation : une racine révoquée ou ajoutée
+//!     attend une reconstruction ; le magasin système de l'image n'est pas lu). `TLS_CA_FILE` (variable NOUVELLE, PEM) ajoute des autorités (autorité interne du parc ; les tests y posent
+//!     la racine de leur certificat auto-signé). TLS 1.2 et 1.3, une connexion par requête (pas de reprise), certificat et nom TOUJOURS vérifiés. Une fin de flux sans `close_notify` est
+//!     acceptée si la longueur annoncée est atteinte (sinon : erreur de troncature). `OIDC_INTERNAL_URL` reste un saut optionnel, plus requis. Pas de proxy HTTP(S) (`fetch` n'en lit pas non plus).
+//! 57. U6b : signature du jeton d'identité VÉRIFIÉE (RS256 par la clé du `jwks_uri` annoncé à la découverte, `kid` s'il y en a un ; HS256 par le secret du client), ce que `openid-client`
+//!     ne fait pas (il se fie au canal TLS). Sans `jwks_uri`, ou pour un autre algorithme annoncé, rien n'est vérifié (comme l'ancien). JWKS relu à chaque connexion, sans cache.
+//! 58. U6b : AUCUN oracle de l'ancien pour TLS ni pour la signature (l'oracle n'a ni autorité ni IdP) : tests de SPÉCIFICATION contre un faux serveur HTTPS rustls au certificat auto-signé
+//!     fabriqué par l'essai (`source/tls_essai.rs`), journal de requêtes à l'octet, mutants inverses en CI. L'oracle OIDC de l'ancien (écart 55) : plan dans `docs/recapture-oracle.md`.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]

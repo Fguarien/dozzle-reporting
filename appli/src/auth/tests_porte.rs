@@ -273,9 +273,9 @@ fn configuration_de_la_porte() {
     // Un émetteur en http:// : refusé comme l'ancien (`tlsOnly`), la porte reste « injoignable ».
     let p = porte("http://127.0.0.1:1", &[("OIDC_ISSUER", "http://idp.test/x/")]);
     assert!(p.cfg.decouvrir(std::time::Duration::from_millis(200)).is_err_and(|e| e.contains("HTTPS")));
-    // Sans adresse interne : pas de pile TLS (écart 53), message clair.
-    let p = porte("", &[]);
-    assert!(p.cfg.decouvrir(std::time::Duration::from_millis(200)).is_err_and(|e| e.contains("OIDC_INTERNAL_URL")));
+    // Sans adresse interne (écart 53 fermé) : la découverte part en HTTPS direct ; un émetteur injoignable échoue à la connexion, plus sur l'absence de pile TLS.
+    let p = porte("", &[("OIDC_ISSUER", "https://127.0.0.1:1/x/")]);
+    assert!(p.cfg.decouvrir(std::time::Duration::from_millis(500)).is_err_and(|e| e.contains("connexion") && !e.contains("OIDC_INTERNAL_URL")));
     assert_eq!(super::porte::prochain(Some("/reporting/x"), "/reporting"), "/reporting/x");
     for mauvais in [Some("//evil.example"), Some("https://evil.example"), Some("/autre"), Some("/reporting\\x"), Some(""), None] {
         assert_eq!(super::porte::prochain(mauvais, "/reporting"), "/reporting/", "{mauvais:?}");

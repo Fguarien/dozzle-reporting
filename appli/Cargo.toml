@@ -13,3 +13,9 @@ build = "build.rs"
 # SQLite : DÉCISION EN ATTENTE (docs/plan-de-port.md § Dépendances) — aucune crate posée ici.
 [dependencies]
 serde_json = "=1.0.154"
+# U6b (écarts 35 et 53) : pile TLS. rustls 0.23.46 (2026-10-14) + fournisseur ring 0.17.14 (2025-03-11), racines embarquées webpki-roots 1.0.12 (2026-11-10),
+# rustls-pki-types 1.16.0 (2026-11-10). Toutes déjà au Cargo.lock de parc-tools, toutes publiées depuis plus de 7 jours. ring sert aussi à vérifier RS256 (JWKS).
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "=1.16.0"
+webpki-roots = "=1.0.12"
+ring = "=0.17.14"

@@ -9,6 +9,9 @@ pub mod dozzle;
 pub mod faux_mcp;
 pub mod logs;
 pub mod prometheus;
+pub mod tls;
+#[cfg(test)]
+pub mod tls_essai;
 
 use crate::collector::Collecteur;
 use crate::config::Config;

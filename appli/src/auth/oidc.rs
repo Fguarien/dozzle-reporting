@@ -1,13 +1,12 @@
 //! Le fournisseur OIDC (partie réseau de `oidc-gate.ts`, `openid-client` 6.8.9 / `oauth4webapi` 3.8.8 de l'ancien, lus dans l'image) : configuration par
 //! l'environnement, découverte (cache 10 min), URL d'autorisation avec PKCE, échange du code, contrôle des revendications du jeton d'identité.
 //!
-//! Écart 53 (décision de Fred) : le port n'a AUCUNE pile TLS (aucune crate). L'émetteur reste l'adresse PUBLIQUE en `https://` (comme l'ancien, qui refuse
-//! `http://` : `tlsOnly`), mais les appels de serveur à serveur (découverte, échange du code) passent par `OIDC_INTERNAL_URL` (`http://` interne, par exemple le
-//! conteneur d'Authentik), avec l'en-tête `Host` de l'adresse publique. Sans `OIDC_INTERNAL_URL`, la découverte échoue : la porte de secours reste seule.
-//! Comme `openid-client`, la signature du jeton d'identité reçu du point de terminaison n'est pas vérifiée (canal TLS de l'ancien : ici, réseau interne).
+//! Écarts 53 (fermé) et 56-57 : le client parle HTTPS lui-même (`source/tls.rs`, rustls). L'émetteur est joint à son adresse publique ; `OIDC_INTERNAL_URL` (`http://` interne,
+//! avec l'en-tête `Host` public) reste un saut OPTIONNEL. La signature du jeton d'identité est vérifiée (RS256 par le `jwks_uri`, HS256 par le secret du client) quand la
+//! découverte annonce un `jwks_uri` : ce que `openid-client` ne fait pas, voir l'écart 57.
 
 use super::cidr::{dans_cidrs, parse_cidrs, Cidr};
-use super::octets::{b64u, b64u_decode, hasard};
+use super::octets::{b64u, b64u_decode, hasard, hmac_sha256};
 use crate::config::Secret;
 use crate::jsjson::{self, J};
 use crate::source::client;
@@ -132,6 +131,7 @@ pub struct Fournisseur {
     pub end_session_endpoint: Option<String>,
     pub iss_param: bool,
     pub algs: Option<Vec<String>>,
+    pub jwks_uri: Option<String>,
 }
 
 fn chaine_de(j: &J, k: &str) -> Option<String> {
@@ -143,15 +143,18 @@ impl ConfPorte {
         format!("{}{}/auth/callback", self.public_url, self.base_path)
     }
 
-    /// Ramène une adresse publique de l'émetteur à son adresse interne (écart 53) : `(URL à joindre, en-tête Host)`.
-    fn vers_interne(&self, public: &str) -> Result<(String, String), String> {
+    /// Adresse à joindre pour une adresse publique de l'émetteur : `(URL, en-tête Host à imposer)`. Sans `OIDC_INTERNAL_URL`, la requête part en HTTPS vers l'adresse publique
+    /// elle-même (écart 53 fermé : pile TLS) ; avec, le saut interne reste possible (écart 56).
+    fn vers_interne(&self, public: &str) -> Result<(String, Option<String>), String> {
         let (aut_iss, _) = decouper_https(&self.issuer).ok_or("only requests to HTTPS are allowed")?;
         let (aut, chemin) = decouper_https(public).ok_or_else(|| format!("only requests to HTTPS are allowed : {public}"))?;
-        let interne = self.interne.as_deref().ok_or("TLS non pris en charge : poser OIDC_INTERNAL_URL (écart 53)")?;
         if aut != aut_iss {
             return Err(format!("adresse hors de l'émetteur : {public}"));
         }
-        Ok((format!("{interne}{chemin}"), aut))
+        match self.interne.as_deref() {
+            Some(interne) => Ok((format!("{interne}{chemin}"), Some(aut))),
+            None => Ok((format!("https://{aut}{chemin}"), None)),
+        }
     }
 
     /// `oidc.discovery(new URL(issuer), …)` : `GET <émetteur>/.well-known/openid-configuration`.
@@ -162,8 +165,13 @@ impl ConfPorte {
         while p.contains("//") {
             p = p.replace("//", "/");
         }
-        let interne = self.interne.as_deref().ok_or("TLS non pris en charge : poser OIDC_INTERNAL_URL (écart 53)")?;
-        let rep = client::requete("GET", &format!("{interne}{p}"), &[("Host".into(), aut), ("accept".into(), "application/json".into()), ("user-agent".into(), AGENT.into())], None, delai)?;
+        let (url, hote) = self.vers_interne(&format!("https://{aut}{p}"))?;
+        let mut entetes = vec![];
+        if let Some(h) = hote {
+            entetes.push(("Host".to_string(), h));
+        }
+        entetes.extend([("accept".to_string(), "application/json".to_string()), ("user-agent".to_string(), AGENT.to_string())]);
+        let rep = client::requete("GET", &url, &entetes, None, delai)?;
         if rep.code != 200 {
             return Err("\"response\" is not a conform Authorization Server Metadata response (unexpected HTTP status code)".into());
         }
@@ -178,6 +186,7 @@ impl ConfPorte {
             token_endpoint: chaine_de(&j, "token_endpoint"),
             end_session_endpoint: chaine_de(&j, "end_session_endpoint"),
             iss_param: matches!(j.get("authorization_response_iss_parameter_supported"), Some(J::Bool(true))),
+            jwks_uri: chaine_de(&j, "jwks_uri"),
             algs: match j.get("id_token_signing_alg_values_supported") {
                 Some(J::Arr(v)) => Some(v.iter().filter_map(J::as_str).map(str::to_string).collect()),
                 _ => None,
@@ -236,12 +245,12 @@ impl ConfPorte {
         let ep = f.token_endpoint.as_deref().ok_or("token_endpoint must be a string")?;
         let (url, hote) = self.vers_interne(ep)?;
         let corps = form(&[("redirect_uri", &self.callback_url()), ("code", code), ("code_verifier", verifier), ("grant_type", "authorization_code"), ("client_id", &self.client_id), ("client_secret", &self.client_secret.0)]);
-        let entetes = [
-            ("Host".to_string(), hote),
+        let mut entetes: Vec<(String, String)> = hote.into_iter().map(|h| ("Host".to_string(), h)).collect();
+        entetes.extend([
             ("accept".to_string(), "application/json".to_string()),
             ("user-agent".to_string(), AGENT.to_string()),
             ("content-type".to_string(), "application/x-www-form-urlencoded;charset=UTF-8".to_string()),
-        ];
+        ]);
         let rep = client::requete("POST", &url, &entetes, Some(corps.as_bytes()), delai)?;
         if rep.code != 200 {
             let erreur = jsjson::lire(&rep.texte()).ok().and_then(|j| chaine_de(&j, "error"));
@@ -257,10 +266,58 @@ impl ConfPorte {
         let tt = a_chaine("token_type").ok_or("\"response\" body \"token_type\" property must be a string")?.to_ascii_lowercase();
         let idt = a_chaine("id_token").ok_or("\"response\" body \"id_token\" property must be a string")?;
         let claims = self.revendications(f, idt, nonce, now_ms)?;
+        self.verifier_signature(f, idt, delai)?;
         if tt != "bearer" && tt != "dpop" {
             return Err("unsupported `token_type` value".into());
         }
         Ok(claims)
+    }
+
+    /// Signature du jeton d'identité (écart 57, ferme la moitié de l'écart 53) : `HS256` par le secret du client, `RS256` par la clé du `jwks_uri` de l'émetteur (même chemin
+    /// de connexion que la découverte) ; sans `jwks_uri` ou pour un autre algorithme, rien n'est vérifié (la confiance reste dans le canal TLS, comme `openid-client`).
+    fn verifier_signature(&self, f: &Fournisseur, jeton: &str, delai: Duration) -> Result<(), String> {
+        let Some(uri) = f.jwks_uri.as_deref() else { return Ok(()) };
+        let m: Vec<&str> = jeton.split('.').collect();
+        if m.len() != 3 {
+            return Err("Invalid JWT".into());
+        }
+        let illisible = || "Failed to parse JWT".to_string();
+        let entete = jsjson::lire(&String::from_utf8(b64u_decode(m[0]).ok_or_else(illisible)?).map_err(|_| illisible())?).map_err(|_| illisible())?;
+        let signe = format!("{}.{}", m[0], m[1]);
+        let echec = || "JWT signature verification failed".to_string();
+        let sig = b64u_decode(m[2]).ok_or_else(echec)?;
+        match chaine_de(&entete, "alg").as_deref() {
+            Some("HS256") => {
+                let attendu = hmac_sha256(self.client_secret.0.as_bytes(), signe.as_bytes());
+                let egal = sig.len() == 32 && sig.iter().zip(attendu.iter()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0;
+                if egal {
+                    Ok(())
+                } else {
+                    Err(echec())
+                }
+            }
+            Some("RS256") => {
+                let (url, hote) = self.vers_interne(uri)?;
+                let mut entetes: Vec<(String, String)> = hote.into_iter().map(|h| ("Host".to_string(), h)).collect();
+                entetes.extend([("accept".to_string(), "application/json".to_string()), ("user-agent".to_string(), AGENT.to_string())]);
+                let rep = client::requete("GET", &url, &entetes, None, delai)?;
+                if rep.code != 200 {
+                    return Err("failed to fetch the JWKS (unexpected HTTP status code)".into());
+                }
+                let j = jsjson::lire(&rep.texte()).map_err(|_| "failed to parse the JWKS".to_string())?;
+                let kid = chaine_de(&entete, "kid");
+                let Some(J::Arr(cles)) = j.get("keys") else { return Err("JWKS \"keys\" must be an array".into()) };
+                for k in cles {
+                    let bonne = chaine_de(k, "kty").as_deref() == Some("RSA") && chaine_de(k, "use").as_deref() != Some("enc") && (kid.is_none() || chaine_de(k, "kid") == kid);
+                    let (Some(n), Some(e)) = (chaine_de(k, "n").and_then(|v| b64u_decode(&v)), chaine_de(k, "e").and_then(|v| b64u_decode(&v))) else { continue };
+                    if bonne && ring::signature::RsaPublicKeyComponents { n: &n, e: &e }.verify(&ring::signature::RSA_PKCS1_2048_8192_SHA256, signe.as_bytes(), &sig).is_ok() {
+                        return Ok(());
+                    }
+                }
+                Err(echec())
+            }
+            _ => Ok(()),
+        }
     }
 
     /// `validateIdTokenClaims` : entête (algorithme), `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, partie autorisée ; tolérance d'horloge de 30 s.
