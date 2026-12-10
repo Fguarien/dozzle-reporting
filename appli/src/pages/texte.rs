@@ -171,8 +171,8 @@ pub fn fmt_complet(lang: Lang, fz: &Fuseau, ms: i64, avec_annee: bool) -> String
     match (lang, avec_annee) {
         (Lang::Fr, true) => format!("{d} {} {a}, {hh}", MOIS_FR[m - 1]),
         (Lang::Fr, false) => format!("{d} {}, {hh}", MOIS_FR[m - 1]),
-        (Lang::En, true) => format!("{} {d}, {a}, {hh}", MOIS_EN[m - 1]),
-        (Lang::En, false) => format!("{} {d}, {hh}", MOIS_EN[m - 1]),
+        (_, true) => format!("{} {d}, {a}, {hh}", MOIS_EN[m - 1]),
+        (_, false) => format!("{} {d}, {hh}", MOIS_EN[m - 1]),
     }
 }
 
