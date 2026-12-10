@@ -63,6 +63,31 @@ fn rejouer() -> Vec<(String, Vec<Value>)> {
     sortie
 }
 
+/// Écart 61 : la forme d'une requête vers le fournisseur. Le client du port n'est pas `undici` : il écrit `Host:`/`Connection: close` (pas de `keep-alive`) et n'envoie ni
+/// `accept-language`, `sec-fetch-mode` ni `accept-encoding` (il ne sait pas décompresser). Les deux côtés sont ramenés à la même forme : ligne de requête, en-têtes
+/// SAUF ces quatre-là (noms en minuscules, triés), corps. Chemin, hôte, `accept`, `content-type`, `user-agent`, `content-length` et le corps restent comparés à l'octet.
+fn canon(requete: &str) -> String {
+    let (tete, corps) = requete.split_once("\r\n\r\n").unwrap_or((requete, ""));
+    let mut lignes = tete.split("\r\n");
+    let premiere = lignes.next().unwrap_or("").to_string();
+    let mut h: Vec<String> = lignes
+        .filter_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            let k = k.trim().to_ascii_lowercase();
+            (!["connection", "accept-language", "sec-fetch-mode", "accept-encoding"].contains(&k.as_str())).then(|| format!("{k}:{}", v.trim()))
+        })
+        .collect();
+    h.sort();
+    format!("{premiere}\n{}\n\n{corps}", h.join("\n"))
+}
+
+/// Écarts 57 et 61 appliqués aux deux côtés : la liste des requêtes du fournisseur est mise en forme canonique, et la lecture des clés (`/jwks/`), que l'ancien ne fait pas
+/// (il ne vérifie pas la signature), est retirée du côté du port.
+fn forme(idp: &Value, port: bool) -> Value {
+    let l: Vec<Value> = idp.as_array().map(Vec::as_slice).unwrap_or(&[]).iter().filter_map(Value::as_str).filter(|r| !(port && r.starts_with("GET /application/o/dozzle/jwks/ "))).map(|r| Value::String(canon(r))).collect();
+    Value::Array(l)
+}
+
 /// Liste des écarts « scénario/étape : champ » avec le premier octet qui diffère.
 fn ecarts(port: &[(String, Vec<Value>)], oracle: &[Value]) -> Vec<String> {
     let mut o = Vec::new();
@@ -78,9 +103,18 @@ fn ecarts(port: &[(String, Vec<Value>)], oracle: &[Value]) -> Vec<String> {
             o.push(format!("{nom} : {} étapes contre {}", etapes.len(), attendues.len()));
         }
         for (p, x) in etapes.iter().zip(attendues) {
+            // Écart 57 : une signature de jeton fausse. L'ancien l'accepte (302, session ouverte), le port la refuse (400 « Login failed »). Cette étape ne se compare pas :
+            // elle se vérifie ici, et `tests_tls.rs` porte la spécification de la vérification.
+            if nom == "jetons" && chaine(x, "id") == "signature-fausse" {
+                if (p["statut"].as_u64(), x["statut"].as_u64()) != (Some(400), Some(302)) {
+                    o.push(format!("jetons/signature-fausse : l'écart 57 n'est plus celui décrit (port {}, ancien {})", p["statut"], x["statut"]));
+                }
+                continue;
+            }
             for champ in ["id", "statut", "entetes", "corps", "idp", "pkce"] {
-                if p[champ] != x[champ] {
-                    let (s, t) = (p[champ].to_string(), x[champ].to_string());
+                let (vp, vx) = if champ == "idp" { (forme(&p[champ], true), forme(&x[champ], false)) } else { (p[champ].clone(), x[champ].clone()) };
+                if vp != vx {
+                    let (s, t) = (vp.to_string(), vx.to_string());
                     let i = s.chars().zip(t.chars()).position(|(c, d)| c != d).unwrap_or(0);
                     let debut = i.saturating_sub(70);
                     o.push(format!("{nom}/{} : {champ} diffère vers l'octet {i}\n   port   …{}\n   oracle …{}", chaine(x, "id"), s.chars().skip(debut).take(200).collect::<String>(), t.chars().skip(debut).take(200).collect::<String>()));
