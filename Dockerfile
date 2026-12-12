@@ -1,6 +1,9 @@
 # dozzle-reporting — image de production.
 # Base épinglée par digest (la quarantaine pnpm ne s'applique pas à l'image de base).
 FROM node:24-alpine@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS build
+# Quarantaine 7 j (ticket 4710) : ~/.npmrc global ne s applique pas dans un docker build. npm = jours ; pnpm >= 10.16 = minutes.
+ENV npm_config_min_release_age=7 \
+    npm_config_minimum_release_age=10080
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
