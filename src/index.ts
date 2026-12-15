@@ -34,7 +34,7 @@ async function callTool(ctx: ToolContext, name: string, args: Record<string, unk
   return r.content.map((c) => c.text).join("\n");
 }
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 function log(m: string): void {
   process.stdout.write(`${new Date().toISOString()} ${m}\n`);

@@ -264,6 +264,25 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .askbox textarea{width:100%;min-height:72px;margin:8px 0}
 .notice{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--chip)}
 @media (max-width:900px){.shell{grid-template-columns:1fr}aside{position:static;height:auto}.grid2,.sum{grid-template-columns:1fr}main{padding:18px 16px}header.top form.search kbd{display:none}}
+/* Pièce 8 — mobile (iPhone), 2026-12-15 (gabarit-appli.html, socle § 8), adapté à cette coquille :
+   .lk = aside nav a.n / .sub a, .brand = aside .brand, .user = barre du haut (.iconbtn + .avatar), pas de pied .appfoot.
+   Les cartes de findings sont en grille : le corps (div) doit pouvoir rétrécir (min-width:0) sinon une chaîne insécable déborde. */
+@media (max-width:1056px){
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}
+  main{overflow-wrap:anywhere;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  main table{display:block;max-width:100%;overflow-x:auto}
+  main pre{max-width:100%;overflow-x:auto}
+  .find>div{min-width:0;overflow-wrap:anywhere}
+  aside .brand{min-height:48px}
+  aside nav a.n,aside nav .sub a{min-height:44px}
+  header.top{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+  header.top .iconbtn,header.top .avatar{min-width:44px;min-height:44px;width:44px;height:44px}
+  .daychart .win a,.pills a,.pills button,.tabs a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+  header.top{flex-wrap:wrap}
+  header.top form.search{flex:1 1 100%;max-width:none}
+  header.top form.search input{min-height:44px}
+}
+@media (pointer:coarse){ main :where(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px} }
 `;
 
 const THEME_JS = `(function(){var k="dozzle-reporting-theme";var v=null;try{v=localStorage.getItem(k)}catch(e){}if(v==="light"||v==="dark")document.documentElement.setAttribute("data-theme",v);
@@ -372,7 +391,7 @@ export function layout(c: PageCtx, active: string, title: string, body: string):
   const nAll = findingsOpen ? fCount("1=1") : 0;
   const nRes = findingsOpen ? fCount("status='resolved'") : 0;
   const nIgn = findingsOpen ? fCount("ignored=1") : 0;
-  return `<!doctype html><html lang="${c.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!doctype html><html lang="${c.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)} · ${L("brand")}</title><style>${CSS}${CHARTS_CSS}</style><script>${THEME_JS}</script><script defer>${CHARTS_JS}</script>${c.refreshSec ? `<meta http-equiv="refresh" content="${Math.min(60, Math.max(5, Math.round(c.refreshSec)))}">` : ""}${extraHead(c.config)}</head>
 <body><div class="shell"><aside>
   <div class="brand">${ico("cloud", "logo")} ${L("brand")} <small>${L("selfHosted")}</small></div>
