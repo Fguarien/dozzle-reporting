@@ -21,7 +21,7 @@ use crate::store::{Db, Val};
 use crate::tz::Fuseau;
 use crate::ui::{echapper, rendre};
 use std::collections::HashMap;
-use texte::{ico, t, Lang};
+use texte::{t, Lang};
 
 // Registre des gabarits : un fichier réel par nom, embarqué à la compilation (`web/templates/<nom>.html`).
 const GABARITS: &[(&str, &str)] = &[
