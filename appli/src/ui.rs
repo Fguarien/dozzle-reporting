@@ -74,9 +74,11 @@ mod tests {
     fn piece_8_mobile_presente() {
         let css = include_str!("../../web/static/app.css");
         let layout = include_str!("../../web/templates/layout.html");
-        for piece in ["Pièce 8 — mobile", "font-size:16px", ":not([type=\"range\"])", ".find>div,.find .meta", "min-width:0", "overflow-wrap:anywhere", "min-height:44px", "env(safe-area-inset-left)", "pointer:coarse"] {
+        for piece in ["Pièce 8 — mobile", "font-size:16px!important", ":is(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px!important}", "main :is(.card,.kv,.fgh,.hostbar,.pagehead,h2) a.link", ":not([type=\"range\"])", ".find>div,.find .meta", "min-width:0", "overflow-wrap:anywhere", "min-height:44px", "env(safe-area-inset-left)", "pointer:coarse"] {
             assert!(css.contains(piece), "app.css n a plus {piece}");
         }
+        // `:where` a une spécificité nulle : la feuille de l appli gagnerait partout (recette série 2).
+        assert!(!css.contains("main :where("), "app.css : main :where( annule la règle tactile");
         assert!(layout.contains("viewport-fit=cover"), "layout.html : viewport-fit=cover absent");
     }
 
