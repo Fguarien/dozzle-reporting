@@ -279,7 +279,8 @@ fn revue_caddy_une_vraie_panne_amont_arrive_au_modele_sans_le_bruit() {
     assert_eq!(r.0, 1);
     let requetes = f.journal();
     assert_eq!(requetes.len(), 1);
-    assert!(requetes[0].contains("connection refused"), "{requetes:?}");
-    assert!(!requetes[0].contains("context canceled"), "{requetes:?}");
+    // La preuve est coupée à 400 caractères (comme l ancien) et `error` est le DERNIER champ d une ligne Caddy : on reconnaît la panne à son IP.
+    assert!(requetes[0].contains("198.51.100.20") && requetes[0].contains("[warn ×2]"), "{requetes:?}");
+    assert!(!requetes[0].contains("198.51.100.7"), "{requetes:?}");
     assert_eq!(statuts(&db), [("upstream-down".into(), "open".into())]);
 }
