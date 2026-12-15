@@ -1,6 +1,6 @@
 {
   "name": "dozzle-reporting",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Self-hosted Dozzle Cloud equivalent: history, metrics, alerts, AI log findings and an MCP server for a local Dozzle instance.",
   "type": "module",
   "license": "MIT",

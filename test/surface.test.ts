@@ -1,5 +1,5 @@
 import { createServer } from "node:net";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -608,3 +608,24 @@ function openDbSeed() {
   db.prepare("INSERT INTO alerts(ts,last_ts,instance_id,source,kind,level,container_name,host,fingerprint,title,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(now - 30_000, now - 30_000, "main", "rule", "log", "error", "immich_server", "nas", "fp", "Alert X", "sent");
   return db;
 }
+
+// Pièce 8 du socle (mobile iPhone) : le bloc doit rester dans la coquille.
+describe("socle pièce 8 — mobile", () => {
+  const ui = readFileSync(new URL("../src/web/ui.ts", import.meta.url), "utf8");
+  it("porte le bloc Pièce 8 (champs 16 px, cibles 44 px, débordement, encoche)", () => {
+    expect(ui).toContain("Pièce 8 — mobile");
+    expect(ui).toContain("input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}");
+    expect(ui).toContain("main{overflow-wrap:anywhere;");
+    expect(ui).toContain("env(safe-area-inset-left)");
+    expect(ui).toContain("main table{display:block;max-width:100%;overflow-x:auto}");
+    expect(ui).toContain("main pre{max-width:100%;overflow-x:auto}");
+    expect(ui).toContain("@media (pointer:coarse)");
+    expect(ui).toContain("min-height:44px");
+  });
+  it("le corps des cartes de findings peut rétrécir (min-width:0)", () => {
+    expect(ui).toContain(".find>div{min-width:0;overflow-wrap:anywhere}");
+  });
+  it("viewport-fit=cover dans la meta viewport de la coquille", () => {
+    expect(layout(page(), "", "Overview", "")).toMatch(/name="viewport" content="[^"]*viewport-fit=cover/);
+  });
+});
