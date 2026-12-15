@@ -204,3 +204,24 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
 .notice{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;background:var(--chip)}
 @media (max-width:900px){.grid2,.sum{grid-template-columns:1fr}}
 @media (max-width:1056px){.hdr .burger{display:inline-flex}.idx{transform:translateX(-100%);transition:transform .15s}body.nav-open .idx{transform:none}body.nav-open .scrim{display:block;position:fixed;inset:0;z-index:50;background:var(--bg);opacity:.6}main,.appfoot,.cmp-legal{margin-left:0;padding-left:16px;padding-right:16px;max-width:none}.hdr .user .sta-user-name{display:none}}
+/* Pièce 8 — mobile (iPhone), 2026-12-15 (gabarit-appli.html, socle § 8), adapté à la coquille Carbon :
+   .lk / .idx .sub a = liens de l'index, .hdr .brand, .hdr .iconbtn + .avatar, .appfoot a.
+   Les cartes de findings (.find) sont en grille 14px 1fr auto : le corps (div) doit pouvoir rétrécir (min-width:0), sinon une chaîne insécable déborde. */
+@media (max-width:1056px){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]),select,textarea{font-size:16px}
+  main{overflow-wrap:anywhere;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  main table{display:block;max-width:100%;overflow-x:auto}
+  main pre{max-width:100%;overflow-x:auto}
+  .find>div,.find .meta,.find .meta>*{min-width:0;overflow-wrap:anywhere}
+  .hdr{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .hdr .burger,.hdr .iconbtn,.hdr #themebtn,.hdr .user{flex:none}
+  .hdr .brand{min-height:48px;align-items:center}
+  .hdr .user a,.hdr .user button{display:inline-flex;align-items:center;min-height:44px}
+  .hdr .user a.avatar{width:44px;height:44px}
+  .hdr .iconbtn,.hdr #themebtn{min-width:44px;min-height:44px}
+  .lk,.idx .sub a{min-height:44px}
+  .appfoot,.cmp-legal{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right));padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  .appfoot a{display:inline-flex;align-items:center;min-height:44px}
+  .tabs a,.pills a,.pills button,.daychart .win a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+}
+@media (pointer:coarse){ main :where(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px} }
