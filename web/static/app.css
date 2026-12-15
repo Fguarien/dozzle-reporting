@@ -229,4 +229,7 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
   main summary{display:flex;align-items:center}
   /* Liens de navigation dans les cartes, barres d hôte, en-têtes de groupe et retours : 44 px, sans toucher au texte courant. */
   main :is(.card,.kv,.fgh,.hostbar,.pagehead,h2) a.link,main a.back,main a.btn{display:inline-flex;align-items:center;min-height:44px!important}
+  main h2 a.link{display:inline-flex;align-items:center;min-height:44px!important}
+  /* Pastilles d alerte du graphique : zone tactile de 24 px de trait transparent, rendu inchange (le halo bg ne se voit plus au tactile). Specificite >= .daychart a:hover .pin, rien ne depend de l ordre. */
+  .daychart .pin,.daychart a .pin,.daychart a:hover .pin{stroke:transparent;stroke-width:24px}
 }
