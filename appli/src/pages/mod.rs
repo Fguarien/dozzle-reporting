@@ -21,7 +21,7 @@ use crate::store::{Db, Val};
 use crate::tz::Fuseau;
 use crate::ui::{echapper, rendre};
 use std::collections::HashMap;
-use texte::{ico, t, Lang};
+use texte::{t, Lang};
 
 // Registre des gabarits : un fichier réel par nom, embarqué à la compilation (`web/templates/<nom>.html`).
 const GABARITS: &[(&str, &str)] = &[
@@ -145,6 +145,7 @@ const GABARITS: &[(&str, &str)] = &[
     ("refresh_meta", include_str!("../../../web/templates/refresh_meta.html")),
     ("secours", include_str!("../../../web/templates/secours.html")),
     ("shell", include_str!("../../../web/templates/shell.html")),
+    ("pied_lien", include_str!("../../../web/templates/pied_lien.html")),
     ("sourdine_ligne", include_str!("../../../web/templates/sourdine_ligne.html")),
     ("sourdines_table", include_str!("../../../web/templates/sourdines_table.html")),
     ("sourdines_vide", include_str!("../../../web/templates/sourdines_vide.html")),
@@ -406,26 +407,32 @@ pub fn app_icones(p: &Page, noms: &[&str]) -> String {
 }
 
 // ───────────────────────── socle de page ─────────────────────────
-/// Écart 64 : bloc de menu vers les pages `/ext/*` (U7c), posé seulement quand `EXT_MENU=1` ; vide sinon (le gabarit de l'ancien reste identique à l'octet).
+/// Écart 64 : liens de menu vers les pages `/ext/*` (U7c) : (chemin, libellé FR, libellé EN). Posés seulement quand `EXT_MENU=1`.
+const LIENS_EXT: [(&str, &str, &str); 5] = [
+    ("/ext/ongoing", "Toujours en cours", "Still ongoing"),
+    ("/ext/changes", "Qu'est-ce qui a changé", "What changed"),
+    ("/ext/containers", "État des conteneurs", "Container status"),
+    ("/ext/recurrence", "Récurrence", "Recurrence"),
+    ("/ext/baseline", "Référence", "Baseline"),
+];
+
+/// Écart 64 : bloc de menu vers les pages `/ext/*`, posé seulement quand `EXT_MENU=1` ; vide sinon.
 fn menu_ext(p: &Page, actif: &str) -> String {
     if !p.cfg.ext_menu {
         return String::new();
     }
-    let fr = p.lang == Lang::Fr;
-    let lib = |f: &'static str, e: &'static str| if fr { f } else { e };
     let mut s = String::from("<hr>");
-    for (href, icone, f, e) in [
-        ("/ext/ongoing", "bell", "Toujours en cours", "Still ongoing"),
-        ("/ext/changes", "refresh", "Qu'est-ce qui a changé", "What changed"),
-        ("/ext/containers", "boxes", "État des conteneurs", "Container status"),
-        ("/ext/recurrence", "chart", "Récurrence", "Recurrence"),
-        ("/ext/baseline", "terminal", "Référence", "Baseline"),
-    ] {
+    for (href, f, e) in LIENS_EXT {
         let on = if actif.starts_with(href) { "on" } else { "" };
-        s.push_str(&gabarit("nav_item", &[("on", on), ("base_html", p.base()), ("href_html", href), ("icone_html", &ico(icone, "")), ("label", lib(f, e)), ("extra_html", "")]));
+        s.push_str(&gabarit("nav_item", &[("on", on), ("base_html", p.base()), ("href_html", href), ("label", if p.lang == Lang::Fr { f } else { e })]));
     }
     s
 }
+
+/// Écart 65 : drapeau de la langue CIBLE (celle vers laquelle le bouton bascule), SVG en ligne comme `00-infra/design-system/i18n.js`
+/// (un emoji-drapeau ne s'affiche pas partout). `Fr` : on propose l'anglais, donc le drapeau britannique ; `En` : le français.
+const DRAPEAU_FR: &str = "<svg viewBox=\"0 0 3 2\" width=\"22\" height=\"15\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"1\" height=\"2\" fill=\"#002395\"/><rect x=\"1\" width=\"1\" height=\"2\" fill=\"#fff\"/><rect x=\"2\" width=\"1\" height=\"2\" fill=\"#ed2939\"/><rect x=\".02\" y=\".02\" width=\"2.96\" height=\"1.96\" fill=\"none\" stroke=\"#000\" stroke-opacity=\".25\" stroke-width=\".04\"/></svg>";
+const DRAPEAU_EN: &str = "<svg viewBox=\"0 0 60 40\" width=\"22\" height=\"15\" aria-hidden=\"true\" focusable=\"false\"><rect width=\"60\" height=\"40\" fill=\"#012169\"/><path d=\"M0,0L60,40M60,0L0,40\" stroke=\"#fff\" stroke-width=\"8\"/><path d=\"M0,0L60,40M60,0L0,40\" stroke=\"#c8102e\" stroke-width=\"3\"/><path d=\"M30,0v40M0,20h60\" stroke=\"#fff\" stroke-width=\"12\"/><path d=\"M30,0v40M0,20h60\" stroke=\"#c8102e\" stroke-width=\"7\"/></svg>";
 
 pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     let b = p.base();
@@ -439,10 +446,7 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     let findings_ouvert = actif == "/findings" || actif.starts_with("/findings/");
     let alertes_ouvert = actif.starts_with("/alerts");
     let integ_ouvert = actif == "/integrations";
-    let chevron = ico("chevronRight", "ch");
-    let item = |href: &str, cle: &str, icone: &str, extra: &str| {
-        gabarit("nav_item", &[("on", on(href)), ("base_html", b), ("href_html", href), ("icone_html", &ico(icone, "")), ("label", &p.t(cle)), ("extra_html", extra)])
-    };
+    let item = |href: &str, cle: &str| gabarit("nav_item", &[("on", on(href)), ("base_html", b), ("href_html", href), ("label", &p.t(cle))]);
     let sous = |href: &str, cle: &str, n: Option<i64>, actif: bool| {
         gabarit("nav_sub", &[("on", if actif { "on" } else { "" }), ("base_html", b), ("href_html", href), ("label", &p.t(cle)), ("n", &n.map(|n| format!(" {n}")).unwrap_or_default())])
     };
@@ -490,48 +494,58 @@ pub fn layout(p: &Page, actif: &str, titre: &str, corps: &str) -> String {
     let inst = p.cfg.instance_nom.as_str();
     let avatar = p.user.as_deref().map(|u| gabarit("avatar", &[("base_html", b), ("user", u), ("sign_out", &p.t("signOut")), ("initiales", &initiales(u))])).unwrap_or_default();
     let secours = if p.secours { gabarit("secours", &[]) } else { String::new() };
+    // Pied de page (écart 65) : TOUTES les pages de l'appli, sans les compteurs ; posé avant le pied légal du CMP (qui s'ajoute à la fin du corps).
+    let mut pied = String::new();
+    let mut lien_pied = |href: &str, libelle: &str| pied.push_str(&gabarit("pied_lien", &[("base_html", b), ("href_html", href), ("label", libelle)]));
+    for (href, cle) in [
+        ("", "overview"),
+        ("/findings", "findings"),
+        ("/updates", "updates"),
+        ("/alerts", "alerts"),
+        ("/alerts/events", "events"),
+        ("/alerts/muted", "muted"),
+        ("/logs", "logs"),
+        ("/metrics", "metrics"),
+        ("/ask", "askAbout"),
+        ("/instances", "instances"),
+        ("/integrations", "integrations"),
+        ("/integrations?tab=chat", "chat"),
+        ("/integrations?tab=mcp", "mcp"),
+    ] {
+        lien_pied(href, &p.t(cle));
+    }
+    if p.cfg.ext_menu {
+        for (href, f, e) in LIENS_EXT {
+            lien_pied(href, if p.lang == Lang::Fr { f } else { e });
+        }
+    }
+    let drapeau = if p.lang == Lang::En { DRAPEAU_FR } else { DRAPEAU_EN };
     let shell = gabarit(
         "shell",
         &[
-            ("logo_html", &ico("cloud", "logo")),
             ("brand", &p.t("brand")),
-            ("self_hosted", &p.t("selfHosted")),
-            ("server_html", &ico("server", "")),
             ("inst_label", inst),
-            ("chevron_down_html", &ico("chevronDown", "")),
-            ("boxes_html", &ico("boxes", "")),
-            ("viewer", &p.t("viewer")),
-            ("nav_overview_html", &item("", "overview", "house", "")),
-            ("nav_findings_html", &item("/findings", "findings", "bell", &chevron)),
+            ("nav_overview_html", &item("", "overview")),
+            ("nav_findings_html", &item("/findings", "findings")),
             ("sub_findings_html", &sub_findings),
-            ("nav_updates_html", &item("/updates", "updates", "refresh", "")),
-            ("nav_alerts_html", &item("/alerts", "alerts", "bell", &chevron)),
+            ("nav_updates_html", &item("/updates", "updates")),
+            ("nav_alerts_html", &item("/alerts", "alerts")),
             ("sub_alerts_html", &sub_alerts),
-            ("nav_logs_html", &item("/logs", "logs", "terminal", "")),
-            ("nav_metrics_html", &item("/metrics", "metrics", "chart", "")),
-            ("nav_instances_html", &item("/instances", "instances", "server", &chevron)),
-            ("nav_integrations_html", &item("/integrations", "integrations", "puzzle", &chevron)),
+            ("nav_logs_html", &item("/logs", "logs")),
+            ("nav_metrics_html", &item("/metrics", "metrics")),
+            ("nav_ask_html", &item("/ask", "askAbout")),
+            ("nav_instances_html", &item("/instances", "instances")),
+            ("nav_integrations_html", &item("/integrations", "integrations")),
             ("sub_integ_html", &format!("{sub_integ}{}", menu_ext(p, actif))),
             ("base_html", b),
-            ("search_html", &ico("search", "")),
-            ("search_ask", &p.t("searchAsk")),
-            ("q", p.q("q").unwrap_or("")),
-            ("kbd_html", &ico("kbd", "")),
-            ("notifications", &p.t("notifications")),
-            ("bell_html", &ico("bell", "")),
-            ("cloud_html", &ico("cloud", "")),
-            ("viewer_settings", &p.t("viewerSettings")),
-            ("cog_html", &ico("cog", "")),
-            ("ask_about", &p.t("askAbout")),
-            ("sparkles_html", &ico("sparkles", "")),
             ("lang_autre", if p.lang == Lang::En { "Français" } else { "English" }),
             ("lang_vers", if p.lang == Lang::En { "fr" } else { "en" }),
-            ("lang_maj", &p.lang.code().to_uppercase()),
+            ("drapeau_html", drapeau),
             ("theme", &p.t("theme")),
-            ("sun_html", &ico("sun", "")),
             ("avatar_html", &avatar),
             ("secours_html", &secours),
             ("corps_html", corps),
+            ("pied_html", &pied),
         ],
     );
     gabarit(
@@ -831,6 +845,8 @@ mod tests {
         let mut r = get("/reporting/alerts", "");
         r.entetes = vec![("Cookie".into(), "lang=fr".into())];
         let page = servir(&env, &r).map(|x| corps(&x)).unwrap_or_default();
-        assert!(page.contains("<a class=\"iconbtn\" href=\"/reporting/lang?l=en\" title=\"English\">FR</a>"));
+        assert!(page.contains("href=\"/reporting/lang?l=en\" title=\"English\" aria-label=\"English\""), "FR affiché : le lien bascule vers l'anglais");
+        assert!(page.contains("viewBox=\"0 0 60 40\""), "FR affiché : le drapeau est celui de la langue cible (britannique)");
+        assert!(!page.contains(">FR</a>"), "plus de texte FR/EN sur le bouton de langue");
     }
 }

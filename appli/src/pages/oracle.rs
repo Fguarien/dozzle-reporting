@@ -207,14 +207,47 @@ fn bouton_langue_en_lien(mut attendus: Vec<Value>) -> (Vec<Value>, usize) {
     (attendus, n)
 }
 
+/// Écart 65 (ticket 4914) : la COQUILLE (de `<body>` à l'ouverture de `<main>`, et après `</main>`) est celle de Carbon, plus celle de l'ancienne interface.
+/// Les attendus restent ceux de l'ancien code, jamais réécrits (recapturer exigerait de relancer l'image TypeScript, interdit sur vm-claude ; et ce serait
+/// effacer l'oracle). Des deux côtés, la coquille devient un marqueur fixe ; le CONTENU de `<main>` reste comparé à l'octet.
+/// Une page sans `<main` (réponse brute) est rendue telle quelle.
+pub fn sans_coquille(corps: &str) -> String {
+    let (Some(corps_debut), Some(main), Some(fin)) = (corps.find("<body>"), corps.find("<main"), corps.rfind("</main>")) else { return corps.to_string() };
+    let Some(ouvrante) = corps[main..].find('>') else { return corps.to_string() };
+    let debut_contenu = main + ouvrante + 1;
+    if corps_debut > main || debut_contenu > fin {
+        return corps.to_string();
+    }
+    format!("{}<body><COQUILLE>{}</main><COQUILLE>", &corps[..corps_debut], &corps[debut_contenu..fin])
+}
+
+fn sans_coquille_tous(mut v: Vec<Value>) -> Vec<Value> {
+    for c in v.iter_mut() {
+        if let Some(s) = c["corps"].as_str() {
+            c["corps"] = json!(sans_coquille(s));
+        }
+    }
+    v
+}
+
+#[test]
+fn la_coquille_est_neutralisee_des_deux_cotes_et_le_contenu_reste_compare() {
+    let ancien = "<body><div class=\"shell\"><aside>x</aside><div><header class=\"top\">y</header>\n<main><p>un</p></main></div></div></body></html>";
+    let neuf = "<body><header class=\"hdr\">z</header><nav>n</nav><main><p>un</p></main><footer>f</footer></body></html>";
+    assert_eq!(sans_coquille(ancien), sans_coquille(neuf));
+    assert_ne!(sans_coquille(ancien), sans_coquille(&neuf.replace("<p>un</p>", "<p>deux</p>")), "un octet du contenu de main doit rester vu");
+    assert_eq!(sans_coquille("not found"), "not found");
+}
+
 #[test]
 fn les_cas_de_l_ancien_sont_rejoues_a_l_octet() {
     let entrees = include_str!("../../../oracle/u5/entrees.json");
     let attendus: Vec<Value> = serde_json::from_str(include_str!("../../../oracle/u5/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
     assert!(attendus.len() >= 90, "le nombre de cas ne baisse jamais");
     let (attendus, remplaces) = bouton_langue_en_lien(attendus);
+    let attendus = sans_coquille_tous(attendus);
     assert!(remplaces >= 90, "le bouton FR/EN de l'ancien doit se retrouver dans les pages : {remplaces}");
-    let port = rejouer(entrees);
+    let port = sans_coquille_tous(rejouer(entrees));
     let e = ecarts(&port, &attendus);
     assert!(e.is_empty(), "{} écarts sur {} cas :\n{}", e.len(), attendus.len(), e.iter().take(6).cloned().collect::<Vec<_>>().join("\n"));
 }

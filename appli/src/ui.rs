@@ -68,4 +68,40 @@ mod tests {
             assert!(g.contains(piece), "le gabarit de socle n'a plus {piece}");
         }
     }
+
+    /// Ticket 4914 : le rendu remplace TOUTES les occurrences d'un marqueur, commentaires compris
+    /// (faqs/un-marqueur-de-gabarit-cite-en-commentaire-est-remplace-aussi.md). Chaque marqueur de contenu n'apparaît donc qu'une fois.
+    #[test]
+    fn marqueurs_du_layout_et_du_shell_uniques() {
+        let layout = include_str!("../../web/templates/layout.html");
+        let shell = include_str!("../../web/templates/shell.html");
+        for m in ["{{lang}}", "{{titre}}", "{{dict_html}}", "{{umami_site}}", "{{refresh_html}}", "{{shell_html}}"] {
+            assert_eq!(layout.matches(m).count(), 1, "layout.html : {m} doit apparaître exactement une fois");
+        }
+        for m in ["{{corps_html}}", "{{secours_html}}", "{{avatar_html}}", "{{drapeau_html}}", "{{pied_html}}", "{{sub_integ_html}}"] {
+            assert_eq!(shell.matches(m).count(), 1, "shell.html : {m} doit apparaître exactement une fois");
+        }
+        for (nom, src) in [("layout.html", layout), ("shell.html", shell)] {
+            let mut reste = src;
+            while let Some(i) = reste.find("<!--") {
+                let apres = &reste[i + 4..];
+                let fin = apres.find("-->").unwrap_or(apres.len());
+                assert!(!apres[..fin].contains("{{"), "{nom} : un marqueur cité dans un commentaire est remplacé aussi");
+                reste = &apres[fin..];
+            }
+        }
+    }
+
+    /// Coquille Carbon (écart 65) : en-tête, index latéral, pied de page AVANT le pied légal du CMP (ajouté en fin de corps par cmp-config.js).
+    #[test]
+    fn la_coquille_porte_entete_index_et_pied_de_page() {
+        let s = include_str!("../../web/templates/shell.html");
+        for piece in ["<header class=\"hdr\">", "data-session", "class=\"iconbtn langbtn\"", "id=\"themebtn\"", "<nav class=\"idx\"", "<main>", "<footer class=\"appfoot\">"] {
+            assert!(s.contains(piece), "la coquille n'a plus {piece}");
+        }
+        let (h, n, m, f) = (s.find("<header").unwrap_or(0), s.find("<nav class=\"idx\"").unwrap_or(0), s.find("<main>").unwrap_or(0), s.find("<footer").unwrap_or(0));
+        assert!(h < n && n < m && m < f, "ordre : en-tête, index, main, pied de page");
+        assert!(s.matches("data-umami-event=").count() >= 3, "les boutons d'action portent data-umami-event");
+        assert!(!s.contains("style="), "aucun style en ligne dans la coquille");
+    }
 }
