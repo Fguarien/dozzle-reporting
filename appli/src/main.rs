@@ -137,6 +137,15 @@
 //!     illisible : le démarrage s'arrête) ; route nouvelle `/ext/proof/<id>[?m=cpu]` (SVG calculé, mémoire ou CPU de l'alerte). La ligne 39 reste PARTIELLE : ni le compte d'un motif, ni l'image dans la page d'alerte ou le courriel.
 //! 64. U8 (décision 14 de la bascule) : option `EXT_MENU=1` (désarmée par défaut) pose cinq liens de menu vers `/ext/ongoing|changes|containers|recurrence|baseline` après le bloc Intégrations (FR/EN). Désarmée, le gabarit de l'ancien
 //!     reste identique à l'octet (oracle U5 inchangé, recapture de l'ancien par `banc-capture u5` : 261 cas identiques) ; armée, la page change, par choix. Test de spécification `le_menu_pose_les_cinq_liens_ext_seulement_quand_ext_menu_est_arme`.
+//! 65. Ticket 4914 (pièce 7 du socle, `20-runbooks/socle-appli-maison.md`) : la COQUILLE de l'interface est celle de Carbon (`web/templates/shell.html`, `web/static/app.css`, `web/static/session.js` resynchronisé sur le socle (staT, jamais window.t),
+//!     modèle `00-infra/design-system/gabarit-appli.html`) : en-tête de 48 px (marque, utilisateur `data-session`, drapeau de la langue CIBLE, bouton de thème), index latéral et
+//!     pied de page listant toutes les pages (le pied de page vient AVANT le pied légal du CMP), angles vifs, aucune ombre, couleurs des seuls jetons de `homelab-sta-inc.css`.
+//!     Disparaissent : la recherche d'en-tête, les boutons cloche/cloud/engrenage (`/notifications`, `/settings` n'étaient que des
+//!     redirections) et l'icône « demander » (devenue une entrée de l'index sous son libellé). Le corps n'est donc plus à l'octet celui de l'ancien (révise l'écart 37) ;
+//!     le CONTENU de `<main>` l'est toujours. BANC : les attendus de l'ancien (`oracle/u5/attendus.json`, `oracle/captures`) ne sont NI recapturés NI réécrits (recapturer
+//!     relancerait l'image TypeScript, interdit sur vm-claude, et effacerait l'oracle) : des deux côtés la coquille (de `<body>` à l'ouverture de `<main>`, et après `</main>`)
+//!     devient un marqueur fixe avant comparaison (`pages::oracle::sans_coquille`, `banc-capture comparer` : `masques::sans_coquille`), le contenu de `<main>` reste comparé
+//!     à l'octet. Un test (`la_coquille_est_neutralisee…`) prouve qu'un octet de `<main>` reste vu.
 
 // Squelette de phase 1 : la plupart des éléments ne sont pas encore appelés.
 #![allow(dead_code)]

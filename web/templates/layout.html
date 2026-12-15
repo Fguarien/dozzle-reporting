@@ -2,11 +2,14 @@
 <!-- Socle d'appli maison (20-runbooks/socle-appli-maison.md) : les six pièces, dans l'ordre du gabarit
      00-infra/design-system/gabarit-appli.html. theme.js puis i18n.js AVANT la peinture, CMP en defer.
      Le pied de page légal et Umami (opt-in) viennent du CMP : jamais le script Umami en dur.
-     Emplacements : {{base}} = BASE_PATH, {{titre}}, {{corps_html}}, {{umami_site}}, {{lang}}, {{dict_html}}.
-     Pièces 1-2 (OIDC oidc_gate + porte de secours) : côté serveur, appli/src/auth.rs (non commencé).
-     Écart 37 : la tête du document est celle du socle (CSS et JS en fichiers statiques) ; le corps, de la balise ouvrante du corps à la fin, est
-     celui de l'ancienne interface, à l'octet (`shell.html`). Le `<header>` du socle (data-session, boutons) n'existe plus
-     dans le corps : l'avatar de l'ancien en tient lieu (la session viendra avec U6). -->
+     Emplacements remplis par le serveur (appli/src/pages/mod.rs, fonction layout) : BASE_PATH (base), titre, lang, dict_html, umami_site,
+     refresh_html, shell_html. Aucun marqueur n'est écrit avec ses accolades dans un commentaire : le rendu remplace TOUTES les occurrences,
+     commentaires compris (faqs/un-marqueur-de-gabarit-cite-en-commentaire-est-remplace-aussi.md ; test marqueurs_du_layout_uniques).
+     Pièces 1-2 (OIDC oidc_gate + porte de secours) : côté serveur, appli/src/auth.rs.
+     Écart 37, révisé par l'écart 65 (ticket 4914) : la tête du document est celle du socle (CSS et JS en fichiers statiques). Le corps n'est
+     plus à l'octet celui de l'ancienne interface : seule la coquille (en-tête 48 px Carbon, index latéral, pied de page) a changé, voir shell.html ;
+     le contenu de la balise main reste, lui, celui de l'ancienne, à l'octet. L'en-tête porte data-session (session.js), le drapeau de langue
+     et le bouton de thème. -->
 <html lang="{{lang}}">
 <head>
 <meta charset="utf-8">

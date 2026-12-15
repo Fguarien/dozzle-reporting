@@ -318,10 +318,11 @@ fn comparer(a: &Path, b: &Path) -> Result<String, String> {
     let mut rapport = String::new();
     let mut differents = 0;
     for id in &ids {
-        let x = std::fs::read(a.join(id).join("reponse.txt")).map_err(|e| e.to_string())?;
+        let x = masques::sans_coquille(&std::fs::read(a.join(id).join("reponse.txt")).map_err(|e| e.to_string())?);
         match std::fs::read(b.join(id).join("reponse.txt")) {
-            Ok(y) if x == y => {}
+            Ok(y) if x == masques::sans_coquille(&y) => {}
             Ok(y) => {
+                let y = masques::sans_coquille(&y);
                 differents += 1;
                 rapport.push_str(&format!("DIFFÉRENT {id} : {:?}\n", masques::classer(&x, &y)));
             }

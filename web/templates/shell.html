@@ -1,31 +1,28 @@
-<div class="shell"><aside>
-  <div class="brand">{{logo_html}} {{brand}} <small>{{self_hosted}}</small></div>
-  <div class="inst">{{server_html}}<span class="grow" title="{{inst_label}}">{{inst_label}}</span>{{chevron_down_html}}</div>
-  <nav>
-    <a class="n" href="/">{{boxes_html}} {{viewer}}</a>
-    {{nav_overview_html}}
-    {{nav_findings_html}}
-    {{sub_findings_html}}
-    {{nav_updates_html}}
-    {{nav_alerts_html}}
-    {{sub_alerts_html}}
-    <hr>
-    {{nav_logs_html}}
-    {{nav_metrics_html}}
-    <hr>
-    {{nav_instances_html}}
-    {{nav_integrations_html}}
-    {{sub_integ_html}}
-  </nav>
-</aside>
-<div><header class="top">
-  <form class="search" action="{{base_html}}/logs">{{search_html}}<input name="q" placeholder="{{search_ask}}" value="{{q}}" autocomplete="off"><kbd>{{kbd_html}}</kbd></form>
-  <a class="iconbtn" href="/notifications" title="{{notifications}}">{{bell_html}}</a>
-  <a class="iconbtn" href="{{base_html}}" title="{{brand}}">{{cloud_html}}</a>
-  <a class="iconbtn" href="/settings" title="{{viewer_settings}}">{{cog_html}}</a>
-  <a class="iconbtn" href="{{base_html}}/ask" title="{{ask_about}}">{{sparkles_html}}</a>
-  <a class="iconbtn" href="{{base_html}}/lang?l={{lang_vers}}" title="{{lang_autre}}">{{lang_maj}}</a>
-  <button class="iconbtn" type="button" id="themebtn" onclick="cycleTheme()" title="{{theme}}">{{sun_html}}</button>
-  {{avatar_html}}
+<header class="hdr">
+  <button class="burger" type="button" aria-label="Menu" aria-expanded="false" onclick="var o=document.body.classList.toggle('nav-open');this.setAttribute('aria-expanded',o)" data-umami-event="menu">&#9776;</button>
+  <a class="brand" href="{{base_html}}/"><b>{{brand}}</b><span class="ttl" title="{{inst_label}}">{{inst_label}}</span></a>
+  <span class="spacer"></span>
+  <span class="user" data-session>{{avatar_html}}</span>
+  <a class="iconbtn langbtn" href="{{base_html}}/lang?l={{lang_vers}}" title="{{lang_autre}}" aria-label="{{lang_autre}}" data-umami-event="langue">{{drapeau_html}}</a>
+  <button class="iconbtn" type="button" id="themebtn" onclick="cycleTheme()" title="{{theme}}" data-umami-event="theme">{{theme}}</button>
 </header>
-<main>{{secours_html}}{{corps_html}}</main></div></div>
+<nav class="idx" aria-label="{{brand}}">
+  <h2>{{inst_label}}</h2>
+  {{nav_overview_html}}
+  {{nav_findings_html}}
+  {{sub_findings_html}}
+  {{nav_updates_html}}
+  {{nav_alerts_html}}
+  {{sub_alerts_html}}
+  <hr>
+  {{nav_logs_html}}
+  {{nav_metrics_html}}
+  {{nav_ask_html}}
+  <hr>
+  {{nav_instances_html}}
+  {{nav_integrations_html}}
+  {{sub_integ_html}}
+</nav>
+<div class="scrim" onclick="document.body.classList.remove('nav-open')"></div>
+<main>{{secours_html}}{{corps_html}}</main>
+<footer class="appfoot">{{pied_html}}</footer>
