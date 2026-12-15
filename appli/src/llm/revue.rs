@@ -4,7 +4,12 @@
 //! `LLM_CHUNK_CHARS`, demande au modèle quels problèmes valent le temps de l'opérateur, puis réconcilie les `findings` : nouveau → `open`,
 //! revu → `ongoing`, absent → `resolved`, `resolved` revu → `open` + `reopened+1`. Ticket 3530 : chaque bloc retente sur
 //! `LLM_SUMMARY_MODEL` avant d'être compté en échec ; un bloc en échec ne protège que les constats de SES conteneurs.
+//!
+//! **Écart 66 (voulu, tickets 4918 et 4857)** : l ancien code TypeScript passait toutes les lignes warn/error au modèle ; celui-ci écarte d abord les
+//! coupures du client (`context canceled`, `broken pipe`) et les erreurs d une seule `remote_ip` des journaux Caddy ([`super::classe`]). Seule la
+//! revue des conteneurs Caddy change : le banc de parité (`oracle/u4`, 0 ligne de ce genre) reste identique, le schéma et le courriel aussi.
 
+use super::classe;
 use super::{chat, coupe16, long16, Llm};
 use crate::alerts::tranche16;
 use crate::auth::espace_js;
@@ -66,7 +71,7 @@ fn lignes_du_conteneur(o: &mut dyn Outils, hote: &str, id: &str, depuis: i64, ni
 }
 
 /// Remplace chaque suite de chiffres ASCII par `#` (`/\d+/g`).
-fn forme(m: &str) -> String {
+pub(super) fn forme(m: &str) -> String {
     let mut o = String::new();
     let mut dans = false;
     for c in m.chars() {
@@ -127,11 +132,21 @@ pub fn review_logs(db: &Db, llm: &Llm, instance: &str, outils: &mut dyn Outils, 
         if lues.is_empty() {
             continue;
         }
+        // Écart 66 (tickets 4918, 4857) : les coupures du client et les erreurs d une seule IP ne sont pas une preuve (`classe.rs`).
+        let messages: Vec<Option<&str>> = lues.iter().map(|x| x.message.as_deref()).collect();
+        let (gardees, bilan) = classe::trier(&messages);
+        if bilan.client + bilan.une_source > 0 {
+            log(&format!("review: {nom}: {} client-side aborts and {} single-source events set aside", bilan.client, bilan.une_source));
+        }
+        let retenues: Vec<&Ligne> = lues.iter().zip(gardees).filter(|(_, g)| *g).map(|(x, _)| x).collect();
+        if retenues.is_empty() {
+            continue;
+        }
         // Dédoublonnage par forme : une boucle bruyante n'écrase pas le reste.
         let mut ordre: Vec<String> = vec![];
         let mut vues: HashMap<String, Vue> = HashMap::new();
         let mut echec = None;
-        for x in &lues {
+        for x in &retenues {
             let Some(msg) = x.message.as_ref() else {
                 echec = Some("Cannot read properties of undefined (reading 'replace')");
                 break;

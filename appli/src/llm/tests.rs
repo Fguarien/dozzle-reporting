@@ -1,6 +1,7 @@
 //! Tests de l'unité 4 repris de l'ancien code (`test/review.test.ts` : 7, `test/surface.test.ts` : « ensureFix » et « rich Ask about this » : 3),
 //! un par un, contre le faux LiteLLM en processus (jamais un appel réel) ; plus la lecture de l'environnement.
 
+use super::classe::ligne_caddy;
 use super::faux::Faux;
 use super::revue::{review_health, review_logs, Outils};
 use super::{ask_result, ensure_fix, investigate, Constat, Llm};
@@ -231,4 +232,54 @@ fn la_revue_est_due_une_fois_par_jour_a_l_heure_de_revue() {
     assert!(!due("2026-12-07T22:00:00Z"));
     assert!(due("2026-12-08T21:10:00Z"), "le lendemain");
     assert_eq!(kv_get(&db, "review:last").unwrap_or_default().as_deref(), Some("2026-12-08"));
+}
+
+// ---- écart 66 : un journal Caddy trié par classe d'erreur avant le modèle (tickets 4918 / 4857)
+
+/// Un conteneur dont chaque appel de `get_container_logs` rend ces messages, un par ligne JSON.
+struct Caddy(Vec<String>);
+impl Outils for Caddy {
+    fn outil(&mut self, _n: &str, _args: &str) -> Result<String, String> {
+        Ok(self.0.iter().map(|m| json!({"timestamp": "2027-01-15T07:00:00.000Z", "level": "warn", "message": m}).to_string()).collect::<Vec<_>>().join("\n"))
+    }
+}
+
+#[test]
+fn revue_caddy_coupures_du_client_et_ip_bavarde_ne_levent_aucun_finding() {
+    let f = faux();
+    let db = open_db(":memory:").unwrap_or_else(|e| panic!("{e}"));
+    ctn(&db, "c1", "nas-caddy");
+    let sonde = ligne_caddy("198.51.100.7", "auth.example.test", "/if/flow/default-authentication-flow/", "reading: context canceled");
+    let pipe = ligne_caddy("198.51.100.8", "wiki.example.test", "/", "writing: write tcp 192.0.2.185:443->198.51.100.8:51822: write: broken pipe");
+    let fuzz = ligne_caddy("203.0.113.5", "n8n.example.test", "/assets/a.js", "reading: stream error: stream ID 7; INTERNAL_ERROR; received from peer");
+    let mut lignes = vec![sonde; 40];
+    lignes.extend(std::iter::repeat_n(pipe, 5));
+    lignes.extend(std::iter::repeat_n(fuzz, 12));
+    let journal = RefCell::new(vec![]);
+    let log = |m: &str| journal.borrow_mut().push(m.to_string());
+    let r = review_logs(&db, &llm_de(&f, "en"), "main", &mut Caddy(lignes), &log, NOW).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(r, (0, 0));
+    // Rien à juger : le modèle n'est même pas appelé.
+    assert!(f.journal().is_empty(), "{:?}", f.journal());
+    assert!(journal.borrow().iter().any(|m| m.contains("45 client-side aborts and 12 single-source events set aside")), "{:?}", journal.borrow());
+}
+
+#[test]
+fn revue_caddy_une_vraie_panne_amont_arrive_au_modele_sans_le_bruit() {
+    let f = faux();
+    let db = open_db(":memory:").unwrap_or_else(|e| panic!("{e}"));
+    ctn(&db, "c1", "nas-caddy");
+    f.scenario(&[json!({"corps": ok_findings(json!([{"key": "upstream-down", "severity": "high", "containers": ["nas-caddy"], "headline": "upstream refuses connections"}]))})]);
+    let bruit = ligne_caddy("198.51.100.7", "auth.example.test", "/if/flow/default-authentication-flow/", "reading: context canceled");
+    let panne = ligne_caddy("198.51.100.20", "od.example.test", "/api/x", "dial tcp 192.0.2.43:443: connect: connection refused");
+    let autre = ligne_caddy("198.51.100.21", "od.example.test", "/api/y", "dial tcp 192.0.2.43:443: connect: connection refused");
+    let mut lignes = vec![bruit; 30];
+    lignes.extend([panne, autre]);
+    let r = review_logs(&db, &llm_de(&f, "en"), "main", &mut Caddy(lignes), &rien, NOW).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(r.0, 1);
+    let requetes = f.journal();
+    assert_eq!(requetes.len(), 1);
+    assert!(requetes[0].contains("connection refused"), "{requetes:?}");
+    assert!(!requetes[0].contains("context canceled"), "{requetes:?}");
+    assert_eq!(statuts(&db), [("upstream-down".into(), "open".into())]);
 }
