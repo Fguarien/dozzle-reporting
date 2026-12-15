@@ -224,6 +224,8 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
   .appfoot a{display:inline-flex;align-items:center;min-height:44px}
   .tabs a,.pills a,.pills button,.daychart .win a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 }
+/* Pièce 8, recette iPhone (0.1.4) : sous 480 px le burger (flex:none, 48 px) + la marque large poussaient le bouton thème hors de l écran. Règle de référence de gabarit-appli.html, sélecteurs réels de shell.html (.hdr, .brand, .iconbtn, #themebtn). */
+@media (max-width:480px){ .hdr .brand{padding:0 8px;min-width:0;overflow:hidden;white-space:nowrap} .hdr .iconbtn,.hdr #themebtn{padding:0 8px;min-width:44px} }
 @media (pointer:coarse){
   main :is(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px!important}
   main summary{display:flex;align-items:center}

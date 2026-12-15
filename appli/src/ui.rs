@@ -77,6 +77,14 @@ mod tests {
         for piece in ["Pièce 8 — mobile", "font-size:16px!important", ":is(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px!important}", "main :is(.card,.kv,.fgh,.hostbar,.pagehead,h2) a.link", ":not([type=\"range\"])", ".find>div,.find .meta", "min-width:0", "overflow-wrap:anywhere", "min-height:44px", "env(safe-area-inset-left)", "pointer:coarse", "main h2 a.link{display:inline-flex;align-items:center;min-height:44px!important}", ".daychart a:hover .pin{stroke:transparent;stroke-width:24px}"] {
             assert!(css.contains(piece), "app.css n a plus {piece}");
         }
+        // Recette iPhone 0.1.4 : le header ne déborde plus sous 480 px, et la règle vise des classes qui existent dans la coquille.
+        let regle = "@media (max-width:480px){ .hdr .brand{padding:0 8px;min-width:0;overflow:hidden;white-space:nowrap} .hdr .iconbtn,.hdr #themebtn{padding:0 8px;min-width:44px} }";
+        assert!(css.contains(regle), "app.css : règle du header sous 480 px absente");
+        assert!(css.find(regle) > css.find("Pièce 8 — mobile"), "app.css : la règle 480 px doit suivre le bloc Pièce 8");
+        let shell = include_str!("../../web/templates/shell.html");
+        for marque in ["class=\"hdr\"", "class=\"brand\"", "class=\"iconbtn\"", "id=\"themebtn\""] {
+            assert!(shell.contains(marque), "shell.html n a plus {marque}");
+        }
         // `:where` a une spécificité nulle : la feuille de l appli gagnerait partout (recette série 2).
         assert!(!css.contains("main :where("), "app.css : main :where( annule la règle tactile");
         assert!(layout.contains("viewport-fit=cover"), "layout.html : viewport-fit=cover absent");

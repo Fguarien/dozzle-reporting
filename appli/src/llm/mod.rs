@@ -14,6 +14,7 @@ use std::time::Duration;
 
 #[cfg(test)]
 pub mod faux;
+mod classe;
 pub mod revue;
 mod v8;
 #[cfg(test)]
