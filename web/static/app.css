@@ -208,7 +208,7 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
    .lk / .idx .sub a = liens de l'index, .hdr .brand, .hdr .iconbtn + .avatar, .appfoot a.
    Les cartes de findings (.find) sont en grille 14px 1fr auto : le corps (div) doit pouvoir rétrécir (min-width:0), sinon une chaîne insécable déborde. */
 @media (max-width:1056px){
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]),select,textarea{font-size:16px}
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="reset"]),select,textarea{font-size:16px!important}
   main{overflow-wrap:anywhere;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
   main table{display:block;max-width:100%;overflow-x:auto}
   main pre{max-width:100%;overflow-x:auto}
@@ -224,4 +224,9 @@ details.evt .kvb{font:12.5px/1.5 ui-monospace,Menlo,monospace;background:var(--s
   .appfoot a{display:inline-flex;align-items:center;min-height:44px}
   .tabs a,.pills a,.pills button,.daychart .win a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
 }
-@media (pointer:coarse){ main :where(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px} }
+@media (pointer:coarse){
+  main :is(button,select,input:not([type=checkbox]):not([type=radio]),summary){min-height:44px!important}
+  main summary{display:flex;align-items:center}
+  /* Liens de navigation dans les cartes, barres d hôte, en-têtes de groupe et retours : 44 px, sans toucher au texte courant. */
+  main :is(.card,.kv,.fgh,.hostbar,.pagehead,h2) a.link,main a.back,main a.btn{display:inline-flex;align-items:center;min-height:44px!important}
+}
