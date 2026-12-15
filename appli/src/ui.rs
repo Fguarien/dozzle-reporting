@@ -69,6 +69,17 @@ mod tests {
         }
     }
 
+    /// Recette iPhone (pièce 8 du socle) : le bloc mobile est dans la feuille de style, la meta viewport couvre l encoche.
+    #[test]
+    fn piece_8_mobile_presente() {
+        let css = include_str!("../../web/static/app.css");
+        let layout = include_str!("../../web/templates/layout.html");
+        for piece in ["Pièce 8 — mobile", "font-size:16px", ":not([type=\"range\"])", ".find>div,.find .meta", "min-width:0", "overflow-wrap:anywhere", "min-height:44px", "env(safe-area-inset-left)", "pointer:coarse"] {
+            assert!(css.contains(piece), "app.css n a plus {piece}");
+        }
+        assert!(layout.contains("viewport-fit=cover"), "layout.html : viewport-fit=cover absent");
+    }
+
     /// Ticket 4914 : le rendu remplace TOUTES les occurrences d'un marqueur, commentaires compris
     /// (faqs/un-marqueur-de-gabarit-cite-en-commentaire-est-remplace-aussi.md). Chaque marqueur de contenu n'apparaît donc qu'une fois.
     #[test]
