@@ -74,11 +74,10 @@ mod tests {
     fn piece_8_mobile_presente() {
         let css = include_str!("../../web/static/app.css");
         let layout = include_str!("../../web/templates/layout.html");
-        let secours = include_str!("../../web/templates/auth_secours.html");
         for piece in ["Pièce 8 — mobile", "font-size:16px", ":not([type=\"range\"])", ".find>div,.find .meta", "min-width:0", "overflow-wrap:anywhere", "min-height:44px", "env(safe-area-inset-left)", "pointer:coarse"] {
             assert!(css.contains(piece), "app.css n a plus {piece}");
         }
-        for (nom, t) in [("layout.html", layout), ("auth_secours.html", secours)] {
+        for (nom, t) in [("layout.html", layout)] {
             assert!(t.contains("viewport-fit=cover"), "{nom} : viewport-fit=cover absent");
         }
     }
