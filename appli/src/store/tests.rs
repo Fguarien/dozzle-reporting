@@ -204,7 +204,22 @@ mod logindex_oracle {
         let vieux = now - 40 * 86_400_000;
         db.requete("INSERT INTO log_lines(ts,instance_id,host,container_id,container_name,level,message) VALUES(?, 'i','h','c','n','info','m')", &[Val::Int(vieux)]).unwrap();
         db.requete("INSERT INTO log_lines(ts,instance_id,host,container_id,container_name,level,message) VALUES(?, 'i','h','c','n','info','m')", &[Val::Int(now)]).unwrap();
-        prune(&db, 30, now).unwrap();
+        prune(&db, 30, 30, now).unwrap();
         assert_eq!(db.requete("SELECT count(*) FROM log_lines", &[]).unwrap()[0][0].entier(), Some(1));
+    }
+
+    #[test]
+    fn prune_logs_a_sa_propre_retention() {
+        let db = open_db(":memory:").unwrap();
+        let now = 2_000_000_000_000_i64;
+        let ins = "INSERT INTO log_lines(ts,instance_id,host,container_id,container_name,level,message) VALUES(?, 'i','h','c','n','info','m')";
+        for jours in [40, 20, 5, 0] {
+            db.requete(ins, &[Val::Int(now - jours * 86_400_000 - 1)]).unwrap();
+        }
+        db.requete("INSERT INTO metrics(ts,instance_id,container_id,container_name,samples) VALUES(?, 'i','c','n',1)", &[Val::Int(now - 20 * 86_400_000)]).unwrap();
+        prune(&db, 30, 7, now).unwrap();
+        // log_lines : 7 jours ; metrics : toujours 30 jours.
+        assert_eq!(db.requete("SELECT count(*) FROM log_lines", &[]).unwrap()[0][0].entier(), Some(2));
+        assert_eq!(db.requete("SELECT count(*) FROM metrics", &[]).unwrap()[0][0].entier(), Some(1));
     }
 }

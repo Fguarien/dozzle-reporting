@@ -25,6 +25,10 @@ pub fn depuis_env(env: &dyn Fn(&str) -> Option<String>, cfg: &Config, now_ms: i6
     let lire = |n: &str| env(n).filter(|v| !v.is_empty());
     let Some(purl) = lire("PROMETHEUS_URL") else { return Ok(None) };
     let entier = |n: &str, defaut: i64| -> Result<i64, String> { lire(n).map_or(Ok(defaut), |v| v.parse::<i64>().ok().filter(|x| *x >= 0).ok_or(format!("{n} n'est pas un entier positif : {v:?}"))) };
+    let logs_ret = entier("LOGS_RETENTION_DAYS", i64::from(cfg.retention_days))?;
+    if logs_ret < 1 {
+        return Err("LOGS_RETENTION_DAYS doit valoir au moins 1".into());
+    }
     let hotes: std::collections::HashMap<String, String> = match lire("PROM_INSTANCE_HOSTS") {
         None => Default::default(),
         Some(j) => serde_json::from_str(&j).map_err(|e| format!("PROM_INSTANCE_HOSTS : {e}"))?,
@@ -38,7 +42,7 @@ pub fn depuis_env(env: &dyn Fn(&str) -> Option<String>, cfg: &Config, now_ms: i6
     let delai = Duration::from_secs(20);
     let dz = dozzle::Dozzle::new(&cfg.dozzle_url, dozzle::Auth::depuis_env(env), lire("DOZZLE_MCP_TOKEN"), delai);
     let prom = prometheus::Prom { base: purl.trim_end_matches('/').to_string(), delai };
-    let reglages = boucle::Reglages { pas_logs_s: entier("LOGS_INTERVAL_S", 60)?, logs_niveau_min: niveau, retention_jours: i64::from(cfg.retention_days), hote_par_instance: hotes, ..Default::default() };
+    let reglages = boucle::Reglages { pas_logs_s: entier("LOGS_INTERVAL_S", 60)?, logs_niveau_min: niveau, retention_jours: i64::from(cfg.retention_days), logs_retention_jours: logs_ret, hote_par_instance: hotes, ..Default::default() };
     Ok(Some(boucle::Boucle::new(prom, dz, Collecteur::new("main", i64::from(cfg.bucket_seconds), now_ms), reglages, now_ms)))
 }
 
