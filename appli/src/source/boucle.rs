@@ -31,13 +31,15 @@ pub struct Reglages {
     pub pas_logs_s: i64,
     pub logs_niveau_min: u8,
     pub retention_jours: i64,
+    /// Rétention propre à `log_lines` (index de recherche, 85 % de la base) ; `LOGS_RETENTION_DAYS`, défaut = `RETENTION_DAYS` (ticket 4604).
+    pub logs_retention_jours: i64,
     /// `instance` Prometheus → identifiant d'hôte de Dozzle (utile seulement quand un même nom de conteneur existe sur deux hôtes).
     pub hote_par_instance: HashMap<String, String>,
 }
 
 impl Default for Reglages {
     fn default() -> Self {
-        Reglages { pas_liste_s: 60, pas_metriques_s: 30, pas_echantillon_s: 15, pas_logs_s: 60, logs_niveau_min: 1, retention_jours: 30, hote_par_instance: HashMap::new() }
+        Reglages { pas_liste_s: 60, pas_metriques_s: 30, pas_echantillon_s: 15, pas_logs_s: 60, logs_niveau_min: 1, retention_jours: 30, logs_retention_jours: 30, hote_par_instance: HashMap::new() }
     }
 }
 
@@ -144,7 +146,7 @@ impl Boucle {
             self.prochaines_metriques = now + self.reglages.pas_metriques_s * 1000;
         }
         if self.reglages.pas_logs_s > 0 && now >= self.prochaines_logs {
-            let r = super::logs::passe(db, &self.collecteur, &mut self.dozzle, now, self.reglages.retention_jours, self.reglages.logs_niveau_min).map(|b| {
+            let r = super::logs::passe(db, &self.collecteur, &mut self.dozzle, now, self.reglages.logs_retention_jours, self.reglages.logs_niveau_min).map(|b| {
                 for e in b.erreurs {
                     eprintln!("{e}");
                 }
@@ -155,7 +157,7 @@ impl Boucle {
         let r = self.collecteur.maybe_flush(db, now);
         self.rapport("base", &r);
         if now >= self.prochain_prune {
-            let r = store::prune(db, self.reglages.retention_jours, now);
+            let r = store::prune(db, self.reglages.retention_jours, self.reglages.logs_retention_jours, now);
             self.rapport("prune", &r);
             self.prochain_prune = now + 3_600_000;
         }

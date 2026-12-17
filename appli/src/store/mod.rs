@@ -269,7 +269,7 @@ pub fn kv_set(db: &Db, k: &str, v: &str) -> Result<(), String> {
 pub mod logindex;
 
 /// Port de `prune` (db.ts) : purge hors rétention. Mêmes tables, mêmes bornes, même ordre.
-pub fn prune(db: &Db, retention_jours: i64, now: i64) -> Result<(), String> {
+pub fn prune(db: &Db, retention_jours: i64, logs_retention_jours: i64, now: i64) -> Result<(), String> {
     let cut = now - retention_jours * 86_400_000;
     let p = [Val::Int(cut)];
     for sql in [
@@ -283,7 +283,7 @@ pub fn prune(db: &Db, retention_jours: i64, now: i64) -> Result<(), String> {
         db.requete(sql, &p)?;
     }
     db.requete("DELETE FROM mcp_calls WHERE ts < ?", &[Val::Int(now - 7 * 86_400_000)])?;
-    db.requete("DELETE FROM log_lines WHERE ts < ?", &p)?;
+    db.requete("DELETE FROM log_lines WHERE ts < ?", &[Val::Int(now - logs_retention_jours * 86_400_000)])?;
     db.requete("DELETE FROM log_volume WHERE bucket < ?", &p)?;
     Ok(())
 }
