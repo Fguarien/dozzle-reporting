@@ -279,8 +279,26 @@ fn revue_caddy_une_vraie_panne_amont_arrive_au_modele_sans_le_bruit() {
     assert_eq!(r.0, 1);
     let requetes = f.journal();
     assert_eq!(requetes.len(), 1);
-    // La preuve est coupée à 400 caractères (comme l ancien) et `error` est le DERNIER champ d une ligne Caddy : on reconnaît la panne à son IP.
-    assert!(requetes[0].contains("198.51.100.20") && requetes[0].contains("[warn ×2]"), "{requetes:?}");
+    // La cause est en tête de la preuve (écart 67) : on reconnaît la panne à son IP et à son erreur.
+    assert!(requetes[0].contains("198.51.100.20") && requetes[0].contains("connection refused") && requetes[0].contains("[warn ×2]"), "{requetes:?}");
     assert!(!requetes[0].contains("198.51.100.7"), "{requetes:?}");
     assert_eq!(statuts(&db), [("upstream-down".into(), "open".into())]);
+}
+
+// ---- écart 67 : la cause d'une ligne Caddy longue survit à la coupe à 400 caractères (ticket 5113)
+
+#[test]
+fn revue_caddy_la_cause_survit_a_la_coupe_a_400() {
+    let f = faux();
+    let db = open_db(":memory:").unwrap_or_else(|e| panic!("{e}"));
+    ctn(&db, "c1", "nas-caddy");
+    f.scenario(&[json!({"corps": ok_findings(json!([]))})]);
+    let panne = ligne_caddy("198.51.100.20", "od.example.test", "/api/x", "dial tcp 192.0.2.43:443: connect: connection refused");
+    // Le défaut : `error` commence après le 400e caractère.
+    assert!(panne.find("\"error\":").is_some_and(|i| i > 400), "{panne}");
+    review_logs(&db, &llm_de(&f, "en"), "main", &mut Caddy(vec![panne]), &rien, NOW).unwrap_or_else(|e| panic!("{e}"));
+    let requetes = f.journal();
+    assert_eq!(requetes.len(), 1);
+    assert!(requetes[0].contains("connect: connection refused"), "{requetes:?}");
+    assert!(requetes[0].contains("198.51.100.20"), "{requetes:?}");
 }
