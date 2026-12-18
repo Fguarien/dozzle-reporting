@@ -8,9 +8,12 @@
 //! **Écart 66 (voulu, tickets 4918 et 4857)** : l ancien code TypeScript passait toutes les lignes warn/error au modèle ; celui-ci écarte d abord les
 //! coupures du client (`context canceled`, `broken pipe`) et les erreurs d une seule `remote_ip` des journaux Caddy ([`super::classe`]). Seule la
 //! revue des conteneurs Caddy change : le banc de parité (`oracle/u4`, 0 ligne de ce genre) reste identique, le schéma et le courriel aussi.
+//!
+//! **Écart 67 (voulu, ticket 5113)** : une ligne Caddy de plus de 400 caractères commence par `error`, `status` et `remote_ip`, que la coupe
+//! perdait ([`super::classe::preuve`]). Les autres lignes gardent la coupe d'avant.
 
 use super::classe;
-use super::{chat, coupe16, long16, Llm};
+use super::{chat, long16, Llm};
 use crate::alerts::tranche16;
 use crate::auth::espace_js;
 use crate::horloge;
@@ -156,7 +159,7 @@ pub fn review_logs(db: &Db, llm: &Llm, instance: &str, outils: &mut dyn Outils, 
                 e.n += 1;
             } else {
                 ordre.push(k.clone());
-                vues.insert(k, Vue { n: 1, msg: coupe16(msg, 400), niveau: x.niveau.clone() });
+                vues.insert(k, Vue { n: 1, msg: classe::preuve(msg, 400), niveau: x.niveau.clone() });
             }
         }
         if let Some(m) = echec {
