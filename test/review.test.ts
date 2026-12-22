@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openDb } from "../src/store/db.ts";
-import { reviewLogs, reviewHealth, askResult } from "../src/llm/review.ts";
+import { reviewLogs, reviewHealth, askResult, compactEvidence } from "../src/llm/review.ts";
 import type { Config } from "../src/config.ts";
 import type { DozzleClient } from "../src/dozzle/client.ts";
 
@@ -107,6 +107,71 @@ describe("ask: a model that renders nothing must not look like a click that did 
     vi.stubGlobal("fetch", async () => new Response("boom", { status: 500 }));
     const r = await askResult(llm, "t", "e", "", () => {});
     expect(r.notice).toContain("LLM 500");
+  });
+});
+
+// Ticket 5113: the evidence sent to the LLM was cut at 400 chars and lost the `error` field of Caddy JSON lines.
+describe("compactEvidence (5113)", () => {
+  const caddy = JSON.stringify({
+    level: "error",
+    ts: 1766000000.123,
+    logger: "http.log.error",
+    msg: "dial tcp 10.0.0.9:8080: connect: connection refused",
+    request: {
+      remote_ip: "192.0.2.1",
+      proto: "HTTP/2.0",
+      method: "GET",
+      host: "app.example.test",
+      uri: "/api/v1/things?x=1",
+      headers: { "User-Agent": ["x".repeat(300)], Cookie: ["y".repeat(300)] },
+    },
+    duration: 0.0012,
+    status: 502,
+    err_id: "abc123",
+    err_trace: "reverseproxy.statusError (reverseproxy.go:1299)",
+    error: "dial tcp 10.0.0.9:8080: connect: connection refused",
+  });
+
+  it("the raw line is longer than 400 chars and its error field lies beyond the cut", () => {
+    expect(caddy.length).toBeGreaterThan(400);
+    expect(caddy.slice(0, 400)).not.toContain('"error":');
+  });
+
+  it("keeps error, status, uri and host of a Caddy JSON line", () => {
+    const out = compactEvidence(caddy);
+    expect(out.length).toBeLessThanOrEqual(400);
+    expect(out).toContain("error=dial tcp 10.0.0.9:8080: connect: connection refused");
+    expect(out).toContain("status=502");
+    expect(out).toContain("uri=/api/v1/things?x=1");
+    expect(out).toContain("host=app.example.test");
+    expect(out).not.toContain("User-Agent");
+  });
+
+  it("a very long uri cannot push the error out", () => {
+    const l = JSON.stringify({ level: "error", status: 500, request: { host: "h", uri: "/" + "a".repeat(900) }, error: "upstream timeout" });
+    const out = compactEvidence(l);
+    expect(out.length).toBeLessThanOrEqual(400);
+    expect(out).toContain("error=upstream timeout");
+  });
+
+  it("plain text and invalid JSON are cut at 400 as before", () => {
+    expect(compactEvidence("a".repeat(1000))).toBe("a".repeat(400));
+    const bad = "{" + "b".repeat(1000);
+    expect(compactEvidence(bad)).toBe(bad.slice(0, 400));
+    expect(compactEvidence("short line")).toBe("short line");
+  });
+
+  it("reviewLogs sends the error field of a Caddy line to the model", async () => {
+    const db = setup();
+    let prompt = "";
+    vi.stubGlobal("fetch", async (_u: string, init: { body: string }) => {
+      prompt = init.body;
+      return ok([]);
+    });
+    const caddyClient = { containerLines: async () => [{ message: caddy, level: "error" }] } as unknown as DozzleClient;
+    await reviewLogs(db, cfg, new Map([["main", caddyClient]]), () => {}, NOW);
+    expect(prompt).toContain("connection refused");
+    expect(prompt).toContain("status=502");
   });
 });
 

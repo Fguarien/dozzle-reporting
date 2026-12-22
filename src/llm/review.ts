@@ -88,6 +88,43 @@ interface RawFinding {
 }
 
 /**
+ * Ticket 5113: a structured (JSON) log line was cut at 400 characters, which dropped what comes last: for a Caddy
+ * error line that is the `error` field, the only one saying why the request failed. Keep the useful fields
+ * (level, logger, msg, status, method, host, uri, error) of a JSON line before truncating; plain text is cut as before.
+ */
+export function compactEvidence(message: string, max = 400): string {
+  const t = message.trim();
+  if (t.startsWith("{")) {
+    try {
+      const o = JSON.parse(t) as Record<string, unknown>;
+      if (o && typeof o === "object" && !Array.isArray(o)) {
+        const req = o["request"] && typeof o["request"] === "object" ? (o["request"] as Record<string, unknown>) : {};
+        const pick = (k: string, v: unknown) => (v === undefined || v === null || v === "" ? "" : `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`);
+        const parts = [
+          pick("level", o["level"]),
+          pick("logger", o["logger"]),
+          pick("msg", o["msg"] ?? o["message"]),
+          pick("status", o["status"]),
+          pick("method", req["method"] ?? o["method"]),
+          pick("host", req["host"] ?? o["host"]),
+          pick("uri", req["uri"] ?? o["uri"]),
+          pick("error", o["error"] ?? o["err"]),
+        ].filter(Boolean);
+        if (parts.length) {
+          // `error` keeps up to half of the budget, the other fields share the rest: a long uri cannot push the error out.
+          const err = (parts.find((p) => p.startsWith("error=")) ?? "").slice(0, Math.floor(max / 2));
+          const head = parts.filter((p) => !p.startsWith("error=")).join(" ").slice(0, max - err.length - 1);
+          return `${head} ${err}`.trim();
+        }
+      }
+    } catch {
+      // not JSON after all: plain truncation below
+    }
+  }
+  return message.slice(0, max);
+}
+
+/**
  * Daily log review: read the last 24 h of warn/error/fatal lines of every running container,
  * ask the LLM which problems are worth fixing, and reconcile with stored findings:
  * still seen → ongoing, not seen → resolved, new → open.
@@ -106,10 +143,11 @@ export async function reviewLogs(db: Db, cfg: Config, clients: Map<string, Dozzl
       // Deduplicate by shape so one noisy loop does not crowd out everything else.
       const seen = new Map<string, { n: number; msg: string; level: string }>();
       for (const l of lines) {
-        const k = l.message.replace(/\d+/g, "#").slice(0, 160);
+        const msg = compactEvidence(l.message);
+        const k = msg.replace(/\d+/g, "#").slice(0, 160);
         const e = seen.get(k);
         if (e) e.n++;
-        else seen.set(k, { n: 1, msg: l.message.slice(0, 400), level: l.level });
+        else seen.set(k, { n: 1, msg, level: l.level });
       }
       const top = [...seen.values()].sort((a, b) => b.n - a.n).slice(0, 8);
       evidence.push(`## ${c.name}\n${top.map((t) => `- [${t.level} ×${t.n}] ${t.msg}`).join("\n")}`);
