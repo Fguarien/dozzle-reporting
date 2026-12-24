@@ -17,6 +17,7 @@
 //! dont le message dit « broken pipe » garde le comportement d'avant. Le schéma de la base et le courriel quotidien ne bougent pas.
 
 use super::revue::forme;
+use super::{coupe16, long16};
 use std::collections::{HashMap, HashSet};
 
 /// Ce que le tri a écarté.
@@ -46,6 +47,38 @@ fn champ(ligne: &str, cle: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// Valeur d'un champ entier `"<cle>":123` du journal (première occurrence).
+fn champ_entier<'a>(ligne: &'a str, cle: &str) -> Option<&'a str> {
+    let motif = format!("\"{cle}\":");
+    let reste = &ligne[ligne.find(&motif)? + motif.len()..];
+    let fin = reste.find(|c: char| !c.is_ascii_digit()).unwrap_or(reste.len());
+    (fin > 0).then(|| &reste[..fin])
+}
+
+/// Longueur maximale de `error` en tête de la preuve : le reste de la coupe montre encore la requête.
+const ERREUR_MAX: usize = 200;
+
+/// Écart 67 (ticket 5113) : la ligne telle que le modèle la lit, coupée à `max` unités UTF-16. Dans une ligne Caddy, `error` et `status`
+/// sont les DERNIERS champs : la coupe les perdait. Une ligne Caddy trop longue (champ `remote_ip`, plus `error` ou `status`) commence donc
+/// par ces champs, suivis de la ligne d'origine. Toute autre ligne garde exactement la coupe d'avant.
+pub fn preuve(ligne: &str, max: usize) -> String {
+    let tete = || {
+        let ip = champ(ligne, "remote_ip")?;
+        let erreur = champ(ligne, "error").map(|e| format!("error=\"{}\" ", coupe16(&e, ERREUR_MAX)));
+        let statut = champ_entier(ligne, "status").map(|s| format!("status={s} "));
+        if erreur.is_none() && statut.is_none() {
+            return None;
+        }
+        Some(format!("{}{}remote_ip={ip} | ", erreur.unwrap_or_default(), statut.unwrap_or_default()))
+    };
+    if long16(ligne) > max {
+        if let Some(t) = tete() {
+            return coupe16(&format!("{t}{ligne}"), max);
+        }
+    }
+    coupe16(ligne, max)
 }
 
 /// Règle 1 : le client a annulé ou raccroché (l'amont n'y est pour rien).
@@ -183,5 +216,36 @@ mod tests {
     fn champ_decode_les_echappements() {
         assert_eq!(champ(r#"{"error":"a \"b\" c","x":"y"}"#, "error").as_deref(), Some(r#"a "b" c"#));
         assert_eq!(champ(r#"{"error":"coupé"#, "error"), None);
+    }
+
+    #[test]
+    fn preuve_d_une_ligne_caddy_longue_commence_par_la_cause() {
+        let l = abort("198.51.100.20", "od.example.test", "/api/x", "dial tcp 192.0.2.43:443: connect: connection refused");
+        let p = preuve(&l, 400);
+        assert!(p.starts_with(r#"error="dial tcp 192.0.2.43:443: connect: connection refused" remote_ip=198.51.100.20 | {"level":"warn""#), "{p}");
+        assert_eq!(long16(&p), 400);
+    }
+
+    #[test]
+    fn preuve_porte_le_statut_et_borne_une_erreur_bavarde() {
+        let l = abort("198.51.100.20", "od.example.test", "/api/x", &"e".repeat(900)).replace(r#","error":"#, r#","status":502,"error":"#);
+        let p = preuve(&l, 400);
+        assert!(p.starts_with(&format!(r#"error="{}" status=502 remote_ip=198.51.100.20 | {{"#, "e".repeat(200))), "{p}");
+        assert_eq!(long16(&p), 400);
+        // Sans `error` (journal http.log.error de Caddy) : le statut suffit.
+        let l = format!(r#"{{"request":{{"remote_ip":"198.51.100.20","uri":"/{}"}},"status":502}}"#, "a".repeat(400));
+        assert!(preuve(&l, 400).starts_with("status=502 remote_ip=198.51.100.20 | {"));
+    }
+
+    #[test]
+    fn preuve_laisse_les_autres_lignes_a_l_identique() {
+        let courte = r#"{"request":{"remote_ip":"198.51.100.20"},"status":502,"error":"x"}"#;
+        assert_eq!(preuve(courte, 400), courte);
+        let sans_ip = format!(r#"{{"msg":"{}","status":500,"error":"x"}}"#, "a".repeat(500));
+        let sans_cause = format!(r#"{{"remote_ip":"198.51.100.20","msg":"{}"}}"#, "a".repeat(500));
+        let texte = "é".repeat(500);
+        for l in [sans_ip.as_str(), sans_cause.as_str(), texte.as_str()] {
+            assert_eq!(preuve(l, 400), coupe16(l, 400));
+        }
     }
 }
