@@ -6,4 +6,4 @@ trustPolicy: no-downgrade
 
 # 2026-12-07 : CVE-2026-137199 (cross-spawn 7.0.6, CRITICAL, tire par @modelcontextprotocol/sdk). 7.1.0 publiee le 2026-11-28.
 overrides:
-  cross-spawn: 7.1.0
+  cross-spawn: 7.1.2
