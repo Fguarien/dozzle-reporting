@@ -11,7 +11,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tzdata ca-certificates \
- && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+ && apt-get install -y --no-install-recommends --only-upgrade libzstd1 libc6 libc-bin login.defs passwd \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /data /app && chown 1000:1000 /data
 
