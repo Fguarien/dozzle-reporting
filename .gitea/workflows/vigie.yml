@@ -1,0 +1,55 @@
+# A copier tel quel dans .gitea/workflows/vigie.yml du depot (par PR, jamais pousse direct sur main).
+# Etapes EMBARQUEES : un uses: vers un autre depot prive est ignore en silence par Gitea (2026-12-24).
+# pull_request_target : le workflow lu est celui de la base, une branche ne peut pas le reecrire pour se declarer verte.
+# Le code de la PR est SCANNE, jamais execute. labeled / unlabeled : la pose et le retrait de vigie-derogation
+# relancent le gate.
+name: vigie
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+jobs:
+  gate:
+    name: gate
+    runs-on: rust-bac-a-sable
+    timeout-minutes: 10
+    container:
+      image: vigie-gate:courant
+    env:
+      GIT_TERMINAL_PROMPT: "0"
+      DEPOT: ${{ gitea.repository }}
+      PR: ${{ gitea.event.pull_request.number }}
+      HEAD_SHA: ${{ gitea.event.pull_request.head.sha }}
+      BASE_REF: ${{ gitea.event.pull_request.base.ref }}
+      # FQDN, pas gitea.server_url (http://10.234.1.43:3303) : le job passe par le proxy squid, qui ne laisse que gitea.savethemall.eu (mesure 23/12 : 403 sur l IP interne)
+      GITEA_API: https://gitea.savethemall.eu/api/v1
+    steps:
+      - name: Recuperation de la base et de la tete (git par le proxy)
+        env:
+          JETON: ${{ gitea.token }}
+        run: |
+          set -eu
+          AUTH="Authorization: Basic $(printf 'ci:%s' "$JETON" | base64 -w0)"
+          git init -q /work/depot && cd /work/depot
+          git remote add origin "${GITEA_API%/api/v1}/${DEPOT}.git"
+          git -c "http.extraHeader=${AUTH}" fetch -q --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/base" "$HEAD_SHA"
+          MB=$(git merge-base origin/base "$HEAD_SHA")
+          # Les .gitattributes de la PR ne transforment pas le checkout scanné (working-tree-encoding rendait un fichier illisible aux scanners).
+          printf '* -text -ident -filter !working-tree-encoding !eol\n' > .git/info/attributes
+          git worktree add -q --detach /work/base "$MB"
+          git worktree add -q --detach /work/head "$HEAD_SHA"
+          git diff --name-only --diff-filter=ACMRT "$MB" "$HEAD_SHA" > /work/fichiers.txt
+      - name: Scan base et tete, diff, commentaire
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+          SEUIL: HIGH
+          BLOQUANT: "true"
+        run: |
+          set -eu
+          cd /work
+          # trivy lit tout l'arbre (manifestes et lockfiles) ; trufflehog et semgrep ne lisent que les fichiers changes
+          vigie-gate scan /work/base --out base.json --fichiers fichiers.txt
+          vigie-gate scan /work/head --out head.json --fichiers fichiers.txt
+          vigie-gate diff base.json head.json --politique /politique.json --repo "$DEPOT" --seuil "$SEUIL" --out gate.json
+          rc=0
+          vigie-gate commenter gate.json --repo "$DEPOT" --pr "$PR" --sha "$HEAD_SHA" --bloquant "$BLOQUANT" || rc=$?
+          exit $rc
