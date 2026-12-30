@@ -1,8 +1,8 @@
 //! Le binaire réel : journal d'accès (une ligne `access:` par requête, jamais `/healthz`) et arrêt propre (SIGTERM → code 0).
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
-use std::process::{Command, Stdio};
+use std::net::{TcpListener, TcpStream};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 extern "C" {
@@ -22,22 +22,39 @@ fn get(port: u16, chemin: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&o).into_owned())
 }
 
+/// Un port libre au moment de la demande, choisi par le système. Il peut être repris avant que le binaire l'ouvre : `lancer` en redemande un.
+fn port_libre() -> u16 {
+    TcpListener::bind("0.0.0.0:0").and_then(|l| l.local_addr()).expect("port libre").port()
+}
+
+/// Lance le binaire et attend qu'il réponde. Un binaire sorti avant d'écouter (port pris) est relancé sur un autre port, cinq fois au plus.
+fn lancer() -> (Child, u16) {
+    for _ in 0..5 {
+        let port = port_libre();
+        let mut enfant = Command::new(env!("CARGO_BIN_EXE_dozzle-reporting"))
+            .env_clear()
+            .env("DOZZLE_URL", "http://127.0.0.1:1")
+            .env("PORT", port.to_string())
+            .env("WEB_DIR", concat!(env!("CARGO_MANIFEST_DIR"), "/../web"))
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("lancement du binaire");
+        let debut = Instant::now();
+        while enfant.try_wait().expect("try_wait").is_none() {
+            // Le code 200 est exigé : un `connect` sur un port encore fermé peut se joindre à lui-même et relire sa propre requête.
+            if get(port, "/healthz").is_some_and(|r| r.starts_with("HTTP/1.1 200")) {
+                return (enfant, port);
+            }
+            assert!(debut.elapsed() < Duration::from_secs(10), "le binaire n'écoute pas");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    panic!("le binaire sort avant d'écouter, cinq fois de suite");
+}
+
 #[test]
 fn journal_d_acces_et_arret_sur_sigterm() {
-    let port = 20_000 + u16::try_from(std::process::id() % 20_000).unwrap_or(0);
-    let mut enfant = Command::new(env!("CARGO_BIN_EXE_dozzle-reporting"))
-        .env_clear()
-        .env("DOZZLE_URL", "http://127.0.0.1:1")
-        .env("PORT", port.to_string())
-        .env("WEB_DIR", concat!(env!("CARGO_MANIFEST_DIR"), "/../web"))
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("lancement du binaire");
-    let debut = Instant::now();
-    while get(port, "/healthz").is_none() {
-        assert!(debut.elapsed() < Duration::from_secs(10), "le binaire n'écoute pas");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    let (mut enfant, port) = lancer();
     let r = get(port, "/inconnu?secret=1").expect("réponse du serveur");
     assert!(r.starts_with("HTTP/1.1 404"), "{r}");
     // SAFETY: `kill` (libc) avec le pid d'un enfant vivant que ce test a lancé et qu'il n'a pas encore attendu.

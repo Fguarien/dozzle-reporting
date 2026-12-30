@@ -335,7 +335,9 @@ fn colonnes(table: &str) -> (&'static [&'static str], &'static str) {
             &["ts", "instance_id", "host", "container_id", "container_name", "kind", "origin", "before", "after", "detail"],
             "SELECT ts,instance_id,host,container_id,container_name,kind,origin,before,after,detail FROM changes ORDER BY rowid",
         ),
-        "mcp_calls" => (&["ts", "token_name", "tool", "ms"], "SELECT ts,token_name,tool,ms FROM mcp_calls ORDER BY id"),
+        // `ms` est la durée réellement mesurée : sa valeur n'est pas comparée (1 ms au lieu de 0 sous charge, ticket 6195). Une durée entière et positive
+        // vaut le 0 de l'oracle ; une durée absente ou négative reste un écart.
+        "mcp_calls" => (&["ts", "token_name", "tool", "ms"], "SELECT ts,token_name,tool,CASE WHEN typeof(ms)='integer' AND ms>=0 THEN 0 END AS ms FROM mcp_calls ORDER BY id"),
         "api_tokens" => (&["id", "calls", "last_used"], "SELECT id,calls,last_used FROM api_tokens ORDER BY id"),
         _ => (&["k", "v"], "SELECT k,v FROM kv ORDER BY k"),
     }
