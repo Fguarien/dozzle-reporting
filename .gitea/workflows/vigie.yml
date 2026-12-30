@@ -2,11 +2,20 @@
 # Etapes EMBARQUEES : un uses: vers un autre depot prive est ignore en silence par Gitea (2026-12-24).
 # pull_request_target : le workflow lu est celui de la base, une branche ne peut pas le reecrire pour se declarer verte.
 # Le code de la PR est SCANNE, jamais execute. labeled / unlabeled : la pose et le retrait de vigie-derogation
-# relancent le gate.
+# relancent le gate. edited : un changement de branche de base aussi. Il se declenche de meme sur un titre ou un texte
+# modifie, et rien ne le filtre : un job saute vaudrait un verdict. Un nouveau passage annule celui en cours, sinon un
+# verdict rendu sur l'ancienne base pourrait arriver en dernier.
 name: vigie
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled, edited]
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: vigie-${{ gitea.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   gate:
     name: gate
