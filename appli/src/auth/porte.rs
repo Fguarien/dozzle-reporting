@@ -286,11 +286,13 @@ impl Porte {
         let form = crate::pages::url_search(&corps);
         let champ = |k: &str| form.iter().find(|(c, _)| c == k).map(|(_, v)| v.as_str());
         // Un hash illisible rend une erreur et l'essai reste compté.
-        let bon = champ("username") == Some(self.cfg.secours.user.as_str()) && {
+        // Le mot de passe est calculé même sous un mauvais nom : la durée de la réponse ne dit pas si le nom existe.
+        let bon_mot = {
             let _un = self.calcul.lock().unwrap_or_else(|p| p.into_inner());
             verifier_secours(champ("password").unwrap_or(""), self.cfg.secours.hash.as_deref().unwrap_or(""))?
         };
-        if !bon {
+        let bon_nom = champ("username") == Some(self.cfg.secours.user.as_str());
+        if !(bon_nom && bon_mot) {
             self.alerte("Break-glass login FAILED", &format!("dozzle-reporting: failed break-glass login from {ip}"), true, now, log);
             return Ok(texte(401, "text/html; charset=utf-8", &formulaire("Refusé · Denied", next)));
         }

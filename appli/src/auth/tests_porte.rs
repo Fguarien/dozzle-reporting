@@ -426,3 +426,23 @@ fn alertes_hors_de_la_requete_et_groupees_sauf_les_ouvertures() {
     let l = attendre(5);
     assert_eq!((n(&l, "login FAILED"), n(&l, "(and 5 more since the last alert)")), (2, 1), "{l:?}");
 }
+
+#[test]
+fn mauvais_nom_le_calcul_a_lieu_quand_meme() {
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[]);
+    let fini = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let tenu = p.calcul.lock().unwrap_or_else(|e| e.into_inner());
+        let fil = s.spawn(|| {
+            poser_pair("203.0.113.7");
+            let code = aller(&p, &req("POST", "/reporting/auth/breakglass", "", None, "username=root&password=pw"), "/auth/breakglass", NOW, &Mutex::new(vec![])).code;
+            fini.store(true, Ordering::SeqCst);
+            code
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!fini.load(Ordering::SeqCst), "mauvais nom refusé sans calcul du mot de passe");
+        drop(tenu);
+        assert_eq!(fil.join().unwrap_or(0), 401);
+    });
+}
