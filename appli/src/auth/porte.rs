@@ -1,11 +1,15 @@
 //! La porte de l'interface (`OidcGate` de `oidc-gate.ts`) : routes `/auth/login`, `/auth/callback`, `/auth/logout`, `/auth/breakglass`, session dans un cookie signé,
 //! limiteur de la porte de secours. Chaque requête arrive avec son IP de pair (`auth::pair`) ; l'IP réelle suit `OIDC_TRUSTED_PROXIES`.
+//!
+//! **Écart 68 (voulu, ticket 6195, porte de secours v5)**, sur quatre points où l'ancien n'est plus suivi : `next` avec un caractère de contrôle est refusé ;
+//! l'essai de secours est réservé avant le calcul scrypt, un calcul à la fois ; un blocage (429) s'alerte ; les alertes d'échec et de blocage sont groupées.
 
 use super::cidr::{dans_cidrs, ip_client};
 use super::oidc::{jeton_aleatoire, verifier_secours, ConfPorte, Fournisseur};
 use super::session::{lire_cookie, poser, signer, verifier, COOKIE, FLOW};
 use crate::http::{Reponse, Requete};
 use crate::jsjson::J;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -15,24 +19,41 @@ pub struct Utilisateur {
     pub secours: bool,
 }
 
-/// 5 échecs par IP et par 15 minutes, 20 en tout (`Limiter`).
+/// 5 échecs par IP et par 15 minutes, 20 en tout (`Limiter`). Essais en cours et échecs récents : (numéro, quand, adresse).
 #[derive(Default)]
-pub struct Limiteur(Vec<(i64, String)>);
+pub struct Limiteur {
+    essais: Vec<(u64, i64, String)>,
+    numero: u64,
+}
 
 impl Limiteur {
-    pub fn bloque(&mut self, ip: &str, now: i64) -> bool {
-        self.0.retain(|(t, _)| now - t < 900_000);
-        self.0.len() >= 20 || self.0.iter().filter(|(_, i)| i == ip).count() >= 5
+    /// Réserve un essai AVANT le calcul, sous le même verrou que le compte : des essais simultanés ne dépassent pas la limite (écart 68).
+    /// L'essai compte comme un échec jusqu'à `reussi` ; `None` : bloqué.
+    pub fn reserver(&mut self, ip: &str, now: i64) -> Option<u64> {
+        self.essais.retain(|(_, t, _)| now - t < 900_000);
+        if self.essais.len() >= 20 || self.essais.iter().filter(|(_, _, i)| i == ip).count() >= 5 {
+            return None;
+        }
+        self.numero += 1;
+        self.essais.push((self.numero, now, ip.to_string()));
+        Some(self.numero)
     }
-    pub fn echec(&mut self, ip: &str, now: i64) {
-        self.0.push((now, ip.to_string()));
+    pub fn reussi(&mut self, essai: u64) {
+        self.essais.retain(|(n, _, _)| *n != essai);
     }
 }
+
+/// Une alerte groupée par titre et par période (ms) ; le journal, lui, garde tout.
+const ALERTE_PERIODE: i64 = 600_000;
 
 pub struct Porte {
     pub cfg: ConfPorte,
     fournisseur: Mutex<Option<(Fournisseur, i64)>>,
     limiteur: Mutex<Limiteur>,
+    /// Un seul calcul scrypt à la fois.
+    pub(super) calcul: Mutex<()>,
+    /// Par titre : dernier envoi, et alertes retenues depuis.
+    alertes: Mutex<HashMap<String, (i64, u32)>>,
 }
 
 fn s(x: &str) -> J {
@@ -40,10 +61,12 @@ fn s(x: &str) -> J {
 }
 
 /// `safeNext` : un chemin relatif du site seulement, jamais une redirection ouverte.
+/// Écart 68 : un caractère de contrôle (le paramètre est déjà décodé, donc encodé ou non) est refusé, car un navigateur retire tabulations et sauts de ligne
+/// avant de lire l'adresse. L'ancien les laissait passer.
 pub fn prochain(n: Option<&str>, base: &str) -> String {
     let debut = if base.is_empty() { "/" } else { base };
     match n {
-        Some(n) if !n.is_empty() && n.starts_with(debut) && !n.starts_with("//") && !n.contains('\\') => n.to_string(),
+        Some(n) if !n.is_empty() && !n.chars().any(char::is_control) && n.starts_with(debut)&& !n.starts_with("//") && !n.contains('\\') => n.to_string(),
         _ => format!("{base}/"),
     }
 }
@@ -72,7 +95,7 @@ fn texte_utf8(code: u16, corps: &str) -> Reponse {
 
 impl Porte {
     pub fn nouvelle(cfg: ConfPorte) -> Porte {
-        Porte { cfg, fournisseur: Mutex::new(None), limiteur: Mutex::new(Limiteur::default()) }
+        Porte { cfg, fournisseur: Mutex::new(None), limiteur: Mutex::new(Limiteur::default()), calcul: Mutex::new(()), alertes: Mutex::new(HashMap::new()) }
     }
 
     fn secret(&self) -> &str {
@@ -125,16 +148,34 @@ impl Porte {
         ("Set-Cookie".into(), poser(nom, valeur, &self.cfg.base_path, duree))
     }
 
-    fn alerte(&self, titre: &str, message: &str, log: &dyn Fn(&str)) {
+    /// `groupee` : au plus une alerte de ce titre par période, avec le nombre de celles retenues (écart 68). Une ouverture de la porte n'est jamais groupée.
+    fn alerte(&self, titre: &str, message: &str, groupee: bool, now: i64, log: &dyn Fn(&str)) {
         log(&format!("{titre}: {message}"));
         let Some(url) = self.cfg.secours.alerte_url.clone() else { return };
-        let corps = crate::jsjson::chaine(&J::Obj(vec![("channel".into(), s("security")), ("title".into(), s(titre)), ("message".into(), s(message))]));
+        let mut message = message.to_string();
+        if groupee {
+            let mut a = self.alertes.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some((quand, retenues)) = a.get_mut(titre) {
+                if now - *quand < ALERTE_PERIODE {
+                    *retenues += 1;
+                    return;
+                }
+                if *retenues > 0 {
+                    message.push_str(&format!(" (and {retenues} more since the last alert)"));
+                }
+            }
+            a.insert(titre.to_string(), (now, 0));
+        }
+        let corps = crate::jsjson::chaine(&J::Obj(vec![("channel".into(), s("security")), ("title".into(), s(titre)), ("message".into(), s(&message))]));
         // `void this.alert(...)` : l'envoi ne retient pas la réponse. Un échec est journalisé sur la sortie du processus.
-        std::thread::spawn(move || {
+        let envoi = move || {
             if let Err(m) = crate::source::client::requete("POST", &url, &[("Content-Type".into(), "application/json".into())], Some(corps.as_bytes()), Duration::from_secs(5)) {
                 println!("break-glass alert not delivered: {m}");
             }
-        });
+        };
+        if let Err(m) = std::thread::Builder::new().spawn(envoi) {
+            log(&format!("break-glass alert not sent: {m}"));
+        }
     }
 
     /// Les routes `/auth/*` ; `None` : la porte n'en connaît pas (l'appelant rend 404). `sub` est le chemin sous `BASE_PATH`.
@@ -235,20 +276,26 @@ impl Porte {
             rep.entetes.push(("Cache-Control".into(), "no-store".into()));
             return Ok(rep);
         }
-        if self.limiteur.lock().unwrap_or_else(|p| p.into_inner()).bloque(&ip, now) {
+        let essai = self.limiteur.lock().unwrap_or_else(|p| p.into_inner()).reserver(&ip, now);
+        let Some(essai) = essai else {
+            self.alerte("Break-glass login BLOCKED", &format!("dozzle-reporting: too many break-glass attempts from {ip}"), true, now, log);
             return Ok(texte(429, "text/plain", "too many attempts"));
-        }
+        };
         // `readBody` : au-delà de 10 000 octets le corps est abandonné (un seul morceau dans l'ancien : corps vide).
         let corps = if r.corps.len() > 10_000 { String::new() } else { String::from_utf8_lossy(&r.corps).into_owned() };
         let form = crate::pages::url_search(&corps);
         let champ = |k: &str| form.iter().find(|(c, _)| c == k).map(|(_, v)| v.as_str());
-        let bon = champ("username") == Some(self.cfg.secours.user.as_str()) && verifier_secours(champ("password").unwrap_or(""), self.cfg.secours.hash.as_deref().unwrap_or(""))?;
+        // Un hash illisible rend une erreur et l'essai reste compté.
+        let bon = champ("username") == Some(self.cfg.secours.user.as_str()) && {
+            let _un = self.calcul.lock().unwrap_or_else(|p| p.into_inner());
+            verifier_secours(champ("password").unwrap_or(""), self.cfg.secours.hash.as_deref().unwrap_or(""))?
+        };
         if !bon {
-            self.limiteur.lock().unwrap_or_else(|p| p.into_inner()).echec(&ip, now);
-            self.alerte("Break-glass login FAILED", &format!("dozzle-reporting: failed break-glass login from {ip}"), log);
+            self.alerte("Break-glass login FAILED", &format!("dozzle-reporting: failed break-glass login from {ip}"), true, now, log);
             return Ok(texte(401, "text/html; charset=utf-8", &formulaire("Refusé · Denied", next)));
         }
-        self.alerte("Break-glass login used", &format!("dozzle-reporting: break-glass session opened from {ip}"), log);
+        self.limiteur.lock().unwrap_or_else(|p| p.into_inner()).reussi(essai);
+        self.alerte("Break-glass login used", &format!("dozzle-reporting: break-glass session opened from {ip}"), false, now, log);
         let u = J::Obj(vec![
             ("sub".into(), s("breakglass")),
             ("name".into(), s(&self.cfg.secours.user)),
