@@ -10,7 +10,7 @@ use super::session::{lire_cookie, poser, signer, verifier, COOKIE, FLOW};
 use crate::http::{Reponse, Requete};
 use crate::jsjson::J;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Qui est connecté (`User` de l'ancien, réduit à ce que l'interface lit).
@@ -45,6 +45,10 @@ impl Limiteur {
 
 /// Une alerte groupée par titre et par période (ms) ; le journal, lui, garde tout.
 const ALERTE_PERIODE: i64 = 600_000;
+/// Envoi raté : le groupe se rouvre après ce délai (ms), avec le compte des alertes retenues (6195).
+const ALERTE_REPRISE: i64 = 45_000;
+/// Attentes, en secondes, entre les essais d'une alerte non groupée.
+const ALERTE_REPRISES: [u64; 3] = [2, 8, 30];
 
 pub struct Porte {
     pub cfg: ConfPorte,
@@ -53,7 +57,7 @@ pub struct Porte {
     /// Un seul calcul scrypt à la fois.
     pub(super) calcul: Mutex<()>,
     /// Par titre : dernier envoi, et alertes retenues depuis.
-    alertes: Mutex<HashMap<String, (i64, u32)>>,
+    alertes: Arc<Mutex<HashMap<String, (i64, u32)>>>,
 }
 
 fn s(x: &str) -> J {
@@ -95,7 +99,7 @@ fn texte_utf8(code: u16, corps: &str) -> Reponse {
 
 impl Porte {
     pub fn nouvelle(cfg: ConfPorte) -> Porte {
-        Porte { cfg, fournisseur: Mutex::new(None), limiteur: Mutex::new(Limiteur::default()), calcul: Mutex::new(()), alertes: Mutex::new(HashMap::new()) }
+        Porte { cfg, fournisseur: Mutex::new(None), limiteur: Mutex::new(Limiteur::default()), calcul: Mutex::new(()), alertes: Arc::new(Mutex::new(HashMap::new())) }
     }
 
     fn secret(&self) -> &str {
@@ -153,8 +157,11 @@ impl Porte {
         log(&format!("{titre}: {message}"));
         let Some(url) = self.cfg.secours.alerte_url.clone() else { return };
         let mut message = message.to_string();
+        // (titre, alertes que ce message porte avec la sienne) : de quoi rouvrir le groupe si l'envoi rate.
+        let mut groupe = None;
         if groupee {
             let mut a = self.alertes.lock().unwrap_or_else(|p| p.into_inner());
+            let mut portees = 0;
             if let Some((quand, retenues)) = a.get_mut(titre) {
                 if now - *quand < ALERTE_PERIODE {
                     *retenues += 1;
@@ -162,19 +169,51 @@ impl Porte {
                 }
                 if *retenues > 0 {
                     message.push_str(&format!(" (and {retenues} more since the last alert)"));
+                    portees = *retenues;
                 }
             }
             a.insert(titre.to_string(), (now, 0));
+            groupe = Some((titre.to_string(), portees + 1));
         }
         let corps = crate::jsjson::chaine(&J::Obj(vec![("channel".into(), s("security")), ("title".into(), s(titre)), ("message".into(), s(&message))]));
+        let alertes = self.alertes.clone();
+        let rouvrir = move || {
+            if let Some((titre, portees)) = &groupe {
+                let mut a = alertes.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(g) = a.get_mut(titre) {
+                    g.0 = now - ALERTE_PERIODE + ALERTE_REPRISE;
+                    g.1 += portees;
+                }
+            }
+        };
+        let sinon = rouvrir.clone();
+        // Alerte non groupée (porte OUVERTE) : rien ne la reprendrait, donc nouveaux essais ici, en nombre borné.
+        let reprises: &[u64] = if groupee { &[] } else { &ALERTE_REPRISES };
         // `void this.alert(...)` : l'envoi ne retient pas la réponse. Un échec est journalisé sur la sortie du processus.
         let envoi = move || {
-            if let Err(m) = crate::source::client::requete("POST", &url, &[("Content-Type".into(), "application/json".into())], Some(corps.as_bytes()), Duration::from_secs(5)) {
-                println!("break-glass alert not delivered: {m}");
+            let livrer = || match crate::source::client::requete("POST", &url, &[("Content-Type".into(), "application/json".into())], Some(corps.as_bytes()), Duration::from_secs(5)) {
+                Ok(r) if (200..300).contains(&r.code) => true,
+                Ok(r) => {
+                    println!("break-glass alert not delivered: HTTP {}", r.code);
+                    false
+                }
+                Err(m) => {
+                    println!("break-glass alert not delivered: {m}");
+                    false
+                }
+            };
+            let livree = livrer()
+                || reprises.iter().any(|s| {
+                    std::thread::sleep(Duration::from_secs(*s));
+                    livrer()
+                });
+            if !livree {
+                rouvrir();
             }
         };
         if let Err(m) = std::thread::Builder::new().spawn(envoi) {
             log(&format!("break-glass alert not sent: {m}"));
+            sinon();
         }
     }
 

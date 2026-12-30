@@ -483,3 +483,82 @@ fn hash_de_secours_vide_illisible_ou_tronque_refuse() {
     }
     assert!(matches!(tenter(), Some(Ok(r)) if r.code == 429));
 }
+
+/// Récepteur qui répond 500 tant qu'il est en panne ; `essais` compte tout, `livrees` ce qu'il a accepté.
+struct HubAPannes {
+    url: String,
+    panne: Arc<AtomicBool>,
+    essais: Arc<Mutex<usize>>,
+    livrees: Arc<Mutex<Vec<String>>>,
+}
+
+fn hub_a_pannes() -> HubAPannes {
+    let ecoute = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+    let hub = HubAPannes {
+        url: format!("http://{}/notify", ecoute.local_addr().unwrap_or_else(|e| panic!("{e}"))),
+        panne: Arc::new(AtomicBool::new(true)),
+        essais: Arc::default(),
+        livrees: Arc::default(),
+    };
+    let (panne, essais, livrees) = (hub.panne.clone(), hub.essais.clone(), hub.livrees.clone());
+    std::thread::spawn(move || {
+        for mut flux in ecoute.incoming().flatten() {
+            let Ok(q) = crate::http::lire_requete(&flux) else { continue };
+            let en_panne = panne.load(Ordering::SeqCst);
+            if !en_panne {
+                livrees.lock().unwrap_or_else(|e| e.into_inner()).push(String::from_utf8_lossy(&q.corps).into_owned());
+            }
+            *essais.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+            let code = if en_panne { "500 Internal Server Error" } else { "200 OK" };
+            let _ = flux.write_all(format!("HTTP/1.1 {code}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
+        }
+    });
+    hub
+}
+
+/// Attend `combien` essais, puis laisse au fil d'envoi le temps de rouvrir le groupe et à un essai en trop d'arriver.
+fn attendre_essais(hub: &HubAPannes, combien: usize) -> usize {
+    let debut = Instant::now();
+    let lire = || *hub.essais.lock().unwrap_or_else(|e| e.into_inner());
+    while lire() < combien && debut.elapsed() < Duration::from_secs(15) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    lire()
+}
+
+#[test]
+fn alerte_non_livree_repart_apres_un_delai_avec_le_compte() {
+    let hub = hub_a_pannes();
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[("OIDC_BREAKGLASS_ALERT_URL", &hub.url)]);
+    let echec = |n: u8, apres: i64| assert_eq!(essai(&p, &format!("203.0.113.{n}"), "faux", NOW + apres), 401);
+    echec(1, 0);
+    assert_eq!(attendre_essais(&hub, 1), 1);
+    echec(2, 10_000);
+    echec(3, 10_000);
+    assert_eq!(attendre_essais(&hub, 1), 1, "pas de nouvel envoi avant le délai de reprise");
+    echec(4, 46_000);
+    echec(5, 46_000);
+    assert_eq!(attendre_essais(&hub, 2), 2, "un seul nouvel envoi par délai de reprise");
+    hub.panne.store(false, Ordering::SeqCst);
+    echec(6, 92_000);
+    assert_eq!(attendre_essais(&hub, 3), 3);
+    let livrees = hub.livrees.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    assert!(livrees.len() == 1 && livrees[0].contains("and 5 more"), "{livrees:?}");
+}
+
+#[test]
+fn alerte_d_ouverture_reprise_jusqu_a_livraison_une_seule_fois() {
+    let hub = hub_a_pannes();
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[("OIDC_BREAKGLASS_ALERT_URL", &hub.url)]);
+    assert_eq!(essai(&p, "203.0.113.7", "pw", NOW), 302);
+    assert_eq!(attendre_essais(&hub, 1), 1);
+    hub.panne.store(false, Ordering::SeqCst);
+    assert_eq!(attendre_essais(&hub, 2), 2);
+    // Au-delà de l'attente suivante : livrée, elle ne repart plus.
+    std::thread::sleep(Duration::from_secs(9));
+    assert_eq!(*hub.essais.lock().unwrap_or_else(|e| e.into_inner()), 2);
+    assert_eq!(hub.livrees.lock().unwrap_or_else(|e| e.into_inner()).len(), 1);
+}
