@@ -8,7 +8,11 @@ use super::session::verifier;
 use super::{poser_pair, Porte};
 use crate::http::{Reponse, Requete};
 use crate::jsjson::J;
-use std::sync::Mutex;
+use std::io::Write;
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Barrier, Mutex};
+use std::time::{Duration, Instant};
 
 const NOW: i64 = 1_796_700_000_000;
 const SECRET_CLIENT: &str = "secret-client-de-test";
@@ -280,4 +284,202 @@ fn configuration_de_la_porte() {
     for mauvais in [Some("//evil.example"), Some("https://evil.example"), Some("/autre"), Some("/reporting\\x"), Some(""), None] {
         assert_eq!(super::porte::prochain(mauvais, "/reporting"), "/reporting/", "{mauvais:?}");
     }
+}
+
+// Écart 68 (ticket 6195) : ce qui suit n'a pas d'équivalent dans l'ancien.
+
+#[test]
+fn next_avec_caractere_de_controle_refuse() {
+    // Sans BASE_PATH, seul ce refus sépare « /<tab>/hôte » d'un retour vers un autre site.
+    for c in ['\t', '\n', '\r', '\0', '\u{b}', '\u{1f}', '\u{7f}', '\u{85}'] {
+        for mauvais in [format!("/{c}/evil.example"), format!("/a{c}"), format!("{c}/a")] {
+            assert_eq!(super::porte::prochain(Some(&mauvais), ""), "/", "{mauvais:?}");
+        }
+        let sous_base = format!("/reporting/a{c}b");
+        assert_eq!(super::porte::prochain(Some(&sous_base), "/reporting"), "/reporting/", "{sous_base:?}");
+    }
+    // Encodé dans la requête : décodé avant le contrôle, jusqu'au formulaire.
+    let p = porte_de_secours("scrypt:16:1:1:AA:AA", &[]);
+    let log = Mutex::new(vec![]);
+    poser_pair("203.0.113.7");
+    for code in ["%09", "%0A", "%0d", "%00", "%7F", "%C2%85"] {
+        let q = format!("next=%2Freporting%2F{code}x");
+        let rep = aller(&p, &req("GET", "/reporting/auth/breakglass", &q, None, ""), "/auth/breakglass", NOW, &log);
+        assert!(String::from_utf8_lossy(&rep.corps).contains(r#"name="next" value="/reporting/">"#), "{code}");
+    }
+}
+
+/// Faux alerts-hub : garde les corps reçus ; répond après `attente`.
+fn faux_hub(attente: Duration) -> (String, Arc<Mutex<Vec<String>>>) {
+    let ecoute = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));
+    let url = format!("http://{}/notify", ecoute.local_addr().unwrap_or_else(|e| panic!("{e}")));
+    let recues = Arc::new(Mutex::new(Vec::new()));
+    let r = recues.clone();
+    std::thread::spawn(move || {
+        for mut flux in ecoute.incoming().flatten() {
+            let r = r.clone();
+            std::thread::spawn(move || {
+                let Ok(q) = crate::http::lire_requete(&flux) else { return };
+                r.lock().unwrap_or_else(|e| e.into_inner()).push(String::from_utf8_lossy(&q.corps).into_owned());
+                std::thread::sleep(attente);
+                let _ = flux.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            });
+        }
+    });
+    (url, recues)
+}
+
+/// Porte de secours toujours ouverte à 203.0.113.0/24.
+fn porte_de_secours(hash: &str, extra: &[(&str, &str)]) -> Porte {
+    let mut v = vec![("OIDC_BREAKGLASS_HASH", hash), ("OIDC_BREAKGLASS_CIDRS", "203.0.113.0/24"), ("OIDC_BREAKGLASS_MODE", "always")];
+    v.extend_from_slice(extra);
+    porte("http://127.0.0.1:1", &v)
+}
+
+fn essai(p: &Porte, ip: &str, mdp: &str, now: i64) -> u16 {
+    poser_pair(ip);
+    let corps = format!("username=secours&password={mdp}");
+    aller(p, &req("POST", "/reporting/auth/breakglass", "", None, &corps), "/auth/breakglass", now, &Mutex::new(vec![])).code
+}
+
+#[test]
+fn des_essais_simultanes_ne_passent_pas_la_limite() {
+    let hash = hacher_secours("le-mot-de-passe", 4096, 8, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[]);
+    let depart = Barrier::new(8);
+    let codes: Vec<u16> = std::thread::scope(|s| {
+        let fils: Vec<_> = (0..8)
+            .map(|_| {
+                s.spawn(|| {
+                    depart.wait();
+                    essai(&p, "203.0.113.7", "faux", NOW)
+                })
+            })
+            .collect();
+        fils.into_iter().map(|f| f.join().unwrap_or(0)).collect()
+    });
+    let n = |c: u16| codes.iter().filter(|x| **x == c).count();
+    assert_eq!((n(401), n(429)), (5, 3), "{codes:?}");
+}
+
+#[test]
+fn un_essai_reussi_est_rendu() {
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[]);
+    for _ in 0..4 {
+        assert_eq!(essai(&p, "203.0.113.7", "faux", NOW), 401);
+    }
+    for _ in 0..30 {
+        assert_eq!(essai(&p, "203.0.113.7", "pw", NOW), 302);
+    }
+    assert_eq!((essai(&p, "203.0.113.7", "faux", NOW), essai(&p, "203.0.113.7", "pw", NOW)), (401, 429));
+}
+
+#[test]
+fn un_seul_calcul_scrypt_a_la_fois() {
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[]);
+    let fini = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let tenu = p.calcul.lock().unwrap_or_else(|e| e.into_inner());
+        let fil = s.spawn(|| {
+            let code = essai(&p, "203.0.113.7", "pw", NOW);
+            fini.store(true, Ordering::SeqCst);
+            code
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!fini.load(Ordering::SeqCst), "un calcul est parti pendant qu'un autre tenait le verrou");
+        drop(tenu);
+        assert_eq!(fil.join().unwrap_or(0), 302);
+    });
+}
+
+#[test]
+fn alertes_hors_de_la_requete_et_groupees_sauf_les_ouvertures() {
+    let (url, recues) = faux_hub(Duration::from_secs(2));
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[("OIDC_BREAKGLASS_ALERT_URL", &url)]);
+    let t = Instant::now();
+    for i in 0..8 {
+        assert_eq!(essai(&p, "203.0.113.7", "faux", NOW), if i < 5 { 401 } else { 429 });
+    }
+    for _ in 0..2 {
+        assert_eq!(essai(&p, "203.0.113.8", "pw", NOW), 302);
+    }
+    assert!(t.elapsed() < Duration::from_millis(1500), "la requête attend l'alerte : {:?}", t.elapsed());
+    let attendre = |combien: usize| {
+        let debut = Instant::now();
+        while recues.lock().unwrap_or_else(|e| e.into_inner()).len() < combien && debut.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Laisse arriver une alerte en trop.
+        std::thread::sleep(Duration::from_millis(300));
+        recues.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    };
+    let n = |l: &[String], m: &str| l.iter().filter(|x| x.contains(m)).count();
+    let l = attendre(4);
+    assert_eq!((n(&l, "login FAILED"), n(&l, "login BLOCKED"), n(&l, "login used"), l.len()), (1, 1, 2, 4), "{l:?}");
+    // Juste avant la fin de la période : rien. Après : une alerte, avec le compte des retenues (4 échecs, puis celui-ci de moins de 10 min).
+    assert_eq!(essai(&p, "203.0.113.9", "faux", NOW + 599_999), 401);
+    assert_eq!(attendre(4).len(), 4);
+    assert_eq!(essai(&p, "203.0.113.9", "faux", NOW + 600_000), 401);
+    let l = attendre(5);
+    assert_eq!((n(&l, "login FAILED"), n(&l, "(and 5 more since the last alert)")), (2, 1), "{l:?}");
+}
+
+#[test]
+fn mauvais_nom_le_calcul_a_lieu_quand_meme() {
+    let hash = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    let p = porte_de_secours(&hash, &[]);
+    let fini = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let tenu = p.calcul.lock().unwrap_or_else(|e| e.into_inner());
+        let fil = s.spawn(|| {
+            poser_pair("203.0.113.7");
+            let code = aller(&p, &req("POST", "/reporting/auth/breakglass", "", None, "username=root&password=pw"), "/auth/breakglass", NOW, &Mutex::new(vec![])).code;
+            fini.store(true, Ordering::SeqCst);
+            code
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!fini.load(Ordering::SeqCst), "mauvais nom refusé sans calcul du mot de passe");
+        drop(tenu);
+        assert_eq!(fil.join().unwrap_or(0), 401);
+    });
+}
+
+#[test]
+fn hash_de_secours_vide_illisible_ou_tronque_refuse() {
+    use super::oidc::verifier_secours;
+    let bon = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    assert_eq!(verifier_secours("pw", &bon), Ok(true));
+    let avec = |i: usize, v: &str| {
+        let mut p: Vec<&str> = bon.split(':').collect();
+        p[i] = v;
+        p.join(":")
+    };
+    // La clé coupée à 16 octets est le début de la bonne : sans la borne, le bon mot de passe passait encore.
+    let cle = bon.rsplit(':').next().unwrap_or("");
+    let court = "OIDC_BREAKGLASS_HASH: key shorter than 32 bytes";
+    for (i, v, attendu) in [
+        (5, "", court),
+        (5, "!!!", "OIDC_BREAKGLASS_HASH: key unreadable"),
+        (5, &cle[..22], court),
+        (5, &cle[..42], court),
+        (4, "", "OIDC_BREAKGLASS_HASH: salt empty"),
+        (4, "!!!", "OIDC_BREAKGLASS_HASH: salt unreadable"),
+    ] {
+        for mdp in ["pw", "autre", ""] {
+            assert_eq!(verifier_secours(mdp, &avec(i, v)), Err(attendu.to_string()), "champ {i} = {v:?}");
+        }
+    }
+    // Par la porte : erreur, aucune session, et l'essai reste compté.
+    let p = porte_de_secours(&avec(5, ""), &[]);
+    let tenter = || {
+        poser_pair("203.0.113.7");
+        p.traiter(&req("POST", "/reporting/auth/breakglass", "", None, "username=secours&password=nimporte"), "/auth/breakglass", NOW, &|_| {})
+    };
+    for _ in 0..5 {
+        assert!(matches!(tenter(), Some(Err(_))));
+    }
+    assert!(matches!(tenter(), Some(Ok(r)) if r.code == 429));
 }

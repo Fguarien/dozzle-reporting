@@ -18,7 +18,7 @@ mod tests_porte;
 mod tests_tls;
 
 pub use cidr::{ip_client, parse_cidrs, Cidr};
-pub use porte::Porte;
+pub use porte::{prochain, Porte};
 
 use std::cell::RefCell;
 

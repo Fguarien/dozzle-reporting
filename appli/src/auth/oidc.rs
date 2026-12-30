@@ -395,9 +395,18 @@ pub fn verifier_secours(mdp: &str, h: &str) -> Result<bool, String> {
     if p.len() != 6 || p[0] != "scrypt" {
         return Err("OIDC_BREAKGLASS_HASH unreadable (expected scrypt:n:r:p:salt:key)".into());
     }
-    let cle = b64u_decode(p[5]).unwrap_or_default();
+    // Écart 68 (ticket 6195) : une clé vide ou illisible donnait 0 octet calculé contre 0 octet attendu, donc n'importe quel mot de passe passait ; une clé
+    // tronquée se comparait sur sa seule longueur. Sel et clé illisibles sont des erreurs, et la clé fait 32 octets au moins.
+    let sel = b64u_decode(p[4]).ok_or("OIDC_BREAKGLASS_HASH: salt unreadable")?;
+    if sel.is_empty() {
+        return Err("OIDC_BREAKGLASS_HASH: salt empty".into());
+    }
+    let cle = b64u_decode(p[5]).ok_or("OIDC_BREAKGLASS_HASH: key unreadable")?;
+    if cle.len() < 32 {
+        return Err("OIDC_BREAKGLASS_HASH: key shorter than 32 bytes".into());
+    }
     let (n, r, pp) = (p[1].parse::<u64>().unwrap_or(0), p[2].parse::<u64>().unwrap_or(0), p[3].parse::<u64>().unwrap_or(0));
-    let recu = super::octets::scrypt(mdp.as_bytes(), &b64u_decode(p[4]).unwrap_or_default(), n, r, pp, cle.len())?;
+    let recu = super::octets::scrypt(mdp.as_bytes(), &sel, n, r, pp, cle.len())?;
     Ok(recu.len() == cle.len() && super::octets::egaux_temps_constant(&recu, &cle))
 }
 

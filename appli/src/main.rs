@@ -288,26 +288,22 @@ fn main() {
         }
     };
     arret_propre();
-    for flux in ecoute.incoming().flatten() {
-        let cfg = cfg.clone();
-        let etat = etat.clone();
+    http::ecouter(ecoute, http::CONNEXIONS_MAX, move |flux| {
         let pair = flux.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
-        std::thread::spawn(move || {
-            http::servir(flux, &|r| {
-                auth::poser_pair(&pair);
-                auth::poser_acteur(None);
-                let rep = traiter(&cfg, etat.as_deref(), r, horloge::maintenant_ms());
-                if r.chemin != "/healthz" {
-                    let xff: Vec<&str> = r.entetes.iter().filter(|(k, _)| k.eq_ignore_ascii_case("x-forwarded-for")).map(|(_, v)| v.as_str()).collect();
-                    let ip = UI.get().map_or_else(|| pair.clone(), |i| auth::ip_client(&pair, &xff.join(", "), &i.de_confiance));
-                    let acteur = auth::prendre_acteur();
-                    let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, acteur.as_deref(), Some(&ip));
-                    println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
-                }
-                rep
-            })
-        });
-    }
+        http::servir(flux, &|r| {
+            auth::poser_pair(&pair);
+            auth::poser_acteur(None);
+            let rep = traiter(&cfg, etat.as_deref(), r, horloge::maintenant_ms());
+            if r.chemin != "/healthz" {
+                let xff: Vec<&str> = r.entetes.iter().filter(|(k, _)| k.eq_ignore_ascii_case("x-forwarded-for")).map(|(_, v)| v.as_str()).collect();
+                let ip = UI.get().map_or_else(|| pair.clone(), |i| auth::ip_client(&pair, &xff.join(", "), &i.de_confiance));
+                let acteur = auth::prendre_acteur();
+                let l = auth::access_line(Some(&r.methode), &r.chemin, rep.code, acteur.as_deref(), Some(&ip));
+                println!("{} {l}", horloge::iso(horloge::maintenant_ms()));
+            }
+            rep
+        })
+    });
 }
 
 /// Ligne de journal horodatée, comme `log()` du TS.

@@ -26,7 +26,8 @@ pub fn changer_langue(base: &str, r: &Requete) -> Reponse {
         .and_then(|(_, reste)| reste.split_once('/'))
         .filter(|(h, _)| !hote.is_empty() && *h == hote)
         .map(|(_, chemin)| format!("/{chemin}"))
-        .filter(|c| !c.starts_with("//") && !c.contains(['\r', '\n']))
+        // Même règle que le retour de connexion (`prochain`) : sous `BASE_PATH`, sans `//`, barre inverse ni caractère de contrôle.
+        .filter(|c| crate::auth::prochain(Some(c), base) == *c)
         .unwrap_or_else(|| if base.is_empty() { "/".to_string() } else { base.to_string() });
     let mut rep = voir_autre(&retour);
     rep.entetes.push(("Set-Cookie".into(), format!("lang={l}; Path=/; Max-Age=31536000; SameSite=Lax")));
