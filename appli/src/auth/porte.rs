@@ -66,7 +66,7 @@ fn s(x: &str) -> J {
 pub fn prochain(n: Option<&str>, base: &str) -> String {
     let debut = if base.is_empty() { "/" } else { base };
     match n {
-        Some(n) if !n.is_empty() && !n.chars().any(char::is_control) && n.starts_with(debut)&& !n.starts_with("//") && !n.contains('\\') => n.to_string(),
+        Some(n) if !n.is_empty() && !n.chars().any(char::is_control) && n.starts_with(debut) && !n.starts_with("//") && !n.contains('\\') => n.to_string(),
         _ => format!("{base}/"),
     }
 }

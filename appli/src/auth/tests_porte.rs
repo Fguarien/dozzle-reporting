@@ -446,3 +446,40 @@ fn mauvais_nom_le_calcul_a_lieu_quand_meme() {
         assert_eq!(fil.join().unwrap_or(0), 401);
     });
 }
+
+#[test]
+fn hash_de_secours_vide_illisible_ou_tronque_refuse() {
+    use super::oidc::verifier_secours;
+    let bon = hacher_secours("pw", 16, 1, 1).unwrap_or_default();
+    assert_eq!(verifier_secours("pw", &bon), Ok(true));
+    let avec = |i: usize, v: &str| {
+        let mut p: Vec<&str> = bon.split(':').collect();
+        p[i] = v;
+        p.join(":")
+    };
+    // La clé coupée à 16 octets est le début de la bonne : sans la borne, le bon mot de passe passait encore.
+    let cle = bon.rsplit(':').next().unwrap_or("");
+    let court = "OIDC_BREAKGLASS_HASH: key shorter than 32 bytes";
+    for (i, v, attendu) in [
+        (5, "", court),
+        (5, "!!!", "OIDC_BREAKGLASS_HASH: key unreadable"),
+        (5, &cle[..22], court),
+        (5, &cle[..42], court),
+        (4, "", "OIDC_BREAKGLASS_HASH: salt empty"),
+        (4, "!!!", "OIDC_BREAKGLASS_HASH: salt unreadable"),
+    ] {
+        for mdp in ["pw", "autre", ""] {
+            assert_eq!(verifier_secours(mdp, &avec(i, v)), Err(attendu.to_string()), "champ {i} = {v:?}");
+        }
+    }
+    // Par la porte : erreur, aucune session, et l'essai reste compté.
+    let p = porte_de_secours(&avec(5, ""), &[]);
+    let tenter = || {
+        poser_pair("203.0.113.7");
+        p.traiter(&req("POST", "/reporting/auth/breakglass", "", None, "username=secours&password=nimporte"), "/auth/breakglass", NOW, &|_| {})
+    };
+    for _ in 0..5 {
+        assert!(matches!(tenter(), Some(Err(_))));
+    }
+    assert!(matches!(tenter(), Some(Ok(r)) if r.code == 429));
+}
