@@ -569,7 +569,7 @@ mod tests {
         ("bearer", "envoi avec Bearer FictifOpaque123456 refusé", "FictifOpaque123456"),
         ("jwt", concat!("reçu ", "eyJ", "hbGciOiJub25lIn0.", "eyJ", "maWN0aWYiOjF9.sig invalide"), "hbGciOiJub25lIn0"),
         ("prefixe", concat!("clé ", "ghp_", "FICTIFfictifFICTIFfictif1234 rejetée"), "FICTIFfictif"),
-        ("url", "connect postgres://appli:mot!fictif@db:5432/x failed", "appli:mot!"),
+        ("url", concat!("connect postgres:", "//appli:mot!fictif", "@db:5432/x failed"), "appli:mot!"),
         ("secret", "DB_PASSWORD=Fictif!2027 au démarrage", "Fictif!2027"),
         ("requete", "GET /rappel?code=FICTIFCODE&page=2 500", "FICTIFCODE"),
         ("utilisateur", "auth failed user=marcel.fictif", "marcel.fictif"),
