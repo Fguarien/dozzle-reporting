@@ -164,6 +164,7 @@ mod config;
 mod horloge;
 mod http;
 mod llm;
+mod masque;
 mod mcp;
 mod source;
 #[cfg(test)]

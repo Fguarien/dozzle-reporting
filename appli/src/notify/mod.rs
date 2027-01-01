@@ -49,6 +49,8 @@ impl Canaux {
 }
 
 /// `notify()` du TS : une sourdine globale saute le mail ET le hub ; le mail d'abord, puis le hub. Un échec se journalise, jamais plus.
+/// Le titre et le corps portent des extraits de journaux : ils sont masqués ici pour le mail ET le hub (ticket 6373), avant toute coupe. Si le
+/// masquage échoue, seul un avis sans contenu part, pour que l'alerte ne se perde pas en silence.
 pub fn notifier(db: &Db, c: &Canaux, titre: &str, corps: &str, now: i64, log: &dyn Fn(&str)) {
     match mute::is_muted(db, now) {
         Ok(true) => return,
@@ -58,6 +60,15 @@ pub fn notifier(db: &Db, c: &Canaux, titre: &str, corps: &str, now: i64, log: &d
             return;
         }
     }
+    let mut masque = crate::masque::Masque::default();
+    let (titre, corps) = match masque.texte(titre).and_then(|t| masque.texte(corps).map(|c| (t, c))) {
+        Ok(v) => v,
+        Err(e) => {
+            log(&format!("notify: {e}, content withheld"));
+            ("Dozzle".to_string(), "contenu retiré : masquage impossible / content withheld: masking failed".to_string())
+        }
+    };
+    let (titre, corps) = (titre.as_str(), corps.as_str());
     let minute = calme::minute_locale(c.fuseau.as_ref().unwrap_or(&crate::tz::Fuseau::utc()), now);
     let en_calme = |p: &Option<calme::Plage>| p.is_some_and(|p| p.contient(minute));
     if let (Some((hote, port, de)), Some(a), false) = (&c.smtp, &c.destinataire, en_calme(&c.calme_mail)) {

@@ -192,6 +192,7 @@ fn masque(s: &str, port: u16, nom: &str) -> String {
 
 #[test]
 fn notify_comme_l_ancien() {
+    crate::masque::neutraliser_pour_oracle();
     let e = entrees();
     let cas = liste(&e, "notify");
     let att = attendu("notify");
@@ -567,4 +568,18 @@ fn planif_sans_rien_a_dire_marque_quand_meme_le_jour() {
     assert!(planif::tick(&db, &z, 21, "en", quand("2026-12-07T21:00:00Z")).unwrap_or_else(|e| panic!("{e}")).is_empty());
     assert_eq!(crate::store::kv_get(&db, "hebdo:last").unwrap_or(None).as_deref(), Some("2026-12-07"));
     assert_eq!(crate::store::kv_get(&db, "digest:last").unwrap_or(None).as_deref(), Some("2026-12-07"));
+}
+
+#[test]
+fn le_hub_ne_recoit_que_des_extraits_masques() {
+    let db = open_db(":memory:").unwrap_or_else(|e| panic!("{e}"));
+    let hub = faux_http(move |_| (200, String::new()));
+    let canaux = Canaux { hub: Some(crate::notify::hub::Hub { url: format!("http://127.0.0.1:{}/", hub.port), jeton: None, json: true, canal: "general".into() }), ..Canaux::default() };
+    notifier(&db, &canaux, "api : login de jeanne@exemple.test", "user=marcel.fictif depuis 192.0.2.77", T_FIX, &|_| {});
+    std::thread::sleep(Duration::from_millis(50));
+    let recu = hub.requetes.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
+    assert!(recu.contains("COURRIEL-1") && recu.contains("UTILISATEUR-1") && recu.contains("IP-1"), "{recu}");
+    for interdit in ["jeanne@", "marcel.fictif", "192.0.2.77"] {
+        assert!(!recu.contains(interdit), "{interdit} : {recu}");
+    }
 }

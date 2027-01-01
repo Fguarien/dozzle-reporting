@@ -280,7 +280,8 @@ fn revue_caddy_une_vraie_panne_amont_arrive_au_modele_sans_le_bruit() {
     let requetes = f.journal();
     assert_eq!(requetes.len(), 1);
     // La cause est en tête de la preuve (écart 67) : on reconnaît la panne à son IP et à son erreur.
-    assert!(requetes[0].contains("198.51.100.20") && requetes[0].contains("connection refused") && requetes[0].contains("[warn ×2]"), "{requetes:?}");
+    assert!(requetes[0].contains("IP-") && requetes[0].contains("connection refused") && requetes[0].contains("[warn ×2]"), "{requetes:?}");
+    assert!(!requetes[0].contains("198.51.100.") && !requetes[0].contains("192.0.2."), "{requetes:?}");
     assert!(!requetes[0].contains("198.51.100.7"), "{requetes:?}");
     assert_eq!(statuts(&db), [("upstream-down".into(), "open".into())]);
 }
@@ -300,5 +301,30 @@ fn revue_caddy_la_cause_survit_a_la_coupe_a_400() {
     let requetes = f.journal();
     assert_eq!(requetes.len(), 1);
     assert!(requetes[0].contains("connect: connection refused"), "{requetes:?}");
-    assert!(requetes[0].contains("198.51.100.20"), "{requetes:?}");
+    assert!(requetes[0].contains("IP-") && !requetes[0].contains("198.51.100.20"), "{requetes:?}");
+}
+
+// ---- masquage (ticket 6373) : ce que reçoit le fournisseur, et rien s'il échoue
+
+#[test]
+fn rien_de_personnel_n_arrive_au_modele() {
+    let f = faux();
+    f.scenario(&[json!({"corps": ok("r")})]);
+    let preuve = "user=marcel.fictif from 192.0.2.77 Authorization: Bearer FictifOpaque123456";
+    let r = ask_result(&llm_de(&f, "en"), "mail jeanne@exemple.test", preuve, "pourquoi 192.0.2.77 ?", &t0, &rien);
+    assert_eq!(r.ask.as_deref(), Some("r"));
+    let envoi = f.journal()[0].clone();
+    for interdit in ["marcel.fictif", "192.0.2.77", "FictifOpaque", "jeanne@"] {
+        assert!(!envoi.contains(interdit), "{interdit} : {envoi}");
+    }
+    assert_eq!(envoi.matches("IP-1").count(), 2, "{envoi}");
+}
+
+#[test]
+fn si_le_masquage_echoue_aucune_requete_ne_part() {
+    let f = faux();
+    let enorme = "x".repeat(crate::masque::LIMITE + 1);
+    let e = super::chat(&llm_de(&f, "en"), "m", "s", &enorme, false);
+    assert!(e.is_err_and(|e| e.contains("masking failed")));
+    assert!(f.journal().is_empty());
 }

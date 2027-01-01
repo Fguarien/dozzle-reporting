@@ -137,6 +137,7 @@ fn rejouer(faux: &Faux, sc: &Value) -> Value {
 }
 
 pub fn rejouer_tout() -> Vec<(String, Value, Value)> {
+    crate::masque::neutraliser_pour_oracle();
     let entrees: Value = serde_json::from_str(include_str!("../../../oracle/u4/entrees.json")).unwrap_or_else(|e| panic!("entrees.json : {e}"));
     let attendus: Value = serde_json::from_str(include_str!("../../../oracle/u4/attendus.json")).unwrap_or_else(|e| panic!("attendus.json : {e}"));
     let faux = Faux::demarrer("127.0.0.1:0").unwrap_or_else(|e| panic!("{e}"));

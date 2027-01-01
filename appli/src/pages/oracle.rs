@@ -64,6 +64,7 @@ fn faux_dozzle(logs: Value) -> String {
 
 /// Rejoue les semis et les cas ; rend une entrée de `attendus.json` par cas. `mutant` : octet modifié à la sortie (vérification inverse).
 pub fn rejouer(entrees: &str) -> Vec<Value> {
+    crate::masque::neutraliser_pour_oracle();
     let e: Value = serde_json::from_str(entrees).unwrap_or_else(|e| panic!("entrees.json : {e}"));
     let faux = Faux::demarrer("127.0.0.1:0").unwrap_or_else(|e| panic!("faux LiteLLM : {e}"));
     faux.scenario(e["llm"].as_array().map(Vec::as_slice).unwrap_or(&[]));

@@ -119,11 +119,16 @@ fn objet(paires: Vec<(&str, J)>) -> J {
 
 /// Une complétion de chat (`chat()` du TS). Les erreurs sont les messages que l'ancien code lève : `LLM <code>: <début du corps>`,
 /// `fetch failed`, `The operation was aborted due to timeout`, ou le message de V8 pour un JSON illisible.
+///
+/// SEUL point de sortie vers le modèle : les deux invites passent par `masque` (une même table de repères par envoi) ; si le masquage échoue,
+/// aucune requête n'est faite.
 pub fn chat(llm: &Llm, modele: &str, system: &str, user: &str, json: bool) -> Result<String, String> {
+    let mut masque = crate::masque::Masque::default();
+    let (system, user) = (masque.texte(system)?, masque.texte(user)?);
     let mut champs = vec![
         ("model", J::Str(modele.to_string())),
         ("temperature", J::Num(0.1)),
-        ("messages", J::Arr(vec![objet(vec![("role", J::Str("system".into())), ("content", J::Str(system.into()))]), objet(vec![("role", J::Str("user".into())), ("content", J::Str(user.into()))])])),
+        ("messages", J::Arr(vec![objet(vec![("role", J::Str("system".into())), ("content", J::Str(system))]), objet(vec![("role", J::Str("user".into())), ("content", J::Str(user))])])),
     ];
     if json {
         champs.push(("response_format", objet(vec![("type", J::Str("json_object".into()))])));
